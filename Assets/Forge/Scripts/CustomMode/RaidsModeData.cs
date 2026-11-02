@@ -160,6 +160,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var srcFolder = Path.Combine(buildFolder, FolderNames.CodeBuildSrcFolder);
         var includeFolder = Path.Combine(buildFolder, FolderNames.CodeBuildIncludeFolder);
         var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled);
+        var hasPartyOverlay = MissionType == RAIDS_MISSION_TYPES.Hub || MissionType == RAIDS_MISSION_TYPES.OpenWorld;
 
         state.SeparateCodeFile = true;
 
@@ -176,6 +177,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/contracts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/inventory.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menu.o");
+        if (hasPartyOverlay) state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/party.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/spawner.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/vendor.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/badges.o");
@@ -252,6 +254,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"skills.h\"");
         state.Includes.Add("#include \"skillfield.h\"");
         state.Includes.Add("#include \"holoshield.h\"");
+        if (hasPartyOverlay) state.Includes.Add("#include \"party.h\"");
 
         // declarations
         {
@@ -279,12 +282,14 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add("interopInit();");
             state.InitBody.Add("skillfieldInit();");
             state.InitBody.Add("skillsInit();");
+            if (hasPartyOverlay) state.InitBody.Add($"partyInit({(MissionType == RAIDS_MISSION_TYPES.Hub ? 1 : 0)});");
 
             state.InitBody.Add("respawnAllPlayers();");
         }
 
         // cleanup
         {
+            if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
             state.CleanupBody.Add("interopCleanup();");
             state.CleanupBody.Add("bankCleanup();");
@@ -309,6 +314,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         // draw functions
         {
             state.DrawBody.Insert(0, "mapDrawHud();");
+            if (hasPartyOverlay) state.DrawBody.Add("partyDraw();");
             state.DrawBody.Add("holoshieldDraw();");
             state.DrawBody.Add("levelselectFrameTick();");
             state.DrawBody.Add("contractsFrameTick();");
@@ -333,6 +339,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             state.MainBody.Add("mapTick();");
             state.MainBody.Add("bankTick();");
+            if (hasPartyOverlay) state.MainBody.Add("partyTick();");
             state.MainBody.Add("skillsTick();");
             if (state.Debug && DebugMenu) state.MainBody.Add("debugmenuTick();");
             state.MainBody.Add("inventoryTick();");
