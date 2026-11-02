@@ -302,7 +302,7 @@ void inventoryGetSelectedItemInteraction(int* canSell, int* alreadyEquipped, int
   RaidsInventoryItem_t* selectedItem = inventoryGetLocalItem(inventoryDrawState.SelectedIdx);
   if (selectedItem) {
     if (bankItemIsWeapon(selectedItem)) {
-      int accountProf = getProficiencyFromXp(bankGetWeaponXP(selectedItem->WeaponData.GadgetId));
+      int accountProf = bankGetWeaponProficiency();
       RaidsInventoryItem_t* equippedWeapon = bankGetLocalEquippedWeapon(selectedItem->WeaponData.GadgetId);
       *tooStrong = selectedItem->WeaponData.GadgetId && selectedItem->WeaponData.Proficiency > accountProf;
 #if DEBUG
@@ -539,7 +539,6 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
   const u32 bgColor = RAIDS_MENU_PANEL_COLOR;
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
   const u32 secondaryColor = RAIDS_MENU_SECONDARY_COLOR;
-  const u32 spriteColor = 0x80808080;
   const u32 borderColor = RAIDS_MENU_BORDER_COLOR;
   RaidsPlayerBank_t* localBank = bankGetLocalBank();
   char strBuf[128];
@@ -588,7 +587,6 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 28, 0.7, secondaryColor, "Class: Loading...", -1, TEXT_ALIGN_TOPLEFT);
   }
 
-#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
   int proficiency = bankGetWeaponProficiency();
   snprintf(strBuf, sizeof(strBuf), "Weapon Proficiency: %d%s", proficiency + 1,
     proficiency >= LEVELUP_MAX_PROF_LEVEL ? "  [MAXED]" : "");
@@ -596,21 +594,6 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     0.7, textColor, strBuf, TEXT_ALIGN_TOPLEFT);
   menuDrawProgressBar(drawWindow, statsWidth + 8, 30,
     drawWindow->Width - statsWidth - 16, bankGetWeaponProficiencyProgress());
-#else
-  // LEGACY_WEAPON_PROFICIENCY: retain the original eight-weapon display
-  windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, statsWidth + 8, 4, 0.55, secondaryColor, "Weapon Proficiency", -1, TEXT_ALIGN_TOPLEFT);
-  float profWidth = (drawWindow->Width - statsWidth - 16) / (WEAPON_SLOT_COUNT - 1);
-  gfxSetupGifPaging(0);
-  int i;
-  for (i = 1; i < WEAPON_SLOT_COUNT; ++i) {
-    Window_t windowProficiency;
-    windowCreateFrom(&windowProficiency, drawWindow, statsWidth + 8 + ((i-1) * profWidth), 14, profWidth, 28, TEXT_ALIGN_TOPLEFT);
-    windowDrawSprite(&windowProficiency, TEXT_ALIGN_TOPCENTER, 0, 0, 16, 16, inventoryWeaponSpriteIds[i], spriteColor, TEXT_ALIGN_TOPCENTER);
-    snprintf(strBuf, sizeof(strBuf), "%d", getProficiencyFromXp(localBank->Account.WeaponXp[i-1]) + 1);
-    windowDrawText(&windowProficiency, TEXT_ALIGN_TOPCENTER, 0, 18, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPCENTER);
-  }
-  gfxDoGifPaging();
-#endif
 }
 
 //--------------------------------------------------------------------------

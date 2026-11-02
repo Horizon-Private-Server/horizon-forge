@@ -164,7 +164,7 @@ void holoshieldDamage(Moby* shield, float damage)
   GameSettings* gs = gameGetSettings();
   if (playerIsValid(owner) && owner->IsLocal && gs && bankGetHasAccount()
       && pvars->OwnerAccountId > 0 && gs->PlayerAccountIds[pvars->OwnerId] == pvars->OwnerAccountId)
-    bankAddWeaponXP((double)credited * HOLOSHIELD_XP_WEIGHT, WEAPON_ID_OMNI_SHIELD);
+    bankAddWeaponXP((double)credited * HOLOSHIELD_XP_WEIGHT);
 }
 
 //--------------------------------------------------------------------------

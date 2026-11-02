@@ -135,13 +135,7 @@ void contractsComplete(RaidsContract_t* item)
   // apply
   bankAddBolts(item->RewardBolts);
   bankAddXP(item->RewardPlayerXp);
-#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
-  bankAddWeaponXP(item->RewardWeaponXp, item->RequiredKillsGadgetId);
-#else
-  // LEGACY_WEAPON_PROFICIENCY: only original weapon-targeted rewards
-  if (item->RequiredKillsGadgetId > 0)
-    bankAddWeaponXP(item->RewardWeaponXp, item->RequiredKillsGadgetId);
-#endif
+  bankAddWeaponXP(item->RewardWeaponXp);
   if (item->RewardClassXp > 0)
     bankAddClassXP(item->RewardClassXp, item->CompletedClassType);
   bankSendAccountToServer();
@@ -287,9 +281,6 @@ void contractsDrawContractInfo(Window_t* drawWindow, RaidsContract_t* contract, 
   int isCompleted = contractsIsContractCompleted(contract);
   int isExpired = contractsIsContractExpired(contract);
   int isRaid = contract->RequiredRaidTimeMs > 0;
-  int slotId = weaponIdToSlot(contract->RequiredKillsGadgetId);
-  // LEGACY_WEAPON_PROFICIENCY: keep the stored target hidden in shared mode
-  int hasWeapon = !RAIDS_USE_SHARED_WEAPON_PROFICIENCY && slotId > 0 && slotId < WEAPON_SLOT_COUNT;
   char* status = !contract->Activated ? "Available" : "Active";
   u32 statusColor = contract->Activated ? 0x80B0B050 : textColor;
   if (isCompleted) {
@@ -335,16 +326,7 @@ void contractsDrawContractInfo(Window_t* drawWindow, RaidsContract_t* contract, 
     menuDrawFittedText(drawWindow, drawWindow->Width * 0.5, 62, contentWidth, 0.85, textColor, contract->MobName, TEXT_ALIGN_TOPCENTER);
     snprintf(strBuf, sizeof(strBuf), "Kill %'u", contract->RequiredKills);
     menuDrawFittedText(drawWindow, drawWindow->Width * 0.5, 82, contentWidth, 0.8, textColor, strBuf, TEXT_ALIGN_TOPCENTER);
-    if (hasWeapon) {
-      struct GadgetDef* gadgetDef = weaponGetDef(contract->RequiredKillsGadgetId, 0);
-      char* weaponName = gadgetDef ? uiMsgString(gadgetDef->quickSelectTag) : "Required weapon";
-      gfxSetupGifPaging(0);
-      windowDrawSprite(drawWindow, TEXT_ALIGN_TOPLEFT, padding, 100, 16, 16, inventoryWeaponSpriteIds[slotId], textColor, TEXT_ALIGN_TOPLEFT);
-      gfxDoGifPaging();
-      menuDrawFittedText(drawWindow, padding + 22, 103, contentWidth - 22, 0.65, textColor, weaponName, TEXT_ALIGN_TOPLEFT);
-    } else {
-      menuDrawFittedText(drawWindow, drawWindow->Width * 0.5, 103, contentWidth, 0.65, secondaryColor, "Any weapon", TEXT_ALIGN_TOPCENTER);
-    }
+    menuDrawFittedText(drawWindow, drawWindow->Width * 0.5, 103, contentWidth, 0.65, secondaryColor, "Any weapon", TEXT_ALIGN_TOPCENTER);
     progress = contract->Kills / (float)contract->RequiredKills;
     snprintf(progressBuf, sizeof(progressBuf), "%'u / %'u", contract->Kills, contract->RequiredKills);
   } else {
@@ -361,8 +343,7 @@ void contractsDrawContractInfo(Window_t* drawWindow, RaidsContract_t* contract, 
     contractsDrawRewardRow(drawWindow, rewardY, "Class XP", contract->RewardClassXp);
     rewardY += 14;
   }
-  if (RAIDS_USE_SHARED_WEAPON_PROFICIENCY || hasWeapon)
-    contractsDrawRewardRow(drawWindow, rewardY, "Weapon XP", contract->RewardWeaponXp);
+  contractsDrawRewardRow(drawWindow, rewardY, "Weapon XP", contract->RewardWeaponXp);
 
   if (!contract->Activated) {
     int minutes = contract->RefreshInMinutes > 0 ? contract->RefreshInMinutes : 0;
