@@ -60,6 +60,7 @@ struct ContractsState {
   int CanInteract;
   int AutoRefreshTicker;
   u32 NotifiedExpiredContractUids[BANK_MAX_CONTRACTS];
+  u32 ClaimedContractUids[BANK_MAX_CONTRACTS];
 } contractsState;
 
 extern char inventoryAlphaModSpriteIds[];
@@ -74,6 +75,7 @@ extern char* inventoryModNames[];
 extern char bankRarityCode[];
 
 int contractsIsContractExpired(RaidsContract_t* contract);
+int contractsIsContractCompleted(RaidsContract_t* contract);
 
 //--------------------------------------------------------------------------
 void contractsGetContracts(void)
@@ -108,6 +110,7 @@ void contractsActivate(RaidsContract_t* item)
 //--------------------------------------------------------------------------
 void contractsComplete(RaidsContract_t* item)
 {
+  if (!contractsIsContractCompleted(item)) return;
   void* connection = netGetLobbyServerConnection();
   if (!connection) return;
 
@@ -115,6 +118,10 @@ void contractsComplete(RaidsContract_t* item)
   if (!bank) return;
 
   if (!bankGetHasAccount()) return;
+  int contractIdx;
+  for (contractIdx = 0; contractIdx < BANK_MAX_CONTRACTS; ++contractIdx)
+    if (&bank->Contracts[contractIdx] == item) break;
+  if (contractIdx == BANK_MAX_CONTRACTS || contractsState.ClaimedContractUids[contractIdx] == item->Uid) return;
   if (item->RewardClassXp > 0 && !classesGetDefinition(item->CompletedClassType)) {
     // older kill contracts did not save the completion class
     if (item->CompletedClassType >= 0 || !item->Activated || !item->RequiredKills || item->Kills < item->RequiredKills) return;
@@ -122,11 +129,19 @@ void contractsComplete(RaidsContract_t* item)
     item->CompletedClassType = bank->Account.EquippedClass;
   }
 
+  // prevent repeated claims while refreshed account/contracts are in flight
+  contractsState.ClaimedContractUids[contractIdx] = item->Uid;
+
   // apply
   bankAddBolts(item->RewardBolts);
   bankAddXP(item->RewardPlayerXp);
+#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+  bankAddWeaponXP(item->RewardWeaponXp, item->RequiredKillsGadgetId);
+#else
+  // LEGACY_WEAPON_PROFICIENCY: only original weapon-targeted rewards
   if (item->RequiredKillsGadgetId > 0)
     bankAddWeaponXP(item->RewardWeaponXp, item->RequiredKillsGadgetId);
+#endif
   if (item->RewardClassXp > 0)
     bankAddClassXP(item->RewardClassXp, item->CompletedClassType);
   bankSendAccountToServer();
@@ -273,7 +288,8 @@ void contractsDrawContractInfo(Window_t* drawWindow, RaidsContract_t* contract, 
   int isExpired = contractsIsContractExpired(contract);
   int isRaid = contract->RequiredRaidTimeMs > 0;
   int slotId = weaponIdToSlot(contract->RequiredKillsGadgetId);
-  int hasWeapon = slotId > 0 && slotId < WEAPON_SLOT_COUNT;
+  // LEGACY_WEAPON_PROFICIENCY: keep the stored target hidden in shared mode
+  int hasWeapon = !RAIDS_USE_SHARED_WEAPON_PROFICIENCY && slotId > 0 && slotId < WEAPON_SLOT_COUNT;
   char* status = !contract->Activated ? "Available" : "Active";
   u32 statusColor = contract->Activated ? 0x80B0B050 : textColor;
   if (isCompleted) {
@@ -345,7 +361,7 @@ void contractsDrawContractInfo(Window_t* drawWindow, RaidsContract_t* contract, 
     contractsDrawRewardRow(drawWindow, rewardY, "Class XP", contract->RewardClassXp);
     rewardY += 14;
   }
-  if (hasWeapon)
+  if (RAIDS_USE_SHARED_WEAPON_PROFICIENCY || hasWeapon)
     contractsDrawRewardRow(drawWindow, rewardY, "Weapon XP", contract->RewardWeaponXp);
 
   if (!contract->Activated) {

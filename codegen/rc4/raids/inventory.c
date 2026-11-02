@@ -302,7 +302,7 @@ void inventoryGetSelectedItemInteraction(int* canSell, int* alreadyEquipped, int
   RaidsInventoryItem_t* selectedItem = inventoryGetLocalItem(inventoryDrawState.SelectedIdx);
   if (selectedItem) {
     if (bankItemIsWeapon(selectedItem)) {
-      int accountProf = getProficiencyFromXp(localBank->Account.WeaponXp[bankGetEquipSlotFromGadgetId(selectedItem->WeaponData.GadgetId)]);
+      int accountProf = getProficiencyFromXp(bankGetWeaponXP(selectedItem->WeaponData.GadgetId));
       RaidsInventoryItem_t* equippedWeapon = bankGetLocalEquippedWeapon(selectedItem->WeaponData.GadgetId);
       *tooStrong = selectedItem->WeaponData.GadgetId && selectedItem->WeaponData.Proficiency > accountProf;
 #if DEBUG
@@ -588,6 +588,16 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 28, 0.7, secondaryColor, "Class: Loading...", -1, TEXT_ALIGN_TOPLEFT);
   }
 
+#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+  int proficiency = bankGetWeaponProficiency();
+  snprintf(strBuf, sizeof(strBuf), "Weapon Proficiency: %d%s", proficiency + 1,
+    proficiency >= LEVELUP_MAX_PROF_LEVEL ? "  [MAXED]" : "");
+  menuDrawFittedText(drawWindow, statsWidth + 8, 16, drawWindow->Width - statsWidth - 16,
+    0.7, textColor, strBuf, TEXT_ALIGN_TOPLEFT);
+  menuDrawProgressBar(drawWindow, statsWidth + 8, 30,
+    drawWindow->Width - statsWidth - 16, bankGetWeaponProficiencyProgress());
+#else
+  // LEGACY_WEAPON_PROFICIENCY: retain the original eight-weapon display
   windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, statsWidth + 8, 4, 0.55, secondaryColor, "Weapon Proficiency", -1, TEXT_ALIGN_TOPLEFT);
   float profWidth = (drawWindow->Width - statsWidth - 16) / (WEAPON_SLOT_COUNT - 1);
   gfxSetupGifPaging(0);
@@ -600,6 +610,7 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     windowDrawText(&windowProficiency, TEXT_ALIGN_TOPCENTER, 0, 18, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPCENTER);
   }
   gfxDoGifPaging();
+#endif
 }
 
 //--------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+#include <float.h>
 #include <libdl/string.h>
 #include <libdl/stdio.h>
 #include <libdl/game.h>
@@ -376,10 +377,11 @@ void bankRequestAccountFromServer(void)
 
   bankLastAccountRequestTime = timerGetSystemTime();
   bankHasAccount = 0;
-  struct RaidsGetBankRequest msg = {
+  struct RaidsGetBankAccountRequest msg = {
     .DestAddress = (u32)&bankLocalBank.Account,
     .DestHasFlagAddress = (u32)&bankHasAccount,
-    .DestTimeFlagAddress = (u32)&bankLastAccountRequestTime
+    .DestTimeFlagAddress = (u32)&bankLastAccountRequestTime,
+    .AccountSize = sizeof(bankLocalBank.Account)
   };
   netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_GET_RAIDS_BANK_ACCOUNT_REQUEST, sizeof(msg), &msg);
   DPRINTF("request account\n");
@@ -841,27 +843,77 @@ float bankGetLevelProgress(void)
 }
 
 //--------------------------------------------------------------------------
-double bankGetWeaponXP(int gadgetId) { return bankLocalBank.Account.WeaponXp[bankGetEquipSlotFromGadgetId(gadgetId)]; }
+double bankGetWeaponExperience(void)
+{
+  return bankHasAccount ? bankLocalBank.Account.WeaponExperience : 0;
+}
+
+//--------------------------------------------------------------------------
+int bankGetWeaponProficiency(void)
+{
+  return getProficiencyFromXp(bankGetWeaponExperience());
+}
+
+//--------------------------------------------------------------------------
+float bankGetWeaponProficiencyProgress(void)
+{
+  double xp = bankGetWeaponExperience();
+  int level = getProficiencyFromXp(xp);
+  if (level >= LEVELUP_MAX_PROF_LEVEL) return 1;
+  double startXp = getXpForProficiency(level);
+  double nextXp = getXpForProficiency(level + 1);
+  return clamp((float)((xp - startXp) / (nextXp - startXp)), 0, 1);
+}
+
+//--------------------------------------------------------------------------
+double bankGetWeaponXP(int gadgetId)
+{
+  if (!bankHasAccount) return 0;
+#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+  return bankGetWeaponExperience();
+#else
+  // LEGACY_WEAPON_PROFICIENCY: original per-weapon lookup
+  int slot = bankGetEquipSlotFromGadgetId(gadgetId);
+  return slot >= 0 && slot < WEAPON_SLOT_COUNT - 1 ? bankLocalBank.Account.WeaponXp[slot] : 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 double bankAddWeaponXP(double amount, int gadgetId)
 {
+  if (!bankHasAccount || !(amount > 0 && amount <= DBL_MAX)) return bankGetWeaponXP(gadgetId);
   int slot = bankGetEquipSlotFromGadgetId(gadgetId);
-  if (slot < 0) return 0;
+  int hasLegacySlot = slot >= 0 && slot < WEAPON_SLOT_COUNT - 1;
+#if !RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+  // LEGACY_WEAPON_PROFICIENCY: retain original award eligibility
+  if (!hasLegacySlot) return 0;
+#endif
+  double xp = bankGetWeaponXP(gadgetId);
+  if (bankLocalBank.Account.WeaponExperience > DBL_MAX - amount) return xp;
+  bankLocalBank.Account.WeaponExperience += amount;
 
-  // add xp
-  double xp = bankLocalBank.Account.WeaponXp[slot];
-  bankLocalBank.Account.WeaponXp[slot] += amount;
-
-  int level = getProficiencyFromXp(xp);
-  int nextLevel = getProficiencyFromXp(xp + amount);
-  if (nextLevel > level) {
-    struct GadgetDef* gadgetDef = weaponGetDef(gadgetId, 0);
-    //bankAddXP(LEVELUP_PLAYER_INCREMENT_AMOUNT);
-    snprintf(bankLevelUpBuf, sizeof(bankLevelUpBuf), "You have reached %s proficiency %d", uiMsgString(gadgetDef->quickSelectTag), nextLevel + 1);
-    pushSnack(0, bankLevelUpBuf, 120);
-    bankSendAccountToServer(); // send to server
+  // LEGACY_WEAPON_PROFICIENCY: shadow the original source, capped independently
+  if (hasLegacySlot) {
+    double maxXp = getXpForProficiency(LEVELUP_MAX_PROF_LEVEL);
+    double legacyXp = bankLocalBank.Account.WeaponXp[slot];
+    bankLocalBank.Account.WeaponXp[slot] = legacyXp >= maxXp - amount ? maxXp : legacyXp + amount;
   }
 
-  return bankLocalBank.Account.WeaponXp[slot];
+  int level = getProficiencyFromXp(xp);
+  int nextLevel = getProficiencyFromXp(bankGetWeaponXP(gadgetId));
+  if (nextLevel > level) {
+#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+    snprintf(bankLevelUpBuf, sizeof(bankLevelUpBuf), "You have reached weapon proficiency %d", nextLevel + 1);
+#else
+    // LEGACY_WEAPON_PROFICIENCY: original source-specific notification
+    struct GadgetDef* gadgetDef = weaponGetDef(gadgetId, 0);
+    snprintf(bankLevelUpBuf, sizeof(bankLevelUpBuf), "You have reached %s proficiency %d", uiMsgString(gadgetDef->quickSelectTag), nextLevel + 1);
+#endif
+    pushSnack(0, bankLevelUpBuf, 120);
+    bankSendAccountToServer();
+  }
+
+  return bankGetWeaponXP(gadgetId);
 }
 
 //--------------------------------------------------------------------------
@@ -1198,13 +1250,13 @@ float bankGetWeaponXpProgressFromGadgetBox(GadgetBox* gbox, int gadgetId)
     float Progress;
     char Valid;
   } cache[WEAPON_SLOT_COUNT - 1];
-  RaidsPlayerBank_t* localBank = bankGetLocalBank();
+  if (!bankHasAccount) return 0;
 
   int slot = bankGetEquipSlotFromGadgetId(gadgetId);
   if (slot < 0 || slot >= COUNT_OF(cache)) return 0;
 
   // compare the stored bits without a software double comparison
-  union { double Value; u64 Bits; } xp = { .Value = localBank->Account.WeaponXp[slot] };
+  union { double Value; u64 Bits; } xp = { .Value = bankGetWeaponXP(gadgetId) };
   if (cache[slot].Valid && cache[slot].XpBits == xp.Bits)
     return cache[slot].Progress;
 

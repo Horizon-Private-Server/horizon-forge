@@ -14,7 +14,12 @@
 #if DEBUG && defined(DEBUG_MENU)
 
 #define DEBUGMENU_WEAPON_FIRST (2)
+#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+#define DEBUGMENU_CLASS_LEVEL  (DEBUGMENU_WEAPON_FIRST + 1)
+#else
+// LEGACY_WEAPON_PROFICIENCY: original eight debug actions
 #define DEBUGMENU_CLASS_LEVEL  (DEBUGMENU_WEAPON_FIRST + WEAPON_SLOT_COUNT - 1)
+#endif
 #define DEBUGMENU_BOLTS        (DEBUGMENU_CLASS_LEVEL + 1)
 #define DEBUGMENU_LOOT         (DEBUGMENU_BOLTS + 1)
 #define DEBUGMENU_ACTION_COUNT (DEBUGMENU_LOOT + 1)
@@ -37,6 +42,10 @@ struct DebugMenuState
 char* debugmenuActions[] = {
   "Reset account",
   "Hero level +1",
+#if RAIDS_USE_SHARED_WEAPON_PROFICIENCY
+  "Weapon proficiency +1",
+#else
+  // LEGACY_WEAPON_PROFICIENCY
   "Dual Vipers proficiency +1",
   "Magma Cannon proficiency +1",
   "Arbiter proficiency +1",
@@ -45,6 +54,7 @@ char* debugmenuActions[] = {
   "B6 proficiency +1",
   "Scorpion Flail proficiency +1",
   "Holoshield proficiency +1",
+#endif
   "Equipped class level +1",
   "Give 500,000 bolts",
   "Spawn random loot drop",
@@ -98,7 +108,7 @@ void debugmenuAction(int action)
     int gadgetId = weaponSlotToId(action - DEBUGMENU_WEAPON_FIRST + 1);
     double xp = bankGetWeaponXP(gadgetId);
     int level = getProficiencyFromXp(xp);
-    bankAddWeaponXP(getXpForProficiency(level + 1) - xp, gadgetId);
+    bankAddWeaponXP(getXpForProficiency(level + 1) - xp, RAIDS_USE_SHARED_WEAPON_PROFICIENCY ? 0 : gadgetId);
     safe_strcpy(debugmenuState.Message, "Weapon XP awarded.", sizeof(debugmenuState.Message));
   } else if (action == DEBUGMENU_CLASS_LEVEL) {
     RaidsPlayerClassProgress_t* playerClass = &bank->EquippedClassProgress;
