@@ -337,6 +337,9 @@ void soulcollectorStart(void)
 //--------------------------------------------------------------------------
 void soulcollectorInit(void)
 {
+  memset(soulcollectorCache, 0, sizeof(soulcollectorCache));
+  soulcollectorCount = 0;
+
   Moby* temp = mobySpawn(SOULCOLLECTOR_OCLASS, 0);
   if (!temp)
     return;

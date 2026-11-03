@@ -431,7 +431,7 @@ void powerupsResetPlayer(Player* player)
 }
 
 //--------------------------------------------------------------------------
-int powerupsOnState(void* connection, void* data)
+int powerupsOnStateRemote(void* connection, void* data)
 {
   struct SkillPowerupMessage msg;
   memcpy(&msg, data, sizeof(msg));
@@ -566,7 +566,7 @@ void powerupsInit(void)
   memset(powerupStates, 0, sizeof(powerupStates));
   memset(powerupWindows, 0, sizeof(powerupWindows));
   powerupSequence = gameGetTime();
-  netInstallCustomMsgHandler(CUSTOM_MSG_SKILL_POWERUP_STATE, &powerupsOnState);
+  netInstallCustomMsgHandler(CUSTOM_MSG_SKILL_POWERUP_STATE, &powerupsOnStateRemote);
 }
 
 //--------------------------------------------------------------------------
@@ -579,5 +579,5 @@ void powerupsCleanup(void)
       powerupsResetPlayer(player);
   }
 
-  netUninstallCustomMsgHandler(CUSTOM_MSG_SKILL_POWERUP_STATE, &powerupsOnState);
+  netUninstallCustomMsgHandler(CUSTOM_MSG_SKILL_POWERUP_STATE, &powerupsOnStateRemote);
 }

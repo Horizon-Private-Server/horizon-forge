@@ -8,8 +8,10 @@
 #include <libdl/player.h>
 #include <libdl/math3d.h>
 
+void contractsDrawHud(float x, float y);
 void contractsFrameTick(void);
 void contractsTick(void);
 void contractsInit(void);
+void contractsCleanup(void);
 
 #endif // RAIDS_CONTRACTS_H

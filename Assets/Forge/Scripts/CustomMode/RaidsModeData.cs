@@ -101,12 +101,13 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var contracts = GetContractRules();
         if (contracts.Count > 16)
             throw new InvalidOperationException("Raids supports at most 16 contract groups.");
-        var names = new HashSet<string>();
+        if (contracts.Any(x => x.Type == RaidsContractType.RaidCompletion) && MissionType != RAIDS_MISSION_TYPES.Raid)
+            throw new InvalidOperationException("Completion contract rules can only be used on raids.");
+        if (contracts.Count(x => x.Type == RaidsContractType.RaidCompletion) > 1)
+            throw new InvalidOperationException("A raid can have only one completion contract rule.");
         foreach (var contract in contracts)
         {
             contract.GetMobMask(mobs);
-            if (!names.Add(contract.ExportName))
-                throw new InvalidOperationException($"Duplicate exported contract group name: {contract.ExportName}.");
         }
     }
 
@@ -182,6 +183,13 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/vendor.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/badges.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankaccount.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankclasses.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankinventory.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankweapons.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankbadges.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankmaps.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankcontracts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/skills.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/powerups.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/wallwalk.o");
@@ -292,6 +300,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
             state.CleanupBody.Add("interopCleanup();");
+            state.CleanupBody.Add("contractsCleanup();");
             state.CleanupBody.Add("bankCleanup();");
         }
 
@@ -449,7 +458,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var mapConfig = FindObjectOfType<MapConfig>();
         var spriteDefs = mapConfig.DLSprites.Count > 0 ? mapConfig.GetSpriteDefs(RCVER.DL) : Array.Empty<SpriteDef>();
         var zones = GetZones();
-        var contractRules = GetContractRules();
         var quadTex = AssetDatabase.LoadAssetAtPath<Texture2D>(QUAD_ICON_PATH);
         var shieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_ICON_PATH);
         var sb = new StringBuilder();
@@ -497,15 +505,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine($"int mapDifficultyZonesCount = {zones.Count};");
         sb.AppendLine("");
 
-        sb.AppendLine("struct RaidsMobContractRule mobContractRules[] = {");
-        foreach (var contractRule in contractRules)
-        {
-            sb.AppendLine(contractRule.GetDef(mobs));
-        }
-        sb.AppendLine("};");
-        sb.AppendLine($"int mobContractRulesCount = {contractRules.Count};");
-        sb.AppendLine("");
-
         sb.AppendLine($"int musicTrackWhitelistEnabled = {(OverrideTrackList ? 1 : 0)};");
         sb.AppendLine($"int musicTrackWhitelistCount = {TrackWhitelist.Count};");
         sb.AppendLine("int musicTrackWhitelist[] = {");
@@ -514,7 +513,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("};");
         sb.AppendLine("");
 
-        sb.AppendLine("//--------------------------------------------------------------------------\r\nvoid configInit(void)\r\n{\r\n  MapConfig.MobSpawnParams = mobSpawnParams;\r\n  MapConfig.MobSpawnParamsCount = COUNT_OF(mobSpawnParams);\r\n  MapConfig.MobContractRules = mobContractRules;\r\n  MapConfig.MobContractRulesCount = mobContractRulesCount;\r\n  MapConfig.TrackWhitelist = musicTrackWhitelist;\r\n  MapConfig.TrackWhitelistCount = musicTrackWhitelistCount;\r\n  MapConfig.TrackWhitelistEnabled = musicTrackWhitelistEnabled;\r\n");
+        sb.AppendLine("//--------------------------------------------------------------------------\r\nvoid configInit(void)\r\n{\r\n  MapConfig.MobSpawnParams = mobSpawnParams;\r\n  MapConfig.MobSpawnParamsCount = COUNT_OF(mobSpawnParams);\r\n  MapConfig.TrackWhitelist = musicTrackWhitelist;\r\n  MapConfig.TrackWhitelistCount = musicTrackWhitelistCount;\r\n  MapConfig.TrackWhitelistEnabled = musicTrackWhitelistEnabled;\r\n");
         for (var difficulty = 0; difficulty < 5; ++difficulty)
             sb.AppendLine($"  MapConfig.ClassXpRewards[{difficulty}] = {GetClassXpReward(difficulty)};");
         sb.AppendLine("}\r\n");
@@ -552,6 +551,9 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         writer.WriteString(BinaryHelper.StrToRatchetStr(mapConfig.MapDescription), 255);
         writer.Write((byte)0);
 
+        var contractHeaderOffset = writer.BaseStream.Position;
+        writer.Write(new byte[4]);
+
         // prewrite header
         var offsets = new List<int>();
         var headerOffset = writer.BaseStream.Position;
@@ -568,7 +570,18 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             }
         }
 
+        // align rule tables for direct reads on the EE
+        while ((writer.BaseStream.Position - baseOffset) % 4 != 0) writer.Write((byte)0);
+        var rulesOffset = writer.BaseStream.Position - baseOffset;
+        var contractRules = GetContractRules();
+        var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled).ToList();
+        foreach (var rule in contractRules) rule.Write(writer, enabledMobs, this);
         var endOffset = writer.BaseStream.Position;
+        if (endOffset - baseOffset > 2048)
+            throw new InvalidOperationException("Raids map metadata exceeds the 2048-byte runtime buffer.");
+        writer.BaseStream.Position = contractHeaderOffset;
+        writer.Write(checked((ushort)rulesOffset));
+        writer.Write(checked((ushort)contractRules.Count));
 
         // rewrite header
         writer.BaseStream.Position = headerOffset;

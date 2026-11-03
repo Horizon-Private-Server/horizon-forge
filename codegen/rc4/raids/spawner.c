@@ -1019,6 +1019,9 @@ void spawnerStart(void)
 //--------------------------------------------------------------------------
 void spawnerInit(void)
 {
+  memset(spawnerSpawnRequests, 0, sizeof(spawnerSpawnRequests));
+  spawnerSpawnRequestsCount = 0;
+
   Moby* temp = mobySpawn(SPAWNER_OCLASS, 0);
   if (!temp)
     return;

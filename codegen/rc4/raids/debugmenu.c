@@ -73,7 +73,7 @@ void debugmenuAction(int action)
   if (action == 0) {
     bankRequestAccountReset();
     // Do not upload pre-reset contract progress with the refresh request.
-    memset(bank->Contracts, 0, sizeof(bank->Contracts));
+    memset(bank->ContractPage.Contracts, 0, sizeof(bank->ContractPage.Contracts));
     bankRequestAccountFromServer();
     bankRequestEquippedInventoryFromServer();
     bankRequestEquippedClassProgressFromServer();

@@ -55,6 +55,22 @@ SoundDef MenuSoundDef =
 };
 
 //--------------------------------------------------------------------------
+void formatDuration(char* buffer, int bufferSize, u32 seconds)
+{
+  if (!buffer || bufferSize <= 0) return;
+
+  char text[32] = "";
+  u32 values[] = { seconds/3600, (seconds/60)%60, seconds%60 };
+  char units[] = "hms";
+  int length = 0;
+  int i;
+  for (i = 0; i < 3; ++i) {
+    if (values[i]) length += snprintf(text + length, sizeof(text) - length, "%s%u%c", length ? " " : "", values[i], units[i]);
+  }
+  snprintf(buffer, bufferSize, "%s", length ? text : "0s");
+}
+
+//--------------------------------------------------------------------------
 void playEquipRejectSound(Player* player)
 {	
   MenuSoundDef.Index = 27;

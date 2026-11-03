@@ -1606,6 +1606,8 @@ void mobOnStateUpdate(Moby* moby, struct MobStateUpdateEventArgs* e)
 //--------------------------------------------------------------------------
 void mobInit(void)
 {
+  memset(mobOtherTargets, 0, sizeof(mobOtherTargets));
+  memset(mobOtherTargets2, 0, sizeof(mobOtherTargets2));
   MapConfig.Functions.OnMobSpawnedFunc = &mobOnSpawned;
 }
 

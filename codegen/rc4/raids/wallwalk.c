@@ -384,7 +384,7 @@ void wallwalkClassifySurface(Player* player)
 }
 
 //--------------------------------------------------------------------------
-int wallwalkOnState(void* connection, void* data)
+int wallwalkOnStateRemote(void* connection, void* data)
 {
   struct WallwalkMessage msg;
   memcpy(&msg, data, sizeof(msg));
@@ -570,7 +570,7 @@ void wallwalkInit(void)
     wallwalkStates[i].LastUpdateTime = -1;
   }
 
-  netInstallCustomMsgHandler(CUSTOM_MSG_WALLWALK_STATE, &wallwalkOnState);
+  netInstallCustomMsgHandler(CUSTOM_MSG_WALLWALK_STATE, &wallwalkOnStateRemote);
 
   // All sites are in code.0006 (0x003A1580..0x0062F028), reloaded per map.
   HOOK_JAL(0x005E3D28, &wallwalkGetGravityMode);
@@ -584,5 +584,5 @@ void wallwalkInit(void)
 //--------------------------------------------------------------------------
 void wallwalkCleanup(void)
 {
-  netUninstallCustomMsgHandler(CUSTOM_MSG_WALLWALK_STATE, &wallwalkOnState);
+  netUninstallCustomMsgHandler(CUSTOM_MSG_WALLWALK_STATE, &wallwalkOnStateRemote);
 }

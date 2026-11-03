@@ -1,24 +1,39 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+
+public enum RaidsContractType : ushort
+{
+    Kill,
+    RaidCompletion
+}
 
 [AddComponentMenu("Forge/Raids/Raids Contract Definition")]
 [DisallowMultipleComponent]
 public class RaidsContractDef : MonoBehaviour
 {
+    public RaidsContractType Type = RaidsContractType.Kill;
     public List<RaidsMobDef> MobDefinitions = new List<RaidsMobDef>();
 
-    [Min(1)]
-    public int MinCount = 10;
-    [Min(1)]
-    public int MaxCount = 1000;
+    [Range(1, 99), Tooltip("Minimum displayed Hero level of the host required to offer this kill contract.")]
+    public int MinHeroLevel = 1;
+    [Min(1)] public int MinCount = 10;
+    [Min(1)] public int MaxCount = 1000;
     public float BaseXpPerMob = 1;
     [Min(0), Tooltip("Class XP awarded per required mob kill when completing the contract.")]
     public float BaseClassXpPerMob = 0;
     public float BaseBoltsPerMob = 1;
-    public ushort ExpirationTimeMinutes = 30;
+
+    [Range(0, 1), Tooltip("Fraction of the total reward reserved for meeting the speed target. 0.75 awards 25% for completion and the remaining 75% for speed. A disabled target awards the full total on completion.")]
+    public float BonusRewardFactor = 0.75f;
+
+    public RaidsCompletionContractDifficulty[] Difficulties = {
+        new RaidsCompletionContractDifficulty(), new RaidsCompletionContractDifficulty(), new RaidsCompletionContractDifficulty(),
+        new RaidsCompletionContractDifficulty(), new RaidsCompletionContractDifficulty()
+    };
 
     public string Name => gameObject.name;
     public string ExportName => Name.MaxLength(31);
@@ -26,41 +41,140 @@ public class RaidsContractDef : MonoBehaviour
     public ushort GetMobMask(List<RaidsMobDef> mobs)
     {
         if (string.IsNullOrWhiteSpace(ExportName) || ExportName.Any(char.IsControl))
-            throw new InvalidOperationException("Contract groups must have a nonempty name without control characters.");
+            throw new InvalidOperationException("Contract rules must have a nonempty name without control characters.");
         if (Encoding.UTF8.GetByteCount(ExportName) > 31)
-            throw new InvalidOperationException($"{Name}: exported contract group name exceeds 31 UTF-8 bytes.");
+            throw new InvalidOperationException($"{Name}: exported contract rule name exceeds 31 UTF-8 bytes.");
+        if (Type == RaidsContractType.RaidCompletion)
+        {
+            if (float.IsNaN(BonusRewardFactor) || float.IsInfinity(BonusRewardFactor) || BonusRewardFactor < 0 || BonusRewardFactor > 1)
+                throw new InvalidOperationException($"{Name}: bonus reward factor must be finite and between 0 and 1.");
+            if (Difficulties == null || Difficulties.Length != 5)
+                throw new InvalidOperationException($"{Name}: completion contracts require five difficulty definitions.");
+            for (var i = 0; i < Difficulties.Length; ++i)
+            {
+                var difficulty = Difficulties[i];
+                if (difficulty == null)
+                    throw new InvalidOperationException($"{Name}: completion difficulty definitions cannot be null.");
+                difficulty.GetTargetTimeMs(RaidsCompletionContractDifficulty.GetDefaults(i).TargetTimeMinutes);
+            }
+            return 0;
+        }
+        if (Type != RaidsContractType.Kill)
+            throw new InvalidOperationException($"{Name}: unsupported contract type.");
         if (MobDefinitions == null || MobDefinitions.Count == 0)
-            throw new InvalidOperationException($"{Name}: contract group must include at least one mob definition.");
-        if (float.IsNaN(BaseClassXpPerMob) || float.IsInfinity(BaseClassXpPerMob) || BaseClassXpPerMob < 0)
-            throw new InvalidOperationException($"{Name}: base Class XP per mob must be finite and nonnegative.");
+            throw new InvalidOperationException($"{Name}: kill contracts must include at least one mob definition.");
+        if (MinHeroLevel < 1 || MinHeroLevel > 99)
+            throw new InvalidOperationException($"{Name}: minimum host Hero level must be between 1 and 99.");
+        if (MinCount < 1 || MaxCount < MinCount || MaxCount > ushort.MaxValue)
+            throw new InvalidOperationException($"{Name}: kill counts must be ordered and between 1 and 65535.");
+        if (new[] { BaseXpPerMob, BaseBoltsPerMob, BaseClassXpPerMob }.Any(x => float.IsNaN(x) || float.IsInfinity(x) || x < 0))
+            throw new InvalidOperationException($"{Name}: reward rates must be finite and nonnegative.");
 
         ushort mask = 0;
         foreach (var mob in MobDefinitions)
         {
             var index = mob ? mobs.IndexOf(mob) : -1;
             if (index < 0 || index >= 16)
-                throw new InvalidOperationException($"{Name}: contract group references a missing mob definition or one outside the map's enabled export list.");
+                throw new InvalidOperationException($"{Name}: contract rule references a missing mob definition or one outside the map's enabled export list.");
             mask |= (ushort)(1 << index);
         }
         return mask;
     }
 
-    public string GetDef(List<RaidsMobDef> mobs)
+    public void Write(BinaryWriter writer, List<RaidsMobDef> mobs, RaidsModeData raidsData = null)
     {
-        var sb = new StringBuilder();
         var mask = GetMobMask(mobs);
+        if (Type == RaidsContractType.RaidCompletion && (raidsData == null || raidsData.MissionType != RaidsModeData.RAIDS_MISSION_TYPES.Raid))
+            throw new InvalidOperationException($"{Name}: completion contracts require raid mode data to resolve travel and Class XP rewards.");
+        writer.Write((ushort)Type);
+        writer.Write(mask);
+        writer.WriteString(ExportName, 32);
+        if (Type == RaidsContractType.Kill)
+        {
+            writer.Write(BaseXpPerMob);
+            writer.Write(BaseBoltsPerMob);
+            writer.Write(BaseClassXpPerMob);
+            writer.Write((ushort)MinCount);
+            writer.Write((ushort)MaxCount);
+            writer.Write((uint)MinHeroLevel);
+        }
+        else
+        {
+            for (var i = 0; i < Difficulties.Length; ++i)
+                Difficulties[i].Write(writer, RaidsCompletionContractDifficulty.GetDefaults(i, raidsData), BonusRewardFactor);
+        }
+    }
+}
 
-        sb.AppendLine("\t{");
-        sb.AppendLine($"\t\t.MobDefMask = 0x{mask:X4},");
-        sb.AppendLine($"\t\t.MinCount = {(ushort)MinCount},");
-        sb.AppendLine($"\t\t.MaxCount = {(ushort)MaxCount},");
-        sb.AppendLine($"\t\t.XpMult = {BaseXpPerMob.ToInvariantCulture()},");
-        sb.AppendLine($"\t\t.BoltMult = {BaseBoltsPerMob.ToInvariantCulture()},");
-        sb.AppendLine($"\t\t.ClassXpPerMob = {BaseClassXpPerMob.ToInvariantCulture()},");
-        sb.AppendLine($"\t\t.ExpirationMinutes = {ExpirationTimeMinutes},");
-        sb.AppendLine($"\t\t.Name = \"{ExportName.Escape()}\"");
-        sb.AppendLine("\t},");
+public readonly struct RaidsCompletionContractDefaults
+{
+    public readonly float TargetTimeMinutes;
+    public readonly uint Bolts, HeroXp, WeaponXp, ClassXp;
 
-        return sb.ToString();
+    public RaidsCompletionContractDefaults(float minutes, uint heroXp, uint travelCost, uint classXp)
+    {
+        TargetTimeMinutes = minutes;
+        HeroXp = heroXp;
+        WeaponXp = (uint)((ulong)heroXp * 3 / 10);
+        Bolts = travelCost;
+        ClassXp = classXp;
+    }
+}
+
+[Serializable]
+public class RaidsCompletionContractDifficulty
+{
+    // Target times follow Sarathos; amounts are the full rewards including the speed bonus.
+    private static readonly float[] TargetTimes = { 20, 15, 10, 7, 5 };
+    private static readonly uint[] ExperienceRewards = { 4000, 8000, 16000, 24000, 40000 };
+
+    [Tooltip("Total contract bolts including the speed bonus. Defaults to this difficulty's full raid travel cost.")]
+    public UInt32Override TotalBolts;
+    [Tooltip("Total contract Hero XP including the speed bonus.")]
+    public UInt32Override TotalHeroXp;
+    [Tooltip("Total contract Weapon XP including the speed bonus. Defaults to 30% of this difficulty's default total Hero XP.")]
+    public UInt32Override TotalWeaponXp;
+    [Tooltip("Total contract Class XP including the speed bonus. Defaults to this difficulty's normal raid completion Class XP, including its map override. This contract reward is added to the normal completion reward.")]
+    public UInt32Override TotalClassXp;
+
+    [Tooltip("Complete within this many minutes to earn the full reward. Fractional minutes are supported: 2.5 means 2 minutes 30 seconds. Set to 0 to award the full reward on completion without a time requirement.")]
+    public FloatOverride TargetTimeMinutes;
+
+    public static RaidsCompletionContractDefaults GetDefaults(int difficulty, RaidsModeData raidsData = null)
+    {
+        if (difficulty < 0 || difficulty >= TargetTimes.Length) throw new ArgumentOutOfRangeException(nameof(difficulty));
+        var cost = 0;
+        if (raidsData != null)
+        {
+            switch (difficulty)
+            {
+                case 0: cost = raidsData.Cost1Star; break;
+                case 1: cost = raidsData.Cost2Star; break;
+                case 2: cost = raidsData.Cost3Star; break;
+                case 3: cost = raidsData.Cost4Star; break;
+                case 4: cost = raidsData.Cost5Star; break;
+            }
+        }
+        var classXp = raidsData != null ? raidsData.GetClassXpReward(difficulty) : RaidsModeData.DEFAULT_CLASS_XP_REWARDS[difficulty];
+        return new RaidsCompletionContractDefaults(TargetTimes[difficulty], ExperienceRewards[difficulty], (uint)Math.Max(0, cost), (uint)classXp);
+    }
+
+    public uint GetTargetTimeMs(float defaultMinutes)
+    {
+        var minutes = TargetTimeMinutes.GetValue(defaultMinutes);
+        var milliseconds = (double)minutes * 60000;
+        if (float.IsNaN(minutes) || float.IsInfinity(minutes) || milliseconds < 0 || milliseconds > uint.MaxValue)
+            throw new InvalidOperationException("Completion target time must be finite, nonnegative and fit in milliseconds.");
+        return checked((uint)Math.Round(milliseconds, MidpointRounding.AwayFromZero));
+    }
+
+    public void Write(BinaryWriter writer, RaidsCompletionContractDefaults defaults, float bonusRewardFactor)
+    {
+        writer.Write(GetTargetTimeMs(defaults.TargetTimeMinutes));
+        writer.Write(TotalBolts.GetValue(defaults.Bolts));
+        writer.Write(TotalHeroXp.GetValue(defaults.HeroXp));
+        writer.Write(TotalWeaponXp.GetValue(defaults.WeaponXp));
+        writer.Write(TotalClassXp.GetValue(defaults.ClassXp));
+        writer.Write(bonusRewardFactor);
     }
 }

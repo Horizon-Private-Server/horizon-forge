@@ -314,6 +314,9 @@ void holoshieldDamageBeam(Moby* beam)
 //--------------------------------------------------------------------------
 void holoshieldInit(void)
 {
+  holoshieldCreatingEnemyVehicleMobShot = 0;
+  holoshieldCurrentVehicleMobShot = NULL;
+
   // All three sites belong to the map overlay and reset when the map unloads.
   HOOK_JAL(0x003FF1DC, &holoshieldAllocate);
   HOOK_JAL(0x0045D5EC, &holoshieldAllocateVehicleMobShot);

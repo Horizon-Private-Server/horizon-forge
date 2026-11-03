@@ -1759,40 +1759,44 @@ public static class UnityHelper
         SerializedProperty hasValueProp = prop.FindPropertyRelative("HasOverride");
         SerializedProperty valueProp = prop.FindPropertyRelative("OverrideValue");
 
-        var prefixRect = EditorGUI.PrefixLabel(position, new GUIContent("A"));
-        var labelWidth = position.width - prefixRect.width;
-        Rect toggleRect = new Rect(position.x, position.y, 20, position.height);
-        Rect labelRect = new Rect(position.x + 22, position.y, labelWidth - 22, position.height);
+        var labelWidth = EditorGUIUtility.labelWidth;
+        var contentRect = EditorGUI.IndentedRect(position);
+        Rect toggleRect = new Rect(contentRect.x, position.y, 20, position.height);
+        Rect labelRect = new Rect(contentRect.x + 22, position.y, position.x + labelWidth - contentRect.x - 22, position.height);
         Rect valueRect = new Rect(position.x + labelWidth, position.y, position.width - labelWidth, position.height);
 
-        // On/off toggle
-        hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
-        GUI.Label(labelRect, new GUIContent(label ?? prop.displayName, tooltip ?? prop.tooltip));
+        // The rectangles already include indentation; do not apply it again to controls.
+        using (new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel))
+        {
+            // On/off toggle
+            hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
+            GUI.Label(labelRect, new GUIContent(label ?? prop.displayName, tooltip ?? prop.tooltip));
 
-        // Draw float only if there's a value
-        if (hasValueProp.boolValue)
-        {
-			if (rangeMin.HasValue && rangeMax.HasValue)
-			{
-				valueProp.floatValue = EditorGUI.Slider(valueRect, GUIContent.none, valueProp.floatValue, rangeMin.Value, rangeMax.Value);
-			}
-			else
-			{
-            	EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
-        	}
-        }
-        else
-        {
-            EditorGUI.BeginDisabledGroup(true);
-			if (rangeMin.HasValue && rangeMax.HasValue)
-			{
-				EditorGUI.Slider(valueRect, GUIContent.none, defaultValue, rangeMin.Value, rangeMax.Value);
-			}
+            // Draw float only if there's a value
+            if (hasValueProp.boolValue)
+            {
+                if (rangeMin.HasValue && rangeMax.HasValue)
+                {
+                    valueProp.floatValue = EditorGUI.Slider(valueRect, GUIContent.none, valueProp.floatValue, rangeMin.Value, rangeMax.Value);
+                }
+                else
+                {
+                    EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
+                }
+            }
             else
-			{
-            	EditorGUI.FloatField(valueRect, defaultValue);
-			}
-            EditorGUI.EndDisabledGroup();
+            {
+                EditorGUI.BeginDisabledGroup(true);
+                if (rangeMin.HasValue && rangeMax.HasValue)
+                {
+                    EditorGUI.Slider(valueRect, GUIContent.none, defaultValue, rangeMin.Value, rangeMax.Value);
+                }
+                else
+                {
+                    EditorGUI.FloatField(valueRect, defaultValue);
+                }
+                EditorGUI.EndDisabledGroup();
+            }
         }
 
         position.y += height;
@@ -1934,26 +1938,30 @@ public static class UnityHelper
         SerializedProperty hasValueProp = prop.FindPropertyRelative("HasOverride");
         SerializedProperty valueProp = prop.FindPropertyRelative("OverrideValue");
 
-        var prefixRect = EditorGUI.PrefixLabel(position, new GUIContent("A"));
-        var labelWidth = position.width - prefixRect.width;
-        Rect toggleRect = new Rect(position.x, position.y, 20, position.height);
-        Rect labelRect = new Rect(position.x + 22, position.y, labelWidth - 22, position.height);
+        var labelWidth = EditorGUIUtility.labelWidth;
+        var contentRect = EditorGUI.IndentedRect(position);
+        Rect toggleRect = new Rect(contentRect.x, position.y, 20, position.height);
+        Rect labelRect = new Rect(contentRect.x + 22, position.y, position.x + labelWidth - contentRect.x - 22, position.height);
         Rect valueRect = new Rect(position.x + labelWidth, position.y, position.width - labelWidth, position.height);
 
-        // On/off toggle
-        hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
-        GUI.Label(labelRect, new GUIContent(prop.displayName, prop.tooltip));
+        // The rectangles already include indentation; do not apply it again to controls.
+        using (new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel))
+        {
+            // On/off toggle
+            hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
+            GUI.Label(labelRect, new GUIContent(prop.displayName, prop.tooltip));
 
-        // Draw float only if there's a value
-        if (hasValueProp.boolValue)
-        {
-            EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
-        }
-        else
-        {
-            EditorGUI.BeginDisabledGroup(true);
-            EditorGUI.LongField(valueRect, defaultValue);
-            EditorGUI.EndDisabledGroup();
+            // Draw float only if there's a value
+            if (hasValueProp.boolValue)
+            {
+                EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
+            }
+            else
+            {
+                EditorGUI.BeginDisabledGroup(true);
+                EditorGUI.LongField(valueRect, defaultValue);
+                EditorGUI.EndDisabledGroup();
+            }
         }
 
         position.y += height;

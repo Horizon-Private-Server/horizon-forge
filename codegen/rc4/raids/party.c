@@ -189,9 +189,9 @@ void partyTick(void)
 //--------------------------------------------------------------------------
 void partyDraw(void)
 {
-  float width = 160;
+  float width = PARTY_OVERLAY_WIDTH;
   const float padding = 4;
-  const float headerHeight = 16;
+  const float headerHeight = PARTY_OVERLAY_HEADER_HEIGHT;
   const float rowHeight = 24;
   GameSettings* gs = gameGetSettings();
   struct RaidsState* state = MapConfig.State;
@@ -219,8 +219,8 @@ void partyDraw(void)
   float height = partyState.IsHidden ? headerHeight : headerHeight + count*rowHeight + padding;
 
   // leave room for planet difficulty and timer
-  float top = isOnHubWorld() ? 64 : 110;
-  windowCreate(&window, SCREEN_WIDTH, 0, -16, top, width, height, TEXT_ALIGN_TOPRIGHT);
+  float top = isOnHubWorld() ? 64 : PARTY_OVERLAY_MAP_TOP;
+  windowCreate(&window, SCREEN_WIDTH, 0, -PARTY_OVERLAY_RIGHT, top, width, height, TEXT_ALIGN_TOPRIGHT);
 
   // draw collapsed header
   if (partyState.IsHidden) {

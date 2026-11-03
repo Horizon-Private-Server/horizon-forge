@@ -17,6 +17,8 @@
 
 extern struct RaidsMapConfig MapConfig;
 
+void formatDuration(char* buffer, int bufferSize, u32 seconds);
+
 void playEquipRejectSound(Player* player);
 void playEquipSound(Player* player);
 void playUpgradeSound(Player* player);

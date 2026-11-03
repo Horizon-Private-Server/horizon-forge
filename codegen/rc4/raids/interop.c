@@ -11,6 +11,7 @@
 #include "utils.h"
 #include "spawner.h"
 #include "badges.h"
+#include "contracts.h"
 #include "powerups.h"
 #include "mobs/mob.h"
 
@@ -27,6 +28,12 @@ void mapDrawHud(void)
     MapConfig.Functions.ModeDrawHudFunc();
     
   mapDrawZoneOverlay();
+}
+
+//--------------------------------------------------------------------------
+void mapOnTrackerDrawHud(float x, float y)
+{
+  contractsDrawHud(x, y);
 }
 
 //--------------------------------------------------------------------------
@@ -215,6 +222,7 @@ void interopInit(void)
   MapConfig.Functions.FinalizePlayerDamageFunc = &mapFinalizePlayerDamage;
   MapConfig.Functions.MobAfterDamageFunc = &mapMobAfterDamage;
   MapConfig.Functions.MobBlowCornFunc = &mobBlowCorn;
+  MapConfig.Functions.OnTrackerDrawHudFunc = &mapOnTrackerDrawHud;
 }
 
 //--------------------------------------------------------------------------

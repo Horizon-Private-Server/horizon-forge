@@ -1,0 +1,275 @@
+#include <libdl/game.h>
+#include <libdl/gamesettings.h>
+#include <libdl/hud.h>
+#include <libdl/net.h>
+#include <libdl/player.h>
+#include <libdl/stdio.h>
+#include <libdl/string.h>
+#include <libdl/ui.h>
+#include <libdl/weapon.h>
+#include "bankinternal.h"
+#include "game.h"
+#include "utils.h"
+#include "common.h"
+
+u32 bankRarityColors[] = {
+  [RAIDS_ITEM_RARITY_COMMON] 0x80D0D0D0,
+  [RAIDS_ITEM_RARITY_UNCOMMON] 0x80000000,
+  [RAIDS_ITEM_RARITY_RARE] 0x80000000,
+  [RAIDS_ITEM_RARITY_LEGENDARY] 0x80000000,
+  [RAIDS_ITEM_RARITY_MYTHIC] 0x80000000,
+};
+
+char bankRarityCode[] = {
+  [RAIDS_ITEM_RARITY_COMMON] '\x08',
+  [RAIDS_ITEM_RARITY_UNCOMMON] '\x0A',
+  [RAIDS_ITEM_RARITY_RARE] '\x09',
+  [RAIDS_ITEM_RARITY_LEGENDARY] '\x0B',
+  [RAIDS_ITEM_RARITY_MYTHIC] '\x0E'
+};
+
+int bankHasEquippedInventory = 0;
+long bankLastEquippedInventoryRequestTime = 0;
+
+//--------------------------------------------------------------------------
+int bankOnSetPlayerEquippedInventoryRemote(void * connection, void * data)
+{
+  struct RaidsBankSetPlayerEquippedInventoryMsg msg;
+  memcpy(&msg, data, sizeof(msg));
+
+  struct RaidsState* state = MapConfig.State;
+  if (!state) return sizeof(msg);
+
+  GameSettings* gs = gameGetSettings();
+  if (!gs) return sizeof(msg);
+
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    if (gs->PlayerClients[i] != msg.ClientId) continue;
+
+    memcpy(&state->PlayerStates[i].Inventory, &msg.EquippedInventory, sizeof(state->PlayerStates[i].Inventory));
+  }
+
+  return sizeof(msg);
+}
+
+//--------------------------------------------------------------------------
+void bankBroadcastEquippedInventory(void)
+{
+  struct RaidsState* state = MapConfig.State;
+  if (!state) return;
+
+  Player* player = playerGetFromSlot(0);
+  if (!player) return;
+
+  int playerId = player->PlayerId;
+
+  // broadcast
+  void* connection = netGetDmeServerConnection();
+  if (connection) {
+    struct RaidsBankSetPlayerEquippedInventoryMsg msg = {
+      .ClientId = gameGetMyClientId()
+    };
+    memcpy(&msg.EquippedInventory, &state->PlayerStates[playerId].Inventory, sizeof(msg.EquippedInventory));
+    netBroadcastCustomAppMessage(NET_DELIVERY_CRITICAL, connection, CUSTOM_MSG_SET_PLAYER_EQUIPPED_INVENTORY, sizeof(msg), &msg);
+  }
+}
+
+//--------------------------------------------------------------------------
+int bankGetHasEquippedInventory(void)
+{
+  return bankHasEquippedInventory;
+}
+
+//--------------------------------------------------------------------------
+int bankHasPendingEquippedInventoryRequest(void)
+{
+  long dtMs = (timerGetSystemTime() - bankLastEquippedInventoryRequestTime) / SYSTEM_TIME_TICKS_PER_MS;
+  return bankLastEquippedInventoryRequestTime && dtMs < (2*TIME_SECOND);
+}
+
+//--------------------------------------------------------------------------
+void bankRequestEquippedInventoryFromServer(void)
+{
+  void* connection = netGetLobbyServerConnection();
+  if (!connection) return;
+
+  bankLastEquippedInventoryRequestTime = timerGetSystemTime();
+  bankHasEquippedInventory = 0;
+  struct RaidsGetBankRequest msg = {
+    .DestAddress = (u32)&bankLocalBank.EquippedInventory,
+    .DestHasFlagAddress = (u32)&bankHasEquippedInventory,
+    .DestTimeFlagAddress = (u32)&bankLastEquippedInventoryRequestTime
+  };
+  netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_GET_RAIDS_BANK_EQUIPPED_INVENTORY_REQUEST, sizeof(msg), &msg);
+  DPRINTF("request equipped inventory\n");
+}
+
+//--------------------------------------------------------------------------
+void bankRequestInventoryFromServer(RaidsPlayerInventoryPage_t* inventory, int filter, int page, int sort)
+{
+  void* connection = netGetLobbyServerConnection();
+  if (!connection) return;
+
+  inventory->LastRequestTime = timerGetSystemTime();
+  inventory->HasFlag = 0;
+  struct RaidsGetBankInventoryRequest msg = {
+    .DestAddress = (u32)inventory,
+    .DestHasFlagAddress = (u32)&inventory->HasFlag,
+    .DestTimeFlagAddress = (u32)&inventory->LastRequestTime,
+    .Filter = filter,
+    .Page = page,
+    .Sort = sort
+  };
+  netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_GET_RAIDS_BANK_INVENTORY_REQUEST, sizeof(msg), &msg);
+  DPRINTF("request inventory\n");
+}
+
+//--------------------------------------------------------------------------
+void bankSendInventoryItemToServer(RaidsInventoryItem_t* item, enum RaidsItemUpdateAction action)
+{
+  struct RaidsUpdateBankInventoryItemRequest msg;
+
+  if (!item) return;
+  if (!item->Type) return;
+
+  RaidsPlayerBank_t* localBank = bankGetLocalBank();
+  if (!localBank) return;
+  void* connection = netGetLobbyServerConnection();
+  if (!connection) return;
+
+  memcpy(&msg.Item, item, sizeof(RaidsInventoryItem_t));
+  msg.Action = action;
+  netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_UPDATE_RAIDS_BANK_INVENTORY_ITEM_REQUEST, sizeof(msg), &msg);
+  DPRINTF("sent inventory item %08X action:%d\n", item->Uid, action);
+}
+
+//--------------------------------------------------------------------------
+int bankItemIsWeapon(RaidsInventoryItem_t* item)
+{
+  return item && item->Type == RAIDS_ITEM_WEAPON;
+}
+
+//--------------------------------------------------------------------------
+int bankItemIsBadge(RaidsInventoryItem_t* item)
+{
+  return item && item->Type == RAIDS_ITEM_BADGE;
+}
+
+//--------------------------------------------------------------------------
+int bankCanUseItem(RaidsInventoryItem_t* item)
+{
+  RaidsPlayerClassProgress_t* playerClass = bankHasAccount && bankHasEquippedClassProgress ? &bankLocalBank.EquippedClassProgress : NULL;
+  int level = playerClass ? bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType)) : 0;
+  return bankClassCanUseItem(playerClass, item, level);
+}
+
+//--------------------------------------------------------------------------
+enum RaidsItemRarity bankGetRarityFromQuality(int quality)
+{
+  if (quality < 64) return RAIDS_ITEM_RARITY_COMMON;
+  if (quality < 128) return RAIDS_ITEM_RARITY_UNCOMMON;
+  if (quality < 192) return RAIDS_ITEM_RARITY_RARE;
+  if (quality < 255) return RAIDS_ITEM_RARITY_LEGENDARY;
+  return RAIDS_ITEM_RARITY_MYTHIC;
+}
+
+//--------------------------------------------------------------------------
+void bankGetItemName(RaidsInventoryItem_t* item, char* buf, int bufSize)
+{
+  if (!item) return;
+
+  int rarity = bankGetRarityFromQuality(item->Quality);
+  if (bankItemIsBadge(item)) {
+    snprintf(buf, bufSize, "%cClass Mod\x08", bankRarityCode[rarity]);
+  } else {
+    struct GadgetDef* gadgetDef = weaponGetDef(item->WeaponData.GadgetId, 0);
+    snprintf(buf, bufSize, "%c%s V%d\x08", bankRarityCode[rarity], uiMsgString(rarity > RAIDS_ITEM_RARITY_LEGENDARY ? gadgetDef->upgQSTag : gadgetDef->quickSelectTag), item->WeaponData.Proficiency + 1);
+  }
+}
+
+//--------------------------------------------------------------------------
+int bankGetPlayerIdxFromGadgetBox(GadgetBox* gbox)
+{
+  if (!gbox) return 0;
+
+  return (int)gbox->Initialized - 1;
+}
+
+//--------------------------------------------------------------------------
+RaidsPlayerEquippedInventory_t* bankGetEquippedFromGadgetBox(GadgetBox* gbox)
+{
+  struct RaidsState* state = MapConfig.State;
+  if (!state) return NULL;
+
+  if (!gbox) return NULL;
+  if (gbox->Initialized <= 0) return NULL;
+
+  return &state->PlayerStates[(int)gbox->Initialized - 1].Inventory;
+}
+
+//--------------------------------------------------------------------------
+int bankSellItem(RaidsInventoryItem_t* item)
+{
+  RaidsPlayerBank_t* localBank = bankGetLocalBank();
+  if (!localBank) return 0;
+  if (!bankGetHasAccount() || bankHasPendingAccountRequest()) return 0;
+  if (!bankGetHasEquippedInventory() || bankHasPendingEquippedInventoryRequest()) return 0;
+  if (!item) return 0;
+  if (!item->Type) return 0;
+  if (item->Notify == RAIDS_ITEM_NOTIFY_FAV) return 0;
+
+  if (bankItemIsBadge(item)) {
+    RaidsInventoryItem_t* badge = bankGetLocalEquippedBadge();
+    if (badge != NULL && badge->Uid == item->Uid) return 0;
+  } else if (bankItemIsWeapon(item)) {
+    RaidsInventoryItem_t* weapon = bankGetLocalEquippedWeapon(item->WeaponData.GadgetId);
+    if (weapon != NULL && weapon->Uid == item->Uid) return 0;
+  }
+
+  // broadcast
+  bankSendInventoryItemToServer(item, RAIDS_ITEM_UPDATE_SELL);
+
+  // apply sell
+  localBank->Account.Bolts += item->Price;
+  memset(item, 0, sizeof(RaidsInventoryItem_t));
+
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankEquipItem(RaidsInventoryItem_t* item)
+{
+  RaidsPlayerBank_t* localBank = bankGetLocalBank();
+  if (!localBank) return 0;
+  if (!item) return 0;
+  if (!item->Type) return 0;
+
+  if (bankItemIsBadge(item)) {
+    memcpy(&localBank->EquippedInventory.Badge, item, sizeof(RaidsInventoryItem_t));
+  } else {
+    memcpy(&localBank->EquippedInventory.Items[bankGetEquipSlotFromGadgetId(item->WeaponData.GadgetId)], item, sizeof(RaidsInventoryItem_t));
+  }
+
+  bankSendInventoryItemToServer(item, RAIDS_ITEM_UPDATE_EQUIP);
+  bankRequestEquippedInventoryFromServer();
+  //localBank->EquippedInventory.RefreshLocalInventory = 1;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+void bankInventoryInit(void)
+{
+  netInstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_EQUIPPED_INVENTORY, &bankOnSetPlayerEquippedInventoryRemote);
+
+  bankRarityColors[RAIDS_ITEM_RARITY_UNCOMMON] = hudGetTeamColor(TEAM_GREEN, 0);
+  bankRarityColors[RAIDS_ITEM_RARITY_RARE] = hudGetTeamColor(TEAM_BLUE, 0);
+  bankRarityColors[RAIDS_ITEM_RARITY_LEGENDARY] = hudGetTeamColor(TEAM_PURPLE, 0);
+  bankRarityColors[RAIDS_ITEM_RARITY_MYTHIC] = hudGetTeamColor(TEAM_RED, 0);
+}
+
+//--------------------------------------------------------------------------
+void bankInventoryCleanup(void)
+{
+  netUninstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_EQUIPPED_INVENTORY, &bankOnSetPlayerEquippedInventoryRemote);
+}

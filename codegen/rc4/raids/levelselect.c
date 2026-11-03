@@ -130,6 +130,9 @@ void levelselectGo(LevelselectDrawState_t* drawState)
   }
 #endif
 
+  if (isOnHubWorld() && missionType != RAIDS_MISSION_HUB)
+    bankSelectContractMap(drawState->SelectedMapFilename, drawState->SelectedDifficulty, 0);
+
   // hop
   int isHub = strncmp(drawState->SelectedMapFilename, RAIDS_HUB_MAPFILENAME, sizeof(drawState->SelectedMapFilename)) == 0;
   if (MapConfig.Functions.ModeBeginWorldHopFunc) {
