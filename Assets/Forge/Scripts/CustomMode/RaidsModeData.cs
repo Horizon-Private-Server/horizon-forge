@@ -43,7 +43,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public int Cost3Star = 0;
     public int Cost4Star = 0;
     public int Cost5Star = 0;
-    [HideInInspector, FormerlySerializedAs("MissionXpOverrides")] public RaidsDifficultyValues<Int32Override> ClassXpOverrides = new RaidsDifficultyValues<Int32Override>();
+    [HideInInspector] public RaidsDifficultyValues<Int32Override> ClassXpOverrides = new RaidsDifficultyValues<Int32Override>();
+    [HideInInspector] public RaidsPartyScaling PartyScaling = new RaidsPartyScaling();
 
     [HideInInspector] public bool DebugEnabled;
     [HideInInspector] public bool DebugMenu;
@@ -95,20 +96,25 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     {
         if (GetMobs().Count > 16)
             throw new InvalidOperationException("Raids supports at most 16 mob definitions, including disabled mobs. No definitions have been removed.");
+
         var mobs = GetMobs().Where(x => x.isActiveAndEnabled).ToList();
-        foreach (var mob in mobs) mob.ValidateConfig();
+        foreach (var mob in mobs)
+            mob.ValidateConfig();
 
         var contracts = GetContractRules();
         if (contracts.Count > 16)
             throw new InvalidOperationException("Raids supports at most 16 contract groups.");
+
         if (contracts.Any(x => x.Type == RaidsContractType.RaidCompletion) && MissionType != RAIDS_MISSION_TYPES.Raid)
             throw new InvalidOperationException("Completion contract rules can only be used on raids.");
+
         if (contracts.Count(x => x.Type == RaidsContractType.RaidCompletion) > 1)
             throw new InvalidOperationException("A raid can have only one completion contract rule.");
+
         foreach (var contract in contracts)
-        {
             contract.GetMobMask(mobs);
-        }
+    
+        PartyScaling.Validate();
     }
 
     public Dictionary<string, long> GetMobOptions(bool asMask = false, int maxCount = int.MaxValue, bool includeNone = false)
@@ -516,6 +522,13 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("//--------------------------------------------------------------------------\r\nvoid configInit(void)\r\n{\r\n  MapConfig.MobSpawnParams = mobSpawnParams;\r\n  MapConfig.MobSpawnParamsCount = COUNT_OF(mobSpawnParams);\r\n  MapConfig.TrackWhitelist = musicTrackWhitelist;\r\n  MapConfig.TrackWhitelistCount = musicTrackWhitelistCount;\r\n  MapConfig.TrackWhitelistEnabled = musicTrackWhitelistEnabled;\r\n");
         for (var difficulty = 0; difficulty < 5; ++difficulty)
             sb.AppendLine($"  MapConfig.ClassXpRewards[{difficulty}] = {GetClassXpReward(difficulty)};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Ramp = {PartyScaling.Ramp.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Count = {PartyScaling.Count.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Rate = {PartyScaling.Rate.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.AliveLimit = {PartyScaling.AliveLimit.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Health = {PartyScaling.Health.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Damage = {PartyScaling.Damage.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Speed = {PartyScaling.Speed.ToInvariantCulture()};");
         sb.AppendLine("}\r\n");
 
         return sb.ToString();
@@ -791,4 +804,36 @@ public enum RaidsMobBangle
     BANGLE_1000 = 0x1000,
     BANGLE_2000 = 0x2000,
     BANGLE_4000 = 0x4000,
+}
+
+[Serializable]
+public class RaidsPartyScaling
+{
+    [Min(0), Tooltip("One curve for all party factors. 0 disables scaling, 1 is linear, 2 reduces the adjustment at intermediate party sizes. Party size is captured at mission start.")]
+    public float Ramp = 1;
+    [Min(0), InspectorName("Count at 5 Players"), Tooltip("Total mob count multiplier at 5 players, relative to the existing per-difficulty count. Total counts are capped by the combined finite per-mob spawn limits.")]
+    public float Count = 1;
+    [Min(0), InspectorName("Rate at 5 Players"), Tooltip("Spawn rate multiplier at 5 players, relative to the existing per-difficulty rate.")]
+    public float Rate = 1;
+    [Min(0), InspectorName("Alive Limit at 5 Players"), Tooltip("Concurrent mob limit multiplier at 5 players. A base limit of 0 stays unlimited; positive limits stay at least one. Explicit per-mob limits and the global mob budget remain in effect.")]
+    public float AliveLimit = 1;
+    [Min(0), InspectorName("Health at 5 Players"), Tooltip("Health multiplier at 5 players, multiplied by the existing mob-type health multiplier.")]
+    public float Health = 1;
+    [Min(0), InspectorName("Damage at 5 Players"), Tooltip("Damage multiplier at 5 players, multiplied by the existing mob-type damage multiplier.")]
+    public float Damage = 1;
+    [Min(0), InspectorName("Speed at 5 Players"), Tooltip("Speed multiplier at 5 players, multiplied by the existing mob-type speed multiplier.")]
+    public float Speed = 1;
+
+    public void Validate()
+    {
+        if (new[] { Ramp, Count, Rate, AliveLimit, Health, Damage, Speed }.Any(x => float.IsNaN(x) || float.IsInfinity(x) || x < 0))
+            throw new InvalidOperationException("Party scaling ramp and multipliers must be finite and nonnegative.");
+    }
+
+    public static float GetFactor(float fivePlayerFactor, int partySize, float ramp)
+    {
+        var t = (Math.Max(1, Math.Min(5, partySize)) - 1) / 4.0;
+        var weight = ramp == 0 ? 0 : Math.Pow(t, ramp);
+        return (float)(1 + (fivePlayerFactor - 1.0) * weight);
+    }
 }

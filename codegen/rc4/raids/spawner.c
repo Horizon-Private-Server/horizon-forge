@@ -79,10 +79,91 @@ int spawnerGetDifficultyStars(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-struct SpawnerSpawnConfig* spawnerGetConfig(Moby* moby)
+struct RaidsPartyScaling* spawnerGetPartyScaling(Moby* moby)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
-  return &pvars->Config[spawnerGetDifficultyStars(moby)];
+
+  if (pvars->PartyScalingMode == SPAWNER_PARTY_SCALING_DISABLED) return NULL;
+  return pvars->PartyScalingMode == SPAWNER_PARTY_SCALING_CUSTOM ? &pvars->PartyScaling : &MapConfig.PartyScaling;
+}
+
+//--------------------------------------------------------------------------
+float spawnerGetPartyWeight(struct RaidsPartyScaling* scaling)
+{
+  if (!scaling || !MapConfig.State || scaling->Ramp <= 0) return 0;
+
+  int partySize = MapConfig.State->MissionPartySize;
+  if (partySize < 1) partySize = 1;
+  if (partySize > 5) partySize = 5;
+
+  float t = (partySize - 1) / 4.0f;
+  return scaling->Ramp == 1 ? t : powf(t, scaling->Ramp);
+}
+
+//--------------------------------------------------------------------------
+int spawnerScaleCount(int count, float factor)
+{
+  float scaled = count * factor;
+  if (scaled >= 2147483520.0f) return 0x7fffffff;
+  if (scaled <= 0) return 0;
+
+  return (int)(scaled + 0.5f);
+}
+
+//--------------------------------------------------------------------------
+struct SpawnerSpawnConfig spawnerGetConfig(Moby* moby)
+{
+  struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
+  int difficultyStars = spawnerGetDifficultyStars(moby);
+  struct SpawnerSpawnConfig config = pvars->Config[difficultyStars];
+  struct RaidsPartyScaling* scaling = spawnerGetPartyScaling(moby);
+  float weight = spawnerGetPartyWeight(scaling);
+  if (!scaling || weight == 0) return config;
+
+  // scale the wave goal without changing the base difficulty config
+  if (scaling->Count != 1) {
+    int originalCount = config.NumMobsToSpawn;
+    config.NumMobsToSpawn = spawnerScaleCount(originalCount, 1 + (scaling->Count - 1) * weight);
+
+    if (config.NumMobsToSpawn > originalCount) {
+      // respect finite per-type limits so the wave can still finish
+      int i;
+      int capacity = 0;
+      int unlimited = 0;
+      for (i = 0; i < SPAWNER_MAX_MOB_TYPES; ++i) {
+        struct SpawnerMobParams* mobParams = &pvars->SpawnableMobParam[i];
+        if (mobParams->MobParamIdx < 0 || mobParams->Probability <= 0
+            || !(mobParams->StarsMask & (1 << difficultyStars))) continue;
+
+        if (mobParams->MaxCanSpawnOrUnlimited <= 0) {
+          unlimited = 1;
+          break;
+        }
+
+        // treat an overflowing sum as unlimited
+        if (mobParams->MaxCanSpawnOrUnlimited >= 0x7fffffff - capacity) {
+          unlimited = 1;
+          break;
+        }
+
+        capacity += mobParams->MaxCanSpawnOrUnlimited;
+      }
+
+      if (!unlimited && config.NumMobsToSpawn > capacity) config.NumMobsToSpawn = capacity;
+    }
+  }
+
+  config.SpawnRateMultiplier *= 1 + (scaling->Rate - 1) * weight;
+
+  // preserve unlimited limits and keep positive limits within the mob budget
+  if (config.MaxSpawnedAtOnce > 0) {
+    int limit = spawnerScaleCount(config.MaxSpawnedAtOnce, 1 + (scaling->AliveLimit - 1) * weight);
+    if (limit < 1) limit = 1;
+    if (limit > MAX_MOBS_ALIVE) limit = MAX_MOBS_ALIVE;
+    config.MaxSpawnedAtOnce = limit;
+  }
+
+  return config;
 }
 
 //--------------------------------------------------------------------------
@@ -249,6 +330,15 @@ int spawnerSpawn(Moby* moby, int mobParamsIdx, int fromUid)
     .SpawnFromUID = fromUid,
   };
 
+  // apply party scaling to spawned mobs stats
+  struct RaidsPartyScaling* scaling = spawnerGetPartyScaling(moby);
+  float weight = spawnerGetPartyWeight(scaling);
+  if (scaling && weight > 0) {
+    args.HealthMultiplier *= 1 + (scaling->Health - 1) * weight;
+    args.DamageMultiplier *= 1 + (scaling->Damage - 1) * weight;
+    args.SpeedMultiplier *= 1 + (scaling->Speed - 1) * weight;
+  }
+
   if (spawnerGetRandomSpawnPoint(moby, mobParamsIdx, args.Position, &args.Yaw)) {
     spawnerRequestSpawn(moby, &args);
     DLOG(moby, "request spawn %d\n", gameGetTime());
@@ -267,10 +357,10 @@ int spawnerSpawn(Moby* moby, int mobParamsIdx, int fromUid)
 int spawnerSpawnRandom(Moby* moby)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
-  struct SpawnerSpawnConfig* config = spawnerGetConfig(moby);
+  struct SpawnerSpawnConfig config = spawnerGetConfig(moby);
   int difficultyStars = spawnerGetDifficultyStars(moby);
 
-  if (config->SpawnRateMultiplier <= 0.000001)
+  if (config.SpawnRateMultiplier <= 0.000001)
     return 0;
 
   int spawnerMobIdx = selectRandomIndex(SPAWNER_MAX_MOB_TYPES, moby, &spawnerIsValidMobSpawnIdx);
@@ -297,7 +387,7 @@ int spawnerSpawnRandom(Moby* moby)
 
   // spawn
   if (spawnerSpawn(moby, spawnerMobIdx, -1)) {
-    pvars->State.Cooldown[spawnerMobIdx] = mobParams->CooldownTicks / config->SpawnRateMultiplier;
+    pvars->State.Cooldown[spawnerMobIdx] = mobParams->CooldownTicks / config.SpawnRateMultiplier;
     return 1;
   }
 
@@ -308,28 +398,28 @@ int spawnerSpawnRandom(Moby* moby)
 int spawnerIsCompleted(Moby* moby)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
-  struct SpawnerSpawnConfig* config = spawnerGetConfig(moby);
+  struct SpawnerSpawnConfig config = spawnerGetConfig(moby);
 
   if (missionIsComplete()) return 1;
-  return pvars->State.NumTotalKilled >= config->NumMobsToSpawn;
+  return pvars->State.NumTotalKilled >= config.NumMobsToSpawn;
 }
 
 //--------------------------------------------------------------------------
 int spawnerCanSpawn(Moby* moby)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
-  struct SpawnerSpawnConfig* config = spawnerGetConfig(moby);
+  struct SpawnerSpawnConfig config = spawnerGetConfig(moby);
 
   // if (MapConfig.State) {
   //   int totalAlive = MapConfig.State->MobStats.TotalAlive; // + MapConfig.State->MobStats.TotalSpawning;
   //   if (totalAlive >= MAX_MOBS_ALIVE_REAL) return 0;
   // }
   
-  //DLOG(moby, "%d/%d %d/%d\n", pvars->State.NumTotalSpawned, config->NumMobsToSpawn, pvars->State.NumTotalAlive, config->MaxSpawnedAtOnce);
+  //DLOG(moby, "%d/%d %d/%d\n", pvars->State.NumTotalSpawned, config.NumMobsToSpawn, pvars->State.NumTotalAlive, config.MaxSpawnedAtOnce);
   return moby->State == SPAWNER_STATE_ACTIVATED
       && !spawnerIsCompleted(moby)
-      && pvars->State.NumTotalSpawned < config->NumMobsToSpawn
-      && (config->MaxSpawnedAtOnce == 0 || pvars->State.NumTotalAlive < config->MaxSpawnedAtOnce);
+      && pvars->State.NumTotalSpawned < config.NumMobsToSpawn
+      && (config.MaxSpawnedAtOnce == 0 || pvars->State.NumTotalAlive < config.MaxSpawnedAtOnce);
 }
 
 //--------------------------------------------------------------------------

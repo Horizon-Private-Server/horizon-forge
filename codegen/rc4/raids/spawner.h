@@ -1,6 +1,7 @@
 #ifndef RAIDS_SPAWNER_H
 #define RAIDS_SPAWNER_H
 
+#include <stddef.h>
 #include <tamtypes.h>
 #include <libdl/moby.h>
 #include <libdl/math.h>
@@ -30,6 +31,12 @@ enum SpawnerState {
 	SPAWNER_STATE_PAUSED,
 	SPAWNER_STATE_ACTIVATED,
 	SPAWNER_STATE_COMPLETED = 127,
+};
+
+enum SpawnerPartyScalingMode {
+  SPAWNER_PARTY_SCALING_MAP_DEFAULT = 0,
+  SPAWNER_PARTY_SCALING_CUSTOM = 1,
+  SPAWNER_PARTY_SCALING_DISABLED = 2,
 };
 
 struct SpawnerSpawnRequest
@@ -96,7 +103,12 @@ struct SpawnerPVar
   struct SpawnerSpawnConfig Config[RAIDS_DIFFICULTY_COUNT];
   struct SpawnerMobParams SpawnableMobParam[SPAWNER_MAX_MOB_TYPES];
   struct SpawnerRuntimeState State;
+  enum SpawnerPartyScalingMode PartyScalingMode;
+  struct RaidsPartyScaling PartyScaling;
 };
+
+typedef char SpawnerPartyScalingOffsetCheck[offsetof(struct SpawnerPVar, PartyScalingMode) == 592 ? 1 : -1];
+typedef char SpawnerPVarSizeCheck[sizeof(struct SpawnerPVar) == 624 ? 1 : -1];
 
 void spawnerBroadcastNewState(Moby* moby, enum SpawnerState state);
 void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata);

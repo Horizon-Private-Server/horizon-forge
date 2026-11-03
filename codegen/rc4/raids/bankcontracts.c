@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <libdl/game.h>
+#include <libdl/gamesettings.h>
 #include <libdl/net.h>
 #include <libdl/string.h>
 #include <libdl/time.h>
@@ -47,6 +48,8 @@ struct BankContractsState {
   int HasHost;
   int RequestDelay;
   u32 NextRequestId;
+  u32 CompletionUid;
+  u8 CompletionPartySize;
 } bankContracts;
 
 //--------------------------------------------------------------------------
@@ -74,6 +77,24 @@ int bankContractsIsPendingPage(void)
 }
 
 //--------------------------------------------------------------------------
+u32 bankContractsGetPartySize(void)
+{
+  // raid runs keep their starting party size; hub previews follow the live roster
+  int partySize = 0;
+  if (!isOnHubWorld() && MapConfig.State && MapConfig.State->MissionType == RAIDS_MISSION_RAID
+      && MapConfig.State->MissionPartySize > 0) {
+    partySize = MapConfig.State->MissionPartySize;
+  } else {
+    GameSettings* settings = gameGetSettings();
+    int i;
+    for (i = 0; settings && i < GAME_MAX_PLAYERS; ++i)
+      if ((s8)settings->PlayerClients[i] >= 0) ++partySize;
+  }
+
+  return partySize < 1 ? 1 : partySize > 5 ? 5 : partySize;
+}
+
+//--------------------------------------------------------------------------
 void bankRequestContractsFromServer(void)
 {
   if (!bankContracts.Request.MapFilename[0] && !bankContractsIsPendingPage()) return;
@@ -83,6 +104,12 @@ void bankRequestContractsFromServer(void)
 
   void* connection = netGetLobbyServerConnection();
   if (!connection) return;
+
+  u32 partySize = bankContractsGetPartySize();
+  if (bankContracts.Request.PartySize != partySize) {
+    bankContracts.Request.PartySize = partySize;
+    bankContracts.Request.RequestId = ++bankContracts.NextRequestId;
+  }
 
   netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX,
     CUSTOM_MSG_ID_RAIDS_CONTRACT_PAGE, sizeof(bankContracts.Request), &bankContracts.Request);
@@ -376,11 +403,25 @@ void bankSendContractStatsToServer(void)
       || !bankContracts.HasHost || bankContracts.HostClientId != gameGetHostId()) return;
 
   RaidsContractPage_t* page = &bankLocalBank.ContractPage;
+
+  // preserve the run's party size through failed sends and retries
+  // a map has at most one completion contract
+  int i;
+  for (i = 0; i < page->Count; ++i) {
+    RaidsContract_t* contract = &page->Contracts[i];
+    if (contract->Type == RAIDS_CONTRACT_CLEAR && contract->Completion.CompletedTimeMs
+        && !(contract->Flags & (RAIDS_CONTRACT_CLAIMABLE | RAIDS_CONTRACT_CLAIMED))
+        && bankContracts.CompletionUid != contract->Uid) {
+      bankContracts.CompletionUid = contract->Uid;
+      bankContracts.CompletionPartySize = bankContractsGetPartySize();
+    }
+  }
+
   void* connection = netGetLobbyServerConnection();
   if (!connection || !page->BoardId) return;
 
   // only publish progress that has changed since the last send
-  int i, dirty = 0;
+  int dirty = 0;
   for (i = 0; i < page->Count; ++i) {
     RaidsContract_t* contract = &page->Contracts[i];
     if ((contract->Type == RAIDS_CONTRACT_KILL && bankContracts.Sent[i].Kills != contract->Kill.Kills)
@@ -406,6 +447,8 @@ void bankSendContractStatsToServer(void)
     }
     msg.Contracts[i].Flags = contract->Flags;
     msg.Contracts[i].Difficulty = contract->Type == RAIDS_CONTRACT_CLEAR ? contract->CompletedDifficulty : -1;
+    msg.Contracts[i].PartySize = contract->Type == RAIDS_CONTRACT_CLEAR
+      && contract->Uid == bankContracts.CompletionUid ? bankContracts.CompletionPartySize : 0;
   }
 
   bankContracts.DirtyTicks = 0;
@@ -540,6 +583,13 @@ void bankContractsTick(void)
       safe_strcpy(bankContracts.PublishedMapFilename, bankContracts.Request.MapFilename,
         sizeof(bankContracts.PublishedMapFilename));
     }
+    bankRequestContractsFromServer();
+  }
+
+  // refresh active previews when the roster changes
+  if (bankContracts.HasPage && !bankContracts.Requested && !bankContracts.ActionPending
+      && !bankContracts.RequestDelay && !bankContractsIsPendingPage()
+      && bankContracts.Request.PartySize != bankContractsGetPartySize()) {
     bankRequestContractsFromServer();
   }
 

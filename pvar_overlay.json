@@ -3534,7 +3534,7 @@
     "Name": "Raids Spawner",
     "RCVersion": 4,
     "MobyOClass": 16385,
-    "Length": 592,
+    "Length": 624,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -3603,6 +3603,135 @@
             "DataType": "Bool",
             "Offset": 12,
             "Default": 0
+          }
+        ]
+      },
+      {
+        "DataType": "Space"
+      },
+      {
+        "Name": "Party Scaling",
+        "DataType": "Struct",
+        "Offset": 592,
+        "DataSize": 32,
+        "Fields": [
+          {
+            "Name": "Mode",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "Offset": 0,
+            "Default": 0,
+            "Options": {
+              "Map Default": 0,
+              "Custom": 1,
+              "Disabled": 2
+            },
+            "Tooltip": "Use the map party profile, custom factors, or no party scaling. Party size is captured at mission start."
+          },
+          {
+            "Name": "Ramp",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "One curve for all factors: 0 disables scaling, 1 is linear, 2 reduces intermediate adjustments.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Count at 5 Players",
+            "DataType": "Float",
+            "Offset": 8,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the per-difficulty total count at five players. Total counts are capped by the combined finite per-mob spawn limits.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Rate at 5 Players",
+            "DataType": "Float",
+            "Offset": 12,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the per-difficulty spawn rate at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Alive Limit at 5 Players",
+            "DataType": "Float",
+            "Offset": 16,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the per-difficulty concurrent limit at five players. A base limit of 0 stays unlimited; positive limits stay at least one. Per-mob limits and the global mob budget remain in effect.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Health at 5 Players",
+            "DataType": "Float",
+            "Offset": 20,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the existing mob-type health multiplier at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Damage at 5 Players",
+            "DataType": "Float",
+            "Offset": 24,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the existing mob-type damage multiplier at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Speed at 5 Players",
+            "DataType": "Float",
+            "Offset": 28,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the existing mob-type speed multiplier at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
           }
         ]
       },

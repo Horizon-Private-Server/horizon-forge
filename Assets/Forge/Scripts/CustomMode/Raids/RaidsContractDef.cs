@@ -22,9 +22,17 @@ public class RaidsContractDef : MonoBehaviour
     public int MinHeroLevel = 1;
     [Min(1)] public int MinCount = 10;
     [Min(1)] public int MaxCount = 1000;
+    [Min(1), Tooltip("Required kills advance from Min Count by this amount. If Max Count is not on this sequence, the last smaller count is used.")]
+    public int CountIncrement = 1;
+    [Min(0), Tooltip("Curve applied to the required kill count normalized between Min Count (0) and Max Count (1), then mapped back to that count range before multiplying reward rates. 1 is linear; above 1 lowers intermediate rewards; between 0 and 1 raises them. 0 jumps to maximum reward above Min Count. Endpoint rewards stay fixed. Weapon XP is 30% of whole Hero XP.")]
+    public float RewardRamp = 1;
+    [Range(-4, 4), Tooltip("Bias based on the party's average displayed Hero level (1-99). Positive: low levels favor lower counts, high levels favor higher counts. 0: uniform. Negative: reverses the bias. Level 50 is always uniform. Party size does not affect the bias.")]
+    public float PartyHeroLevelRamp = 1;
+    [Min(0), Tooltip("Hero XP multiplier applied to the count after the normalized reward curve.")]
     public float BaseXpPerMob = 1;
-    [Min(0), Tooltip("Class XP awarded per required mob kill when completing the contract.")]
+    [Min(0), Tooltip("Class XP multiplier applied to the count after the normalized reward curve.")]
     public float BaseClassXpPerMob = 0;
+    [Min(0), Tooltip("Bolt multiplier applied to the count after the normalized reward curve.")]
     public float BaseBoltsPerMob = 1;
 
     [Range(0, 1), Tooltip("Fraction of the total reward reserved for meeting the speed target. 0.75 awards 25% for completion and the remaining 75% for speed. A disabled target awards the full total on completion.")]
@@ -55,7 +63,8 @@ public class RaidsContractDef : MonoBehaviour
                 var difficulty = Difficulties[i];
                 if (difficulty == null)
                     throw new InvalidOperationException($"{Name}: completion difficulty definitions cannot be null.");
-                difficulty.GetTargetTimeMs(RaidsCompletionContractDifficulty.GetDefaults(i).TargetTimeMinutes);
+                for (var partySize = 1; partySize <= 5; ++partySize)
+                    difficulty.GetTargetTimeSeconds(RaidsCompletionContractDifficulty.GetDefaults(i).TargetTimeMinutes, partySize);
             }
             return 0;
         }
@@ -65,8 +74,7 @@ public class RaidsContractDef : MonoBehaviour
             throw new InvalidOperationException($"{Name}: kill contracts must include at least one mob definition.");
         if (MinHeroLevel < 1 || MinHeroLevel > 99)
             throw new InvalidOperationException($"{Name}: minimum host Hero level must be between 1 and 99.");
-        if (MinCount < 1 || MaxCount < MinCount || MaxCount > ushort.MaxValue)
-            throw new InvalidOperationException($"{Name}: kill counts must be ordered and between 1 and 65535.");
+        ValidateKillScaling(MinCount, MaxCount, CountIncrement, RewardRamp, PartyHeroLevelRamp);
         if (new[] { BaseXpPerMob, BaseBoltsPerMob, BaseClassXpPerMob }.Any(x => float.IsNaN(x) || float.IsInfinity(x) || x < 0))
             throw new InvalidOperationException($"{Name}: reward rates must be finite and nonnegative.");
 
@@ -79,6 +87,49 @@ public class RaidsContractDef : MonoBehaviour
             mask |= (ushort)(1 << index);
         }
         return mask;
+    }
+
+    public static void ValidateKillScaling(int minCount, int maxCount, int increment, float rewardRamp, float heroLevelRamp)
+    {
+        if (minCount < 1 || maxCount < minCount || maxCount > ushort.MaxValue)
+            throw new InvalidOperationException("Kill counts must be ordered and between 1 and 65535.");
+        if (increment < 1 || increment > ushort.MaxValue)
+            throw new InvalidOperationException("Count increment must be between 1 and 65535.");
+        if (float.IsNaN(rewardRamp) || float.IsInfinity(rewardRamp) || rewardRamp < 0)
+            throw new InvalidOperationException("Reward ramp must be finite and nonnegative.");
+        if (float.IsNaN(heroLevelRamp) || float.IsInfinity(heroLevelRamp) || heroLevelRamp < -4 || heroLevelRamp > 4)
+            throw new InvalidOperationException("Party Hero level ramp must be finite and between -4 and 4.");
+    }
+
+    // Keep these calculations in sync with RaidsContractStore.TargetKills on the server.
+    public static double GetCountRollExponent(double averageHeroLevel, float heroLevelRamp)
+    {
+        var level = Math.Max(1, Math.Min(99, averageHeroLevel));
+        return Math.Pow(2, -heroLevelRamp * (2 * (level - 1) / 98.0 - 1));
+    }
+
+    public static int GetTargetCount(int minCount, int maxCount, int increment, double roll, double averageHeroLevel, float heroLevelRamp)
+    {
+        var steps = (maxCount - minCount) / increment;
+        var progress = Math.Pow(Math.Max(0, Math.Min(1, roll)), GetCountRollExponent(averageHeroLevel, heroLevelRamp));
+        var step = Math.Min(steps, (int)Math.Floor(progress * (steps + 1)));
+        return minCount + step * increment;
+    }
+
+    // Keep the normalized reward curve in sync with RaidsContractRule.GetRewardCount on the server.
+    public static double GetRewardCount(int count, int minCount, int maxCount, float ramp)
+    {
+        // Preserve exact endpoints, including fixed-count contracts and the zero-ramp limit.
+        if (count <= minCount || maxCount <= minCount) return minCount;
+        if (count >= maxCount) return maxCount;
+        if (ramp == 1) return count;
+        var normalized = (double)(count - minCount) / (maxCount - minCount);
+        return minCount + (maxCount - minCount) * Math.Pow(normalized, ramp);
+    }
+
+    public static uint GetKillReward(int count, int minCount, int maxCount, float ramp, float rate)
+    {
+        return (uint)Math.Max(0, Math.Min(uint.MaxValue, GetRewardCount(count, minCount, maxCount, ramp) * rate));
     }
 
     public void Write(BinaryWriter writer, List<RaidsMobDef> mobs, RaidsModeData raidsData = null)
@@ -97,6 +148,9 @@ public class RaidsContractDef : MonoBehaviour
             writer.Write((ushort)MinCount);
             writer.Write((ushort)MaxCount);
             writer.Write((uint)MinHeroLevel);
+            writer.Write((uint)CountIncrement);
+            writer.Write(RewardRamp);
+            writer.Write(PartyHeroLevelRamp);
         }
         else
         {
@@ -137,8 +191,12 @@ public class RaidsCompletionContractDifficulty
     [Tooltip("Total contract Class XP including the speed bonus. Defaults to this difficulty's normal raid completion Class XP, including its map override. This contract reward is added to the normal completion reward.")]
     public UInt32Override TotalClassXp;
 
-    [Tooltip("Complete within this many minutes to earn the full reward. Fractional minutes are supported: 2.5 means 2 minutes 30 seconds. Set to 0 to award the full reward on completion without a time requirement.")]
+    [Tooltip("Solo target in minutes. Other party sizes inherit this unless overridden. Exported as whole seconds, up to 18:12:15; positive sub-second targets round up to one second. 0 disables the time requirement.")]
     public FloatOverride TargetTimeMinutes;
+    public FloatOverride TwoPlayerTargetTimeMinutes;
+    public FloatOverride ThreePlayerTargetTimeMinutes;
+    public FloatOverride FourPlayerTargetTimeMinutes;
+    public FloatOverride FivePlayerTargetTimeMinutes;
 
     public static RaidsCompletionContractDefaults GetDefaults(int difficulty, RaidsModeData raidsData = null)
     {
@@ -159,18 +217,34 @@ public class RaidsCompletionContractDifficulty
         return new RaidsCompletionContractDefaults(TargetTimes[difficulty], ExperienceRewards[difficulty], (uint)Math.Max(0, cost), (uint)classXp);
     }
 
-    public uint GetTargetTimeMs(float defaultMinutes)
+    public float GetTargetTimeMinutes(float defaultMinutes, int partySize)
     {
-        var minutes = TargetTimeMinutes.GetValue(defaultMinutes);
-        var milliseconds = (double)minutes * 60000;
-        if (float.IsNaN(minutes) || float.IsInfinity(minutes) || milliseconds < 0 || milliseconds > uint.MaxValue)
-            throw new InvalidOperationException("Completion target time must be finite, nonnegative and fit in milliseconds.");
-        return checked((uint)Math.Round(milliseconds, MidpointRounding.AwayFromZero));
+        var solo = TargetTimeMinutes.GetValue(defaultMinutes);
+        switch (partySize)
+        {
+            case 1: return solo;
+            case 2: return TwoPlayerTargetTimeMinutes.GetValue(solo);
+            case 3: return ThreePlayerTargetTimeMinutes.GetValue(solo);
+            case 4: return FourPlayerTargetTimeMinutes.GetValue(solo);
+            case 5: return FivePlayerTargetTimeMinutes.GetValue(solo);
+            default: throw new ArgumentOutOfRangeException(nameof(partySize));
+        }
+    }
+
+    public ushort GetTargetTimeSeconds(float defaultMinutes, int partySize)
+    {
+        var minutes = GetTargetTimeMinutes(defaultMinutes, partySize);
+        var seconds = (double)minutes * 60;
+        if (float.IsNaN(minutes) || float.IsInfinity(minutes) || seconds < 0 || seconds > ushort.MaxValue)
+            throw new InvalidOperationException("Completion target time must be finite and between 0 and 65535 seconds (18:12:15).");
+        return seconds == 0 ? (ushort)0 : checked((ushort)Math.Max(1, Math.Round(seconds, MidpointRounding.AwayFromZero)));
     }
 
     public void Write(BinaryWriter writer, RaidsCompletionContractDefaults defaults, float bonusRewardFactor)
     {
-        writer.Write(GetTargetTimeMs(defaults.TargetTimeMinutes));
+        for (var partySize = 1; partySize <= 5; ++partySize)
+            writer.Write(GetTargetTimeSeconds(defaults.TargetTimeMinutes, partySize));
+        writer.Write((ushort)0); // align rewards to four bytes
         writer.Write(TotalBolts.GetValue(defaults.Bolts));
         writer.Write(TotalHeroXp.GetValue(defaults.HeroXp));
         writer.Write(TotalWeaponXp.GetValue(defaults.WeaponXp));
