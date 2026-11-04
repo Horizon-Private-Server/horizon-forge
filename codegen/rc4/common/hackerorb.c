@@ -11,6 +11,7 @@
 
 #include <libdl/dl.h>
 #include <libdl/player.h>
+#include <libdl/guber.h>
 #include <libdl/pad.h>
 #include <libdl/time.h>
 #include <libdl/net.h>
@@ -125,6 +126,10 @@ void hackerorbInit(void)
 
   // block hacker ray targeting, hacking and commands while disabled
   HOOK_J_OP(0x00427198, &hackerorbIsDeactivated, 0);
+
+  // sync raid orb targets through the hero's existing remote target field
+  POKE_U16(0x0062A3B0, MOBY_ID_HACKER_ORB);
+  POKE_U16(0x00431EC0, MOBY_ID_HACKER_ORB);
 
   // set vtable callbacks
   MobyFunctions* mobyFunctionsPtr = mobyGetFunctions(temp);
