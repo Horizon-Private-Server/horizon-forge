@@ -36,6 +36,12 @@
 #include "hackerorb.h"
 
 //--------------------------------------------------------------------------
+int hackerorbIsDeactivated(Moby* moby)
+{
+  return (moby->ModeBits & MOBY_MODE_BIT_DISABLED) != 0 || moby->State == HACKERORB_STATE_DEACTIVATED;
+}
+
+//--------------------------------------------------------------------------
 void hackerorbBroadcastState(Moby* moby)
 {
 	// create event
@@ -116,6 +122,9 @@ void hackerorbInit(void)
   Moby* temp = mobySpawn(MOBY_ID_HACKER_ORB, 0);
   if (!temp)
     return;
+
+  // block hacker ray targeting, hacking and commands while disabled
+  HOOK_J_OP(0x00427198, &hackerorbIsDeactivated, 0);
 
   // set vtable callbacks
   MobyFunctions* mobyFunctionsPtr = mobyGetFunctions(temp);
