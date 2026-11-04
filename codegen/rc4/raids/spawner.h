@@ -18,8 +18,11 @@
 #define SPAWNER_MAX_ROAMABLE_CUBOIDS          (4)
 #define SPAWNER_MAX_MOB_TYPES                 (8)
 
-#define SPAWNER_MAX_SPAWN_REQUESTS            (20)
+#define SPAWNER_MAX_SPAWN_REQUESTS            (40)
 #define SPAWNER_SPAWN_NEAR_DISTANCE           (100)
+
+#define SPAWNER_SAVESTATE_CAPACITY (512)
+#define SPAWNER_SAVESTATE_NONE     (-1)
 
 enum SpawnerEventType {
 	SPAWNER_EVENT_SPAWN,
@@ -44,6 +47,21 @@ struct SpawnerSpawnRequest
   Moby* Spawner;
   int Time;
   struct MobCreateArgs SpawnArgs;
+};
+
+struct SpawnerSavedStateItem
+{
+  VECTOR Position;
+  Moby* Spawner;
+  int MobParamIdx;
+  int State;
+  float Health;
+  float Yaw;
+
+  // 
+  u32 Uid;
+  int PrevIdx;
+  int NextIdx;
 };
 
 struct SpawnerSpawnConfig
@@ -99,6 +117,7 @@ struct SpawnerPVar
   int RoamableCuboidIds[SPAWNER_MAX_ROAMABLE_CUBOIDS];
   int PathGraphIdx;
   float DespawnRadius;
+  float SelfDespawnRadius;
   struct SpawnerEmitConfig Emission;
   struct SpawnerSpawnConfig Config[RAIDS_DIFFICULTY_COUNT];
   struct SpawnerMobParams SpawnableMobParam[SPAWNER_MAX_MOB_TYPES];
@@ -107,8 +126,9 @@ struct SpawnerPVar
   struct RaidsPartyScaling PartyScaling;
 };
 
-typedef char SpawnerPartyScalingOffsetCheck[offsetof(struct SpawnerPVar, PartyScalingMode) == 592 ? 1 : -1];
-typedef char SpawnerPVarSizeCheck[sizeof(struct SpawnerPVar) == 624 ? 1 : -1];
+typedef char SpawnerSelfDespawnRadiusOffsetCheck[offsetof(struct SpawnerPVar, SelfDespawnRadius) == 80 ? 1 : -1];
+typedef char SpawnerPartyScalingOffsetCheck[offsetof(struct SpawnerPVar, PartyScalingMode) == 596 ? 1 : -1];
+typedef char SpawnerPVarSizeCheck[sizeof(struct SpawnerPVar) == 628 ? 1 : -1];
 
 void spawnerBroadcastNewState(Moby* moby, enum SpawnerState state);
 void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata);

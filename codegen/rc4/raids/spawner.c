@@ -53,7 +53,123 @@ float spawnerMaxClosestDistToPlayerSqr = 0;
 int spawnerSpawnRequestsCount = 0;
 struct SpawnerSpawnRequest spawnerSpawnRequests[SPAWNER_MAX_SPAWN_REQUESTS];
 
+u32 spawnerSaveStateListUidCounter = 0;
+int spawnerSaveStateFreeHead = SPAWNER_SAVESTATE_NONE;
+int spawnerSaveStateOldest = SPAWNER_SAVESTATE_NONE;
+int spawnerSaveStateNewest = SPAWNER_SAVESTATE_NONE;
+struct SpawnerSavedStateItem spawnerSaveStateList[SPAWNER_SAVESTATE_CAPACITY];
+
 int spawnerIsPointNearPlayer(VECTOR position, float radius);
+float spawnerGetDespawnRadius(Moby* moby);
+
+//--------------------------------------------------------------------------
+void spawnerSaveStateApplyMob(struct SpawnerSavedStateItem* item, Moby* spawner, Moby* mob)
+{
+  struct SpawnerPVar* spawnerPVars = (struct SpawnerPVar*)spawner->PVar;
+  struct MobPVar* mobPVars = (struct MobPVar*)mob->PVar;
+
+  // update with mob data
+  item->Spawner = spawner;
+  item->MobParamIdx = mobPVars->MobVars.Userdata; // stores mob spawner's MobParamIdx
+  item->Health = mobPVars->MobVars.Health;
+  item->State = mobPVars->MobVars.Action;
+  vector_copy(item->Position, mob->Position);
+  item->Yaw = mob->Rotation[2];
+}
+
+//--------------------------------------------------------------------------
+void spawnerSaveStateLink(int idx)
+{
+  struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+
+  item->PrevIdx = spawnerSaveStateNewest;
+  item->NextIdx = SPAWNER_SAVESTATE_NONE;
+
+  if (spawnerSaveStateNewest >= 0)
+    spawnerSaveStateList[spawnerSaveStateNewest].NextIdx = idx;
+  else
+    spawnerSaveStateOldest = idx;
+
+  spawnerSaveStateNewest = idx;
+}
+
+//--------------------------------------------------------------------------
+void spawnerSaveStateUnlink(int idx)
+{
+  struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+
+  if (item->NextIdx != SPAWNER_SAVESTATE_NONE) {
+    spawnerSaveStateList[item->NextIdx].PrevIdx = item->PrevIdx;
+  } else {
+    spawnerSaveStateNewest = item->PrevIdx;
+  }
+
+  if (item->PrevIdx != SPAWNER_SAVESTATE_NONE) {
+    spawnerSaveStateList[item->PrevIdx].NextIdx = item->NextIdx;
+  } else {
+    spawnerSaveStateOldest = item->NextIdx;
+  }
+
+  // reset
+  item->NextIdx = -1;
+  item->PrevIdx = -1;
+}
+
+//--------------------------------------------------------------------------
+void spawnerSaveStateAddMob(Moby* moby, Moby* mobMoby)
+{
+  int idx = spawnerSaveStateFreeHead;
+
+  if (idx != SPAWNER_SAVESTATE_NONE) {
+    spawnerSaveStateFreeHead = spawnerSaveStateList[idx].NextIdx;
+  } else {
+    idx = spawnerSaveStateOldest;
+    if (idx == SPAWNER_SAVESTATE_NONE) return;
+
+    spawnerSaveStateUnlink(idx);
+  }
+
+  spawnerSaveStateList[idx].Uid = ++spawnerSaveStateListUidCounter;
+  spawnerSaveStateApplyMob(&spawnerSaveStateList[idx], moby, mobMoby);
+  spawnerSaveStateLink(idx);
+}
+
+//--------------------------------------------------------------------------
+int spawnerSaveStateFind(Moby* moby, int mobParamIdx)
+{
+  // find despawn item registered to this spawner with mobParamIdx
+  // make sure that it fits the required spawner player distance rules for respawn
+  // give some extra distance so that mob doesn't immediately despawn if player is passing by radius
+  float radius = spawnerGetDespawnRadius(moby) * 0.8f;
+  int idx;
+
+  for (idx = spawnerSaveStateOldest;
+       idx != SPAWNER_SAVESTATE_NONE;
+       idx = spawnerSaveStateList[idx].NextIdx) {
+    struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+
+    if (item->Spawner != moby) continue;
+    if (item->MobParamIdx != mobParamIdx) continue;
+
+    // leave distant entries saved and keep searching
+    if (!spawnerIsPointNearPlayer(item->Position, radius)) continue;
+
+    return idx;
+  }
+
+  return SPAWNER_SAVESTATE_NONE;
+}
+
+//--------------------------------------------------------------------------
+void spawnerSaveStateConsume(int idx)
+{
+  spawnerSaveStateUnlink(idx);
+
+  struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+  item->Spawner = NULL;
+  item->NextIdx = spawnerSaveStateFreeHead;
+  spawnerSaveStateFreeHead = idx;
+}
 
 //--------------------------------------------------------------------------
 int spawnerGetDifficultyStars(Moby* moby)
@@ -229,7 +345,7 @@ int spawnerIsValidMobSpawnIdx(void* userdata, int index)
 }
 
 //--------------------------------------------------------------------------
-int spawnerDestroyMob(Moby* moby, Moby* mobMoby, u32 userdata, int markAsKilled)
+int spawnerDestroyMob(Moby* moby, Moby* mobMoby, u32 userdata, int markAsKilled, int saveState)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
   struct MobPVar* mobPVars = (struct MobPVar*)mobMoby->PVar;
@@ -241,6 +357,7 @@ int spawnerDestroyMob(Moby* moby, Moby* mobMoby, u32 userdata, int markAsKilled)
       pvars->State.NumTotalSpawned--;
       pvars->State.NumKilled[mobPVars->MobVars.Userdata]--;
       pvars->State.NumTotalKilled--;
+      if (saveState) spawnerSaveStateAddMob(moby, mobMoby);
       DLOG(moby, "SPAWNER %08X: DESPAWN %08X (spawned:%d alive:%d killed:%d)\n", (u32)moby, (u32)mobMoby, pvars->State.NumTotalSpawned, pvars->State.NumTotalAlive, pvars->State.NumTotalKilled);
     }
 
@@ -579,7 +696,7 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
 
   // destroy if spawner has completed
   if (moby->State == SPAWNER_STATE_COMPLETED) {
-    spawnerDestroyMob(moby, childMoby, userdata, 1);
+    spawnerDestroyMob(moby, childMoby, userdata, 1, 0);
     return;
   }
 
@@ -601,7 +718,7 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
 
   // if spawner is idled and we're not inside a habitable cuboid, despawn
   if (moby->State != SPAWNER_STATE_ACTIVATED && notInside) {
-    spawnerDestroyMob(moby, childMoby, userdata, 0);
+    spawnerDestroyMob(moby, childMoby, userdata, 0, 0);
     return;
   }
 
@@ -612,9 +729,9 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
     // let mob override respawn logic
     if (!childPVars->VTable->OnRespawn || childPVars->VTable->OnRespawn(childMoby)) {
       if (spawnerSpawn(moby, userdata, guberGetUID(childMoby))) {
-        spawnerDestroyMob(moby, childMoby, userdata, 0);
+        spawnerDestroyMob(moby, childMoby, userdata, 0, 0);
       }
-      //spawnerDestroyMob(moby, childMoby, userdata, 1);
+      //spawnerDestroyMob(moby, childMoby, userdata, 1, 0);
     }
 
     childPVars->MobVars.Respawn = 0;
@@ -622,7 +739,7 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
     // respawn if not in habitable cuboid
     if (!childPVars->VTable->OnRespawn || childPVars->VTable->OnRespawn(childMoby)) {
       if (spawnerSpawn(moby, userdata, guberGetUID(childMoby))) {
-        spawnerDestroyMob(moby, childMoby, userdata, 0);
+        spawnerDestroyMob(moby, childMoby, userdata, 0, 0);
       }
     }
   }
@@ -893,47 +1010,53 @@ int spawnerIsPointNearPlayer(VECTOR position, float radius)
 //--------------------------------------------------------------------------
 void spawnerTryDespawnMob(Moby* moby, float maxMobsAllocatedPerSpawner)
 {
-  Moby* m = mobyListGetStart();
-  Moby* mEnd = mobyListGetEnd();
+  if (!MapConfig.State) return;
 
-  while (m < mEnd)
+  Moby** mobs = MapConfig.State->AllMobsSorted;
+  if (!mobs) return;
+
+  int i;
+  Moby* furthest = NULL;
+  float furthestDistSqr = 0;
+  for (i = 0; i < MapConfig.State->AllMobsSortedCount; ++i)
   {
-    if (mobyIsMob(m) && !mobyIsDestroyed(m)) {
-      Moby* parent = m->PParent;
-      if (parent && parent != moby && parent->OClass == SPAWNER_OCLASS) {
+    Moby* mob = mobs[i];
+    if (!mob || !mobyIsMob(mob) || mobyIsDestroyed(mob)) continue;
+  
+    Moby* parent = mob->PParent;
+    if (parent && parent->OClass == SPAWNER_OCLASS) {
 
-        struct SpawnerPVar* parentPVars = (struct SpawnerPVar*)parent->PVar;
-        struct MobPVar* mobPVars = (struct MobPVar*)m->PVar;
+      struct SpawnerPVar* parentPVars = (struct SpawnerPVar*)parent->PVar;
+      struct MobPVar* mobPVars = (struct MobPVar*)mob->PVar;
+      if (mobPVars->MobVars.Destroy) continue;
 
-        float despawnRadiusSqr = powf(spawnerGetDespawnRadius(parent), 2);
-        int destroy = mobPVars->MobVars.ClosestDistToPlayer > despawnRadiusSqr;
-        if (destroy) {
-          if (spawnerDestroyMob(parent, m, mobPVars->MobVars.Userdata, 0)) {
-            int totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
-            //DPRINTF("despawning mob %08X (%04X) from spawner %d for spawner %d (alive:%d spawning:%d)\n", m, m->OClass, parent->UID, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
-            spawnerTicksSinceLastDelete = 0;
-            return;
-          }
+      // use self despawn radius if mob is owned by calling spawner
+      // reject mob if spawner doesn't allow despawning its own mobs
+      float despawnRadius = spawnerGetDespawnRadius(parent);
+      if (parent == moby) {
+        if (parentPVars->SelfDespawnRadius <= 0) continue;
+        despawnRadius = parentPVars->SelfDespawnRadius;
+      }
+
+      float distFromPlayerSqr = mobPVars->MobVars.ClosestDistToPlayer;
+      if (distFromPlayerSqr > furthestDistSqr) {
+        float despawnRadiusSqr = despawnRadius * despawnRadius;
+        if (distFromPlayerSqr > despawnRadiusSqr) {
+          furthest = mob;
+          furthestDistSqr = mobPVars->MobVars.ClosestDistToPlayer;
         }
-
-        // struct SpawnerPVar* parentPVars = (struct SpawnerPVar*)parent->PVar;
-        // float priority = (parentPVars->State.ClosestPlayerDistSqr - spawnerMinClosestDistToPlayerSqr) / ((spawnerMaxClosestDistToPlayerSqr - spawnerMinClosestDistToPlayerSqr) + 1);
-        // float mobsAllocated = maxMobsAllocatedPerSpawner * clamp(1 - priority, 0, 1);
-        // int limit = ceilf(clamp(parentPVars->NumMobsToSpawn, 0, MAX_MOBS_ALIVE_REAL) * parentPVars->LimitDespawnPercent);
-        // int maxCanHaveAlive = parentPVars->State.PlayerIsNear ? (int)maxf(mobsAllocated, limit) : limit;
-        // if (parentPVars->State.NumTotalSpawned > maxCanHaveAlive) {
-        //   struct MobPVar* mobPVars = (struct MobPVar*)m->PVar;
-        //   if (!mobPVars->MobVars.Destroy) {
-        //     mobPVars->MobVars.Destroy = 1;
-        //     parentPVars->State.NumSpawned[mobPVars->MobVars.Userdata]--;
-        //     parentPVars->State.NumTotalSpawned--;
-        //     return;
-        //   }
-        // }
       }
     }
+  }
 
-    ++m;
+  // destroy furthest
+  if (furthest) {
+    struct MobPVar* mobPVars = (struct MobPVar*)furthest->PVar;
+    if (spawnerDestroyMob(furthest->PParent, furthest, mobPVars->MobVars.Userdata, 0, 1)) {
+      spawnerTicksSinceLastDelete = 0;
+      // int totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
+      // DPRINTF("despawning mob %08X (%04X) from spawner %d for spawner %d (alive:%d spawning:%d)\n", furthest, furthest->OClass, furthest->PParent->UID, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
+    }
   }
 }
 
@@ -967,28 +1090,30 @@ void spawnerStart(void)
     struct SpawnerSpawnRequest* request = &spawnerSpawnRequests[i];
     Moby* moby = request->Spawner;
     struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
+    struct MobCreateArgs mobCreateArgs;
+    memcpy(&mobCreateArgs, &request->SpawnArgs, sizeof(struct MobCreateArgs));
 
     // respawn mob bypasses spawn logic
-    int isRespawn = request->SpawnArgs.SpawnFromUID > 0;
+    int isRespawn = mobCreateArgs.SpawnFromUID > 0;
     if (isRespawn) {
-      //vector_copy(request->SpawnArgs.Position, CollLine_Fix_GetHitPosition());
-      if (MapConfig.Functions.ModeTryCreateMobFunc(&request->SpawnArgs)) {
-        pvars->State.NumSpawned[request->SpawnArgs.Userdata]++;
+      //vector_copy(mobCreateArgs.Position, CollLine_Fix_GetHitPosition());
+      if (MapConfig.Functions.ModeTryCreateMobFunc(&mobCreateArgs)) {
+        pvars->State.NumSpawned[mobCreateArgs.Userdata]++;
         pvars->State.NumTotalSpawned++;
         // The old mob's destroy event removes it from the alive counts.
-        pvars->State.NumAlive[request->SpawnArgs.Userdata]++;
+        pvars->State.NumAlive[mobCreateArgs.Userdata]++;
         pvars->State.NumTotalAlive++;
       }
-      //DPRINTF("respawning mob %08X %04X for spawner %d (alive:%d spawning:%d)\n", request->SpawnArgs.SpawnFromUID, MapConfig.MobSpawnParams[request->SpawnArgs.SpawnParamsIdx].OClass, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
+      //DPRINTF("respawning mob %08X %04X for spawner %d (alive:%d spawning:%d)\n", mobCreateArgs.SpawnFromUID, MapConfig.MobSpawnParams[mobCreateArgs.SpawnParamsIdx].OClass, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
       continue;
     }
 
     // Queued requests may outlive the conditions that allowed them to spawn.
-    struct SpawnerMobParams* mobParams = &pvars->SpawnableMobParam[request->SpawnArgs.Userdata];
+    struct SpawnerMobParams* mobParams = &pvars->SpawnableMobParam[mobCreateArgs.Userdata];
     if (!spawnerCanSpawn(moby)) continue;
-    if (mobParams->MaxCanSpawnOrUnlimited > 0 && pvars->State.NumSpawned[request->SpawnArgs.Userdata] >= mobParams->MaxCanSpawnOrUnlimited)
+    if (mobParams->MaxCanSpawnOrUnlimited > 0 && pvars->State.NumSpawned[mobCreateArgs.Userdata] >= mobParams->MaxCanSpawnOrUnlimited)
       continue;
-    if (mobParams->MaxCanAliveAtOnce > 0 && pvars->State.NumAlive[request->SpawnArgs.Userdata] >= mobParams->MaxCanAliveAtOnce)
+    if (mobParams->MaxCanAliveAtOnce > 0 && pvars->State.NumAlive[mobCreateArgs.Userdata] >= mobParams->MaxCanAliveAtOnce)
       continue;
 
     // check priority
@@ -996,7 +1121,7 @@ void spawnerStart(void)
     int spawn = !restrictSpawning || randRange(0, 1) >= priority;
     if (!spawn) {
       DLOG(request->Spawner, "spawn %d failed, spawn restricted and low priority (%f of [%f - %f] => priority:%f)\n"
-      , request->SpawnArgs.Userdata
+      , mobCreateArgs.Userdata
       , pvars->State.ClosestPlayerDistSqr
       , spawnerMinClosestDistToPlayerSqr
       , spawnerMaxClosestDistToPlayerSqr
@@ -1005,16 +1130,27 @@ void spawnerStart(void)
       continue;
     }
 
+    // check for existing despawned save state that can be resurrected
+    u32 saveStateUid = 0;
+    int saveStateIdx = spawnerSaveStateFind(moby, mobCreateArgs.Userdata);
+    if (saveStateIdx != SPAWNER_SAVESTATE_NONE) {
+      saveStateUid = spawnerSaveStateList[saveStateIdx].Uid;
+
+      // todo implement health and state in CreateMob
+      vector_copy(mobCreateArgs.Position, spawnerSaveStateList[saveStateIdx].Position);
+      mobCreateArgs.Yaw = spawnerSaveStateList[saveStateIdx].Yaw;
+    }
+
     // check that the spawn is near a player
     // only if we are near the max # of mobs visible
     // if its been awhile since we've delete a mob, then we can try and spawn a mob that isn't near the player
     // we just want to avoid rapidly spawning/despawning mobs until they converge near the player
     // given that the despawn mechanism only despawns far-away mobs
     float despawnRadius = spawnerGetDespawnRadius(moby) * 0.8;
-    int isSpawnNearPlayer = spawnerIsPointNearPlayer(request->SpawnArgs.Position, despawnRadius);
+    int isSpawnNearPlayer = spawnerIsPointNearPlayer(mobCreateArgs.Position, despawnRadius);
     if (spawnerTicksSinceLastDelete < TPS && restrictSpawning && !isSpawnNearPlayer) {
           DLOG(request->Spawner, "spawn %d failed, need delete mob (isSpawnNearPlayer:%d)\n"
-            , request->SpawnArgs.Userdata
+            , mobCreateArgs.Userdata
             , isSpawnNearPlayer);
       continue;
     }
@@ -1029,21 +1165,21 @@ void spawnerStart(void)
         totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
         if (totalAlive >= MAX_MOBS_ALIVE_REAL) {
           DLOG(request->Spawner, "spawn %d failed, couldn't make room (totalAlive:%d/%d)\n"
-            , request->SpawnArgs.Userdata
+            , mobCreateArgs.Userdata
             , totalAlive
             , MAX_MOBS_ALIVE_REAL);
           continue;
         }
       } else {
         DLOG(request->Spawner, "spawn %d failed, not near player and not enough room (totalAlive:%d/%d)\n"
-          , request->SpawnArgs.Userdata
+          , mobCreateArgs.Userdata
           , totalAlive
           , MAX_MOBS_ALIVE_REAL);
         continue;
       }
     }
     
-    //DPRINTF("spawning mob %04X for spawner %d (alive:%d spawning:%d)\n", MapConfig.MobSpawnParams[request->SpawnArgs.SpawnParamsIdx].OClass, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
+    //DPRINTF("spawning mob %04X for spawner %d (alive:%d spawning:%d)\n", MapConfig.MobSpawnParams[mobCreateArgs.SpawnParamsIdx].OClass, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
 
     // don't spawn
     //if (countHasPlayerIsNear && !pvars->State.PlayerIsNear)
@@ -1051,16 +1187,21 @@ void spawnerStart(void)
 
     // check for walkable ground
     VECTOR spawnFrom, spawnTo, up={0,0,0.1,0}, down = {0,0,-30,0};
-    vector_add(spawnFrom, request->SpawnArgs.Position, up);
-    vector_add(spawnTo, request->SpawnArgs.Position, down);
+    vector_add(spawnFrom, mobCreateArgs.Position, up);
+    vector_add(spawnTo, mobCreateArgs.Position, down);
     if (!CollLine_Fix(spawnFrom, spawnTo, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, NULL, NULL)) {
       memcpy(&deferredRequests[deferredRequestsCount], request, sizeof(struct SpawnerSpawnRequest));
       deferredRequestsCount++;
       DLOG(request->Spawner, "spawn %d failed, could not find any ground (pos:(%.2f,%.2f,%.2f))\n"
-        , request->SpawnArgs.Userdata
-        , request->SpawnArgs.Position[0]
-        , request->SpawnArgs.Position[1]
-        , request->SpawnArgs.Position[2]);
+        , mobCreateArgs.Userdata
+        , mobCreateArgs.Position[0]
+        , mobCreateArgs.Position[1]
+        , mobCreateArgs.Position[2]);
+
+      // if savestate is not above walkable ground, discard it
+      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
+        spawnerSaveStateConsume(saveStateIdx);
+      }
       continue;
     }
 
@@ -1069,9 +1210,13 @@ void spawnerStart(void)
       memcpy(&deferredRequests[deferredRequestsCount], request, sizeof(struct SpawnerSpawnRequest));
       deferredRequestsCount++;
       DLOG(request->Spawner, "spawn %d failed, could not find good ground (colId:%2X)\n"
-        , request->SpawnArgs.Userdata
+        , mobCreateArgs.Userdata
         , CollLine_Fix_GetHitCollisionId());
-      //DPRINTF("bad collision %02X\n", CollLine_Fix_GetHitCollisionId());
+
+      // if savestate is not above walkable ground, discard it
+      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
+        spawnerSaveStateConsume(saveStateIdx);
+      }
       continue;
     }
 
@@ -1084,19 +1229,29 @@ void spawnerStart(void)
       memcpy(&deferredRequests[deferredRequestsCount], request, sizeof(struct SpawnerSpawnRequest));
       deferredRequestsCount++;
       DLOG(request->Spawner, "spawn %d failed, could not find good ground (slope:%f > %f)\n"
-        , request->SpawnArgs.Userdata
+        , mobCreateArgs.Userdata
         , groundSlope
         , maxSlope);
+
+      // if savestate is not above walkable ground, discard it
+      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
+        spawnerSaveStateConsume(saveStateIdx);
+      }
       continue;
     }
 
-    vector_add(request->SpawnArgs.Position, CollLine_Fix_GetHitPosition(), up);
-    if (MapConfig.Functions.ModeTryCreateMobFunc(&request->SpawnArgs)) {
-      pvars->State.NumSpawned[request->SpawnArgs.Userdata]++;
+    vector_add(mobCreateArgs.Position, CollLine_Fix_GetHitPosition(), up);
+    if (MapConfig.Functions.ModeTryCreateMobFunc(&mobCreateArgs)) {
+      pvars->State.NumSpawned[mobCreateArgs.Userdata]++;
       pvars->State.NumTotalSpawned++;
-      pvars->State.NumAlive[request->SpawnArgs.Userdata]++;
+      pvars->State.NumAlive[mobCreateArgs.Userdata]++;
       pvars->State.NumTotalAlive++;
       DLOG(moby, "spawned %d\n", gameGetTime());
+
+      // consume savestate after successful spawn
+      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
+        spawnerSaveStateConsume(saveStateIdx);
+      }
     }
   }
 
@@ -1109,8 +1264,20 @@ void spawnerStart(void)
 //--------------------------------------------------------------------------
 void spawnerInit(void)
 {
+  int i;
+
   memset(spawnerSpawnRequests, 0, sizeof(spawnerSpawnRequests));
   spawnerSpawnRequestsCount = 0;
+
+  // init despawn list
+  spawnerSaveStateFreeHead = 0;
+  memset(spawnerSaveStateList, 0, sizeof(spawnerSaveStateList));
+  for (i = 0; i < SPAWNER_SAVESTATE_CAPACITY; ++i)
+  {
+    spawnerSaveStateList[i].PrevIdx = -1;
+    spawnerSaveStateList[i].NextIdx = (i < (SPAWNER_SAVESTATE_CAPACITY - 1)) ? i + 1 : -1;
+  }
+
 
   Moby* temp = mobySpawn(SPAWNER_OCLASS, 0);
   if (!temp)

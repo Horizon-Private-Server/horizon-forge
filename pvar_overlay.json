@@ -3534,7 +3534,7 @@
     "Name": "Raids Spawner",
     "RCVersion": 4,
     "MobyOClass": 16385,
-    "Length": 624,
+    "Length": 628,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -3566,16 +3566,24 @@
       {
         "Name": "Despawn Radius",
         "DataType": "Float",
-        "Tooltip": "How far a mob from this spawner can be from any player before it can be despawned.\n0 = default controlled by Raids Mode.",
+        "Tooltip": "Distance from the nearest player beyond which another spawner can despawn this spawner's mobs to make room.\n0 = default controlled by Raids Mode.",
         "Offset": 76,
         "Min": 0,
         "Default": 50
       },
       {
+        "Name": "Self Despawn Radius",
+        "DataType": "Float",
+        "Tooltip": "Distance from the nearest player beyond which this spawner can despawn its own mobs to make room.\n0 = disabled. Spawn and saved-state restore proximity use 80% of the smaller enabled despawn radius.",
+        "Offset": 80,
+        "Min": 0,
+        "Default": 0
+      },
+      {
         "Name": "Emission",
         "DataType": "Struct",
         "DataSize": 16,
-        "Offset": 80,
+        "Offset": 84,
         "Fields": [
           {
             "Name": "Random Rotation Min",
@@ -3612,7 +3620,7 @@
       {
         "Name": "Party Scaling",
         "DataType": "Struct",
-        "Offset": 592,
+        "Offset": 596,
         "DataSize": 32,
         "Fields": [
           {
@@ -3742,7 +3750,7 @@
         "Name": "Spawn Config (Per Difficulty)",
         "DataType": "Struct",
         "DataSize": 12,
-        "Offset": 96,
+        "Offset": 100,
         "Count": 5,
         "Labels": [
           "1 Star",
@@ -3805,7 +3813,7 @@
       {
         "Name": "Mob Parameters",
         "DataType": "Struct",
-        "Offset": 156,
+        "Offset": 160,
         "DataSize": 36,
         "Count": 8,
         "Fields": [
