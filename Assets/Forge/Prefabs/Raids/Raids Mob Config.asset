@@ -710,6 +710,16 @@ MonoBehaviour:
         ThreeStars: 50
         FourStars: 50
         FiveStars: 50
+    - Name: Fire Turn Prediction Factor
+      Description: Target movement prediction before distance scaling. Set to 0 to
+        disable.
+      ValueType: 0
+      DefaultValue:
+        OneStar: 0
+        TwoStars: 0.5
+        ThreeStars: 1
+        FourStars: 1.5
+        FiveStars: 2
     BaseColor: {r: 0.2627451, g: 0.26666668, b: 0.27450982, a: 1}
     GlowColor: {r: 0.7529412, g: 0.7529412, b: 0.7529412, a: 1}
     SpriteColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}
@@ -734,9 +744,9 @@ MonoBehaviour:
     Speed:
       OneStar: 1
       TwoStars: 1
-      ThreeStars: 3
-      FourStars: 6
-      FiveStars: 10
+      ThreeStars: 1
+      FourStars: 1
+      FiveStars: 1
     Health:
       OneStar: 300
       TwoStars: 1692
@@ -745,10 +755,10 @@ MonoBehaviour:
       FiveStars: 1459519
     TurnSpeed:
       OneStar: 1
-      TwoStars: 1
-      ThreeStars: 1
-      FourStars: 1
-      FiveStars: 1
+      TwoStars: 1.5
+      ThreeStars: 2
+      FourStars: 3
+      FiveStars: 4
     VisionRange: 50
     PeripheralVisionDegrees: 135
     ForceAggroRange: 10

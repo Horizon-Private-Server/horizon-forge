@@ -604,7 +604,7 @@ void stalkerturretDoAction(Moby* moby)
         // face target
         if (target) {
           float dist = vector_distance(target->Position, moby->Position);
-          float predictFactor = pvars->MobVars.DifficultyStars * STALKERTURRET_TURN_PREDICT_FACTOR_PER_STAR * lerpf(1, 7, clamp(dist / 30, 0, 1));
+          float predictFactor = mobGetFloat(moby, STALKERTURRET_PARAM_FIRE_TURN_PREDICT_FACTOR) * lerpf(1, 7, clamp(dist / pvars->MobVars.Config.VisionRange, 0, 1));
           mobTurnTowardsPredictive(turretMoby, target, turnSpeed, predictFactor);
         }
 
