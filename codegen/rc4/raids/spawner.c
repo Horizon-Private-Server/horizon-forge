@@ -118,6 +118,8 @@ void spawnerSaveStateUnlink(int idx)
 //--------------------------------------------------------------------------
 void spawnerSaveStateAddMob(Moby* moby, Moby* mobMoby)
 {
+  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED) return;
+
   int idx = spawnerSaveStateFreeHead;
 
   if (idx != SPAWNER_SAVESTATE_NONE) {
@@ -169,6 +171,18 @@ void spawnerSaveStateConsume(int idx)
   item->Spawner = NULL;
   item->NextIdx = spawnerSaveStateFreeHead;
   spawnerSaveStateFreeHead = idx;
+}
+
+//--------------------------------------------------------------------------
+void spawnerSaveStateClear(Moby* moby)
+{
+  int idx = spawnerSaveStateOldest;
+  while (idx != SPAWNER_SAVESTATE_NONE) {
+    int nextIdx = spawnerSaveStateList[idx].NextIdx;
+    if (spawnerSaveStateList[idx].Spawner == moby)
+      spawnerSaveStateConsume(idx);
+    idx = nextIdx;
+  }
 }
 
 //--------------------------------------------------------------------------
@@ -585,6 +599,7 @@ void spawnerOnStateChanged(Moby* moby)
     {
       // reset runtime stats when deactivating
       memset(&pvars->State, 0, sizeof(pvars->State));
+      spawnerSaveStateClear(moby);
       break;
     }
     case SPAWNER_STATE_ACTIVATED:
