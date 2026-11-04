@@ -54,7 +54,7 @@ struct SpawnerSavedStateItem
   VECTOR Position;
   Moby* Spawner;
   int MobParamIdx;
-  int State;
+  int Action;
   float Health;
   float Yaw;
 

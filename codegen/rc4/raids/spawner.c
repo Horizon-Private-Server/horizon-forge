@@ -72,7 +72,7 @@ void spawnerSaveStateApplyMob(struct SpawnerSavedStateItem* item, Moby* spawner,
   item->Spawner = spawner;
   item->MobParamIdx = mobPVars->MobVars.Userdata; // stores mob spawner's MobParamIdx
   item->Health = mobPVars->MobVars.Health;
-  item->State = mobPVars->MobVars.Action;
+  item->Action = mobPVars->MobVars.Action;
   vector_copy(item->Position, mob->Position);
   item->Yaw = mob->Rotation[2];
 }
@@ -445,6 +445,8 @@ int spawnerSpawn(Moby* moby, int mobParamsIdx, int fromUid)
     .DifficultyStars = spawnerGetDifficultyStars(moby),
     .Config = &mobSpawnParams->Config,
     .SpawnFromUID = fromUid,
+    .StartHealth = 0, // use default
+    .StartAction = 0, // use default
   };
 
   // apply party scaling to spawned mobs stats
@@ -1136,9 +1138,10 @@ void spawnerStart(void)
     if (saveStateIdx != SPAWNER_SAVESTATE_NONE) {
       saveStateUid = spawnerSaveStateList[saveStateIdx].Uid;
 
-      // todo implement health and state in CreateMob
       vector_copy(mobCreateArgs.Position, spawnerSaveStateList[saveStateIdx].Position);
       mobCreateArgs.Yaw = spawnerSaveStateList[saveStateIdx].Yaw;
+      mobCreateArgs.StartHealth = spawnerSaveStateList[saveStateIdx].Health;
+      mobCreateArgs.StartAction = spawnerSaveStateList[saveStateIdx].Action;
     }
 
     // check that the spawn is near a player
