@@ -47,7 +47,7 @@ int spawnerInitialized = 0;
 int spawnerInitializedTicks = 0;
 int spawnerNumLastActive = 0;
 int spawnerNumActive = 0;
-int spawnerTicksSinceLastDelete = 0;
+u32 spawnerSpawnPressureTicks = 0;
 float spawnerMinClosestDistToPlayerSqr = -1;
 float spawnerMaxClosestDistToPlayerSqr = 0;
 int spawnerSpawnRequestsCount = 0;
@@ -1055,7 +1055,7 @@ void spawnerTryDespawnMob(Moby* moby, float maxMobsAllocatedPerSpawner)
   if (furthest) {
     struct MobPVar* mobPVars = (struct MobPVar*)furthest->PVar;
     if (spawnerDestroyMob(furthest->PParent, furthest, mobPVars->MobVars.Userdata, 0, 1)) {
-      spawnerTicksSinceLastDelete = 0;
+      spawnerSpawnPressureTicks = TPS * 2;
       // int totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
       // DPRINTF("despawning mob %08X (%04X) from spawner %d for spawner %d (alive:%d spawning:%d)\n", furthest, furthest->OClass, furthest->PParent->UID, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
     }
@@ -1066,7 +1066,16 @@ void spawnerTryDespawnMob(Moby* moby, float maxMobsAllocatedPerSpawner)
 void spawnerStart(void)
 {
   decTimerU32(&spawnerInitializedTicks);
-  spawnerTicksSinceLastDelete++;
+
+  // keep distant spawns blocked until there is sustained spare capacity
+  int totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
+  if (totalAlive >= MAX_MOBS_ALIVE_REAL * 0.9f
+      || (spawnerSpawnPressureTicks && totalAlive >= MAX_MOBS_ALIVE_REAL * 0.75f)) {
+    spawnerSpawnPressureTicks = TPS * 2;
+  } else {
+    decTimerU32(&spawnerSpawnPressureTicks);
+  }
+
   spawnerInitialized = 1;
   spawnerNumLastActive = spawnerNumActive;
   spawnerNumActive = 0;
@@ -1088,7 +1097,9 @@ void spawnerStart(void)
 
   for (i = 0; i < spawnerSpawnRequestsCount; ++i) {
     int totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
-    int restrictSpawning = totalAlive >= (MAX_MOBS_ALIVE_REAL*0.9);
+    if (totalAlive >= MAX_MOBS_ALIVE_REAL * 0.9f)
+      spawnerSpawnPressureTicks = TPS * 2;
+    int restrictSpawning = spawnerSpawnPressureTicks > 0;
     struct SpawnerSpawnRequest* request = &spawnerSpawnRequests[i];
     Moby* moby = request->Spawner;
     struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
@@ -1144,14 +1155,10 @@ void spawnerStart(void)
       mobCreateArgs.StartAction = spawnerSaveStateList[saveStateIdx].Action;
     }
 
-    // check that the spawn is near a player
-    // only if we are near the max # of mobs visible
-    // if its been awhile since we've delete a mob, then we can try and spawn a mob that isn't near the player
-    // we just want to avoid rapidly spawning/despawning mobs until they converge near the player
-    // given that the despawn mechanism only despawns far-away mobs
+    // only admit nearby spawns while the mob budget is under pressure
     float despawnRadius = spawnerGetDespawnRadius(moby) * 0.8;
     int isSpawnNearPlayer = spawnerIsPointNearPlayer(mobCreateArgs.Position, despawnRadius);
-    if (spawnerTicksSinceLastDelete < TPS && restrictSpawning && !isSpawnNearPlayer) {
+    if (restrictSpawning && !isSpawnNearPlayer) {
           DLOG(request->Spawner, "spawn %d failed, need delete mob (isSpawnNearPlayer:%d)\n"
             , mobCreateArgs.Userdata
             , isSpawnNearPlayer);
