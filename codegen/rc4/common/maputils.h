@@ -39,7 +39,7 @@ Moby* playerGetTargetMoby(Player* player);
 
 void draw3DMarker(VECTOR position, float scale, u32 color, char* str);
 
-void playDialog(short dialogId, int force);
+int playDialog(short dialogId, int force);
 
 void transformToSplitscreenPixelCoordinates(int localPlayerIndex, float *x, float *y);
 

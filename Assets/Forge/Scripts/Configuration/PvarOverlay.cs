@@ -985,6 +985,7 @@ public static class PvarOverlayConstants
         { "raidsdifficulty", FromEnum<DLRaidsDifficulties>() },
         { "raidsdifficultymask", FromEnum<DLRaidsDifficultyMask>() },
         { "musictracks", FromEnum<DLMusicTracks>() },
+        { "dialogids", DialogCatalog.Options },
         { "levelfxtex", FromEnum<DLLevelFXTextureIds>() },
         { "fxtex", FromEnum<DLFXTextureIds>() },
         { "teams", FromEnum<DLTeamIds>() },

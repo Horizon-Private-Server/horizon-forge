@@ -266,16 +266,22 @@ void draw3DMarker(VECTOR position, float scale, u32 color, char* str)
 }
 
 //--------------------------------------------------------------------------
-void playDialog(short dialogId, int force)
+int playDialog(short dialogId, int force)
 {
   const int flag = 1;
+  u32 lastPlayedFrame = *(u32*)0x002226a0;
 
-  // reset play count
+  // reset play count and bypass the 61-frame cooldown for this call
   if (force) {
     POKE_U16(0x001f1400 + (flag * 12), 0);
+    POKE_U32(0x002226a0, *(u32*)0x002228f4 - 61);
   }
 
-  ((int (*)(short, short))0x004e3da8)(dialogId, flag);
+  int played = ((int (*)(short, short))0x004e3da8)(dialogId, flag);
+  
+  // successful playback sets the timestamp; leave it unchanged on failure
+  if (force && !played) POKE_U32(0x002226a0, lastPlayedFrame);
+  return played;
 }
 
 //--------------------------------------------------------------------------

@@ -114,6 +114,8 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_FAIL_MISSION,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER,
+  // 19 is reserved for player teleport in the pvar overlay
+  CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG = 20,
 };
 
 struct ControllerRuntimeState
@@ -285,6 +287,12 @@ struct ControllerTarget
       char Force;
       char Loop;
     } Music;
+
+    // dialog
+    struct {
+      short Id;
+      char BypassHelpSettings;
+    } Dialog;
 
     // values
     struct {

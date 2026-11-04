@@ -4728,7 +4728,8 @@
               "Moby/Add to State": 5,
               "Moby/Set Animation": 2,
               "Moby/Set Enabled": 3,
-              "Music/Play Track": 15,
+              "Audio/Play Dialog": 20,
+              "Audio/Play Track": 15,
               "NPC/Set Target": 6,
               "NPC/Set Target To Triggered": 7,
               "Player/Give Ammo": 8,
@@ -4928,6 +4929,27 @@
             "Min": 0,
             "DisplayIf": [
               { "Field": "Type", "Op": "==", "Value": "14" }
+            ]
+          },
+          {
+            "Name": "Dialog",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "OptionsLookupKey": "DialogIds",
+            "Tooltip": "Search the dialog catalog by speaker, transcript, enum name, or ID. Use one controller iteration to play a line once.",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "20" }
+            ]
+          },
+          {
+            "Name": "Bypass Help Text Setting",
+            "DataType": "Bool",
+            "Tooltip": "Play this dialog even when the player's Help Text or Help Voice setting is disabled.",
+            "Offset": 6,
+            "Default": false,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "20" }
             ]
           },
           {

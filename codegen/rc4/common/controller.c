@@ -988,6 +988,21 @@ int controllerControlSetMusicTrack(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
+int controllerControlPlayDialog(Moby* moby, struct ControllerTarget* target)
+{
+  if (target->Dialog.Id <= 0) return 0;
+
+  if (target->Dialog.BypassHelpSettings) {
+    playDialog(target->Dialog.Id, 1);
+  } else {
+    dialogPlaySound(target->Dialog.Id, 1);
+  }
+  
+  DLOG(moby, "play dialog %x\n", target->Dialog.Id);
+  return 1;
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateChallenge(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1091,6 +1106,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_MUSIC_TRACK: changed += controllerControlSetMusicTrack(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
     }
   }
   

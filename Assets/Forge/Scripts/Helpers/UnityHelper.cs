@@ -881,6 +881,12 @@ public static class UnityHelper
                         if (strValue == null) value = (long?)def.FromBytes(pvarOverlay, pvarData, offset) ?? value;
                         value &= (long)(Math.Pow(2, dataSize * 8) - 1);
 
+                        if (string.Equals(def.OptionsLookupKey, "DialogIds", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DialogPicker.Draw(new GUIContent(name, def.Tooltip), value, properties.PVarValues, path2);
+                            return;
+                        }
+
                         EditorGUI.BeginChangeCheck();
                         value = PVarsPropertyField_EnumPopup(new GUIContent(name, def.Tooltip), value, def.GetOptions(), dataSize);
                         if (EditorGUI.EndChangeCheck())
