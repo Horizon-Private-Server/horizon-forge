@@ -270,7 +270,20 @@ void npcMove(Moby* moby)
 	struct NpcPVar* pvars = npcGetPVars(moby);
   if (pvars->Parameters.Speed == 0) return;
 
+  // ignore the attached moby during movement collision checks
+  Moby* attachedMoby = pvars->Parameters.AttachedMoby;
+  int attachedCollActive = 0;
+  if (attachedMoby && !mobyIsDestroyed(attachedMoby)) {
+    attachedCollActive = attachedMoby->CollActive;
+    attachedMoby->CollActive = -1;
+  } else {
+    attachedMoby = NULL;
+  }
+
   mobMove(moby);
+
+  if (attachedMoby)
+    attachedMoby->CollActive = attachedCollActive;
 }
 
 //--------------------------------------------------------------------------
