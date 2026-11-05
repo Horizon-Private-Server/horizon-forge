@@ -34,7 +34,7 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_PLAYER_BUTTON,
   CONTROLLER_CONDITION_TYPE_DELAY,
   CONTROLLER_CONDITION_TYPE_XOR,
-  CONTROLLER_CONDITION_TYPE_NPC_TARGET,
+  CONTROLLER_CONDITION_TYPE_NPC_TARGET_CUBOID,
   CONTROLLER_CONDITION_TYPE_DIFFICULTY,
   CONTROLLER_CONDITION_TYPE_CHECKPOINT,
   CONTROLLER_CONDITION_TYPE_CHANCE,
@@ -44,6 +44,7 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_COUNTER,
   CONTROLLER_CONDITION_TYPE_CHALLENGE,
   CONTROLLER_CONDITION_TYPE_PLAYER_COUNT,
+  CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY,
 };
 
 enum ControllerCompareType {
@@ -162,11 +163,17 @@ struct ControllerCondition
       int Milliseconds;
     } Delay;
 
-    // trigger if npc target
+    // trigger if npc target is inside or outside cuboid
     struct {
       int CuboidIdx;
       short InteractType;
-    } NPCTarget;
+    } NPCTargetCuboid;
+
+    // trigger if npc target matches moby
+    struct {
+      short CompareType;
+      Moby* TargetMoby;
+    } NPCTargetMoby;
 
     // trigger if difficulty
     struct {

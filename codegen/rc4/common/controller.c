@@ -325,12 +325,12 @@ int controllerIsXORConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
-int controllerIsNpcTargetConditionTrue(Moby* moby, int conditionIdx)
+int controllerIsNpcTargetCuboidConditionTrue(Moby* moby, int conditionIdx)
 {
 #if RAIDS
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
-  int cuboidIdx = condition->NPCTarget.CuboidIdx;
+  int cuboidIdx = condition->NPCTargetCuboid.CuboidIdx;
   if (cuboidIdx < 0) return 0;
 
   Moby* npcMoby = condition->Moby;
@@ -347,7 +347,28 @@ int controllerIsNpcTargetConditionTrue(Moby* moby, int conditionIdx)
   if (!npcTargetMoby) return 0;
 
   int isInside = spawnPointIsPointInside(triggerCuboid, npcTargetMoby->Position, NULL);
-  return condition->NPCTarget.InteractType != isInside;
+  return condition->NPCTargetCuboid.InteractType != isInside;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerIsNpcTargetMobyConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  Moby* npcMoby = condition->Moby;
+  if (!controllerValidateMobyRef(npcMoby, condition->MobyUID) || !mobyIsNpc(npcMoby) || !npcMoby->PVar) return 0;
+
+  struct NpcPVar* npcPvars = npcGetPVars(npcMoby);
+  Moby* npcTargetMoby = npcPvars->Mob.MobVars.MoveVars.Target;
+  switch (condition->NPCTargetMoby.CompareType) {
+    case CONTROLLER_COMPARE_EQUAL: return npcTargetMoby == condition->NPCTargetMoby.TargetMoby;
+    case CONTROLLER_COMPARE_NOTEQUAL: return npcTargetMoby != condition->NPCTargetMoby.TargetMoby;
+    default: return 0;
+  }
 #else
   return 0;
 #endif
@@ -631,7 +652,8 @@ void controllerUpdateTriggers(Moby* moby)
       case CONTROLLER_CONDITION_TYPE_PLAYER_BUTTON: count += 1; succeeded += controllerIsPlayerButtonConditionTrue(moby, i, validPlayers); break;
       case CONTROLLER_CONDITION_TYPE_DELAY: count += 1; succeeded += controllerIsDelayConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_XOR: count += 1; succeeded += controllerIsXORConditionTrue(moby, i); break;
-      case CONTROLLER_CONDITION_TYPE_NPC_TARGET: count += 1; succeeded += controllerIsNpcTargetConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_NPC_TARGET_CUBOID: count += 1; succeeded += controllerIsNpcTargetCuboidConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY: count += 1; succeeded += controllerIsNpcTargetMobyConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_DIFFICULTY: count += 1; succeeded += controllerDifficultyConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHECKPOINT: count += 1; succeeded += controllerCheckpointConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHANCE: count += 1; succeeded += controllerChanceConditionTrue(moby, i); break;
@@ -1302,6 +1324,9 @@ void controllerOnGuberCreated(Moby* moby)
   }
 
   for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
+    if (pvars->Conditions[i].ConditionType == CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY) {
+      pvars->Conditions[i].NPCTargetMoby.TargetMoby = mobyGetFromIdxOrNull((int)pvars->Conditions[i].NPCTargetMoby.TargetMoby);
+    }
     pvars->Conditions[i].Moby = mobyGetFromIdxOrNull((int)pvars->Conditions[i].Moby);
     pvars->Conditions[i].MobyUID = -1;
     if (pvars->Conditions[i].Moby) {

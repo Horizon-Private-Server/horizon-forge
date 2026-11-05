@@ -4242,7 +4242,8 @@
               "Moby/Health": 10,
               "Moby/State": 1,
               "Not Yet Triggered": 5,
-              "NPC Target": 6,
+              "NPC Target/Cuboid": 6,
+              "NPC Target/Moby": 16,
               "Player/Button Press": 3,
               "Player/Count": 15,
               "Player/Health": 12,
@@ -4263,7 +4264,29 @@
             "DataType": "MobyRef",
             "Offset": 4,
             "DisplayIf": [
-              { "Field": "Type", "Op": "==", "Value": "6" }
+              { "Field": "Type", "Op": "in", "Values": [ "6", "16" ] }
+            ]
+          },
+          {
+            "Name": "Comparison",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 8,
+            "Options": {
+              "Equal To": 0,
+              "Not Equal To": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "16" }
+            ]
+          },
+          {
+            "Name": "Target Moby",
+            "DataType": "MobyRef",
+            "Offset": 12,
+            "Tooltip": "Compare the NPC's current target with this moby. Leave empty to compare with no target.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "16" }
             ]
           },
           {
