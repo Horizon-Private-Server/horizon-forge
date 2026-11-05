@@ -507,9 +507,13 @@ void mapInit(void)
   POKE_U32(0x005e419c, 0);
   HOOK_JAL(0x005e41bc, &mapPlayerOnPushedIntoWall);
 
-  // disable MP dialog messages
-  //POKE_U32(0x00620E70, 0);
-  //POKE_U32(0x00620e88, 0);
+  // disable contextual MP help (mp_PlayHelp)
+  POKE_U32(0x005F85E8, 0x03E00008); // jr ra
+  POKE_U32(0x005F85EC, 0); // nop delay slot
+
+  // disable MP game mode introductions (Help_QueueMessageOnce)
+  POKE_U32(0x00620E70, 0);
+  POKE_U32(0x00620E88, 0);
 
 	// set default ammo for flail to 8
 	//*(u8*)0x0039A3B4 = 8;
