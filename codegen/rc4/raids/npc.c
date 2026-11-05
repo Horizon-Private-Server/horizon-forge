@@ -592,6 +592,11 @@ void npcDoAction(Moby* moby)
 		{
 			npcTransAnim(moby, pvars->Parameters.IdleAnim.Id, 0);
       mobStand(moby);
+      if (pvars->Parameters.IdleFacingCuboidIdx >= 0 && pvars->Parameters.IdleFacingCuboidIdx < spawnPointGetCount()) {
+        SpawnPoint* sp = spawnPointGet(pvars->Parameters.IdleFacingCuboidIdx);
+        if (sp)
+          mobTurnTowards(moby, &sp->M0[12], turnSpeed);
+      }
 			break;
 		}
     case NPC_ACTION_CYCLE_ANIMATIONS:

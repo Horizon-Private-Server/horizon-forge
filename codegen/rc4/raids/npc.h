@@ -98,6 +98,7 @@ struct NpcParameters
   Moby* NpcMoby;
   Moby* TargetMoby;
   int AttachedCuboidIdx;
+  int IdleFacingCuboidIdx;
   int PathGraphIdx;
   float Health;
   float InteractRange;

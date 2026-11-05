@@ -5348,7 +5348,7 @@
     "Name": "Raids NPC Controller",
     "RCVersion": 4,
     "MobyOClass": 16390,
-    "Length": 1120,
+    "Length": 1136,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -5395,7 +5395,7 @@
       {
         "Name": "Attached Moby",
         "DataType": "MobyRef",
-        "Offset": 156
+        "Offset": 160
       },
       {
         "Name": "Attached Cuboid",
@@ -5403,9 +5403,15 @@
         "Offset": 108
       },
       {
+        "Name": "Idle Facing Cuboid",
+        "DataType": "CuboidRef",
+        "Offset": 112,
+        "Tooltip": "Optional cuboid to face while idle. The NPC turns toward its center using Turn Speed. Leave unassigned to keep the current facing direction."
+      },
+      {
         "Name": "Dialogbox",
         "DataType": "MobyRef",
-        "Offset": 160,
+        "Offset": 164,
         "Tooltip": "Optional dialogbox that drives the Talking animation while its state is Playing. The NPC keeps facing its target and resumes its normal behavior when playback ends."
       },
       {
@@ -5415,56 +5421,56 @@
       {
         "Name": "Path Graph",
         "DataType": "PathGraphRef",
-        "Offset": 112
+        "Offset": 116
       },
       {
         "Name": "Interact Range",
         "DataType": "Float",
-        "Offset": 120
+        "Offset": 124
       },
       {
         "Name": "Speed",
         "DataType": "Float",
-        "Offset": 124
+        "Offset": 128
       },
       {
         "Name": "Turn Speed",
         "DataType": "Float",
-        "Offset": 128
+        "Offset": 132
       },
       {
         "Name": "Acceleration",
         "DataType": "Float",
-        "Offset": 132
+        "Offset": 136
       },
       {
         "Name": "Jump Speed",
         "DataType": "Float",
-        "Offset": 136
+        "Offset": 140
       },
       {
         "Name": "Collision Radius",
         "DataType": "Float",
-        "Offset": 140
+        "Offset": 144
       },
       {
         "Name": "Radar Team",
         "DataType": "Enum",
         "OptionsLookupKey": "Teams",
         "DataSize": 1,
-        "Offset": 148
+        "Offset": 152
       },
       {
         "Name": "Radar Blip Type",
         "DataType": "Enum",
         "OptionsLookupKey": "BlipTypes",
-        "Offset": 152
+        "Offset": 156
       },
       {
         "Name": "Bangles",
         "DataType": "Mask",
         "DataSize": 4,
-        "Offset": 164,
+        "Offset": 168,
         "Options": {
           "0001": 1,
           "0002": 2,
@@ -5501,7 +5507,7 @@
         "Name": "Mob Aggro Type",
         "DataType": "Enum",
         "DataSize": 1,
-        "Offset": 196,
+        "Offset": 200,
         "Options": {
           "Ignore": 0,
           "When In Range": 1,
@@ -5514,7 +5520,7 @@
       {
         "Name": "Mob Aggro Distance",
         "DataType": "Float",
-        "Offset": 188,
+        "Offset": 192,
         "Default": 15,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "0" },
@@ -5525,7 +5531,7 @@
         "Name": "Targetable",
         "DataType": "Bool",
         "DataSize": 1,
-        "Offset": 198,
+        "Offset": 202,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "1" }
         ]
@@ -5533,7 +5539,7 @@
       {
         "Name": "Targeting Height",
         "DataType": "Float",
-        "Offset": 176,
+        "Offset": 180,
         "Default": 1,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "1" },
@@ -5543,7 +5549,7 @@
       {
         "Name": "Targeting Radius",
         "DataType": "Float",
-        "Offset": 180,
+        "Offset": 184,
         "Default": 1,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "1" },
@@ -5557,7 +5563,7 @@
       {
         "Name": "Base Health",
         "DataType": "Float",
-        "Offset": 116,
+        "Offset": 120,
         "Default": 100
       },
       {
@@ -5568,7 +5574,7 @@
       {
         "Name": "Healthbar Offset",
         "DataType": "Float",
-        "Offset": 192,
+        "Offset": 196,
         "Default": 1,
         "DisplayIf": [
           { "Field": "Healthbar", "Op": "==", "Value": "True" }
@@ -5581,14 +5587,14 @@
       {
         "Name": "Damage Cooldown (Seconds)",
         "DataType": "Float",
-        "Offset": 184,
+        "Offset": 188,
         "Min": 0
       },
       {
         "Name": "Death Type",
         "DataType": "Enum",
         "DataSize": 1,
-        "Offset": 166,
+        "Offset": 170,
         "Options": {
           "None": 0,
           "Delete": 1,
@@ -5599,7 +5605,7 @@
         "Name": "Death Targets",
         "DataType": "Enum",
         "DataSize": 1,
-        "Offset": 167,
+        "Offset": 171,
         "Options": {
           "Puppet Moby": 0,
           "Puppet and Attached Moby": 1
@@ -5608,12 +5614,12 @@
       {
         "Name": "On Hit (Controller)",
         "DataType": "MobyRef",
-        "Offset": 168
+        "Offset": 172
       },
       {
         "Name": "On Dead (Controller)",
         "DataType": "MobyRef",
-        "Offset": 172
+        "Offset": 176
       },
       {
         "DataType": "Space"
@@ -5621,7 +5627,7 @@
       {
         "Name": "Per Difficulty Scalars",
         "DataType": "Struct",
-        "Offset": 200,
+        "Offset": 204,
         "DataSize": 8,
         "Count": 5,
         "Labels": [
@@ -5655,7 +5661,7 @@
       {
         "Name": "Base Animation Speed",
         "DataType": "Float",
-        "Offset": 144,
+        "Offset": 148,
         "Default": 1
       },
       {
