@@ -3928,7 +3928,10 @@
         "Name": "Acceleration",
         "DataType": "Vector3",
         "Order": 15,
-        "Offset": 16
+        "Offset": 16,
+        "DisplayIf": [
+          { "Field": "Motion", "Op": "==", "Value": "0" }
+        ]
       },
       {
         "Name": "Angular Velocity",
@@ -3940,7 +3943,10 @@
         "Name": "Angular Acceleration",
         "DataType": "Vector3",
         "Order": 25,
-        "Offset": 48
+        "Offset": 48,
+        "DisplayIf": [
+          { "Field": "Angular Motion", "Op": "==", "Value": "0" }
+        ]
       },
       {
         "Name": "Time Offset",
@@ -4054,7 +4060,7 @@
         "DataSize": 1,
         "Order": 31,
         "Offset": 130,
-        "Tooltip": "Orbit modes rotate each target's current offset as the parent moby turns, composing with other movers in update order. Yaw mode inherits only yaw. With spline attachments, all nonzero modes use the existing spline rotation alignment.",
+        "Tooltip": "Orbit modes keep each target's attachment offset as the parent moby turns. Other movers add motion to that attachment. Yaw mode inherits only yaw. Only one orbit mover is supported per target. With spline attachments, all nonzero modes use the existing spline rotation alignment.",
         "Options": {
           "Off": 0,
           "Align Rotation": 1,
