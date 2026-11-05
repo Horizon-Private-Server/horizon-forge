@@ -23,6 +23,7 @@
 #include "mobs/mob.h"
 #include "controller.h"
 #include "npc.h"
+#include "dialogbox.h"
 #include "pathfind.h"
 #include "spawner.h"
 #include "utils.h"
@@ -224,6 +225,8 @@ void npcPostUpdate(Moby* moby)
     }
   } else if (npcIsIdling(pvars)) {
     animSpeed = baseAnimSpeed * pvars->Parameters.IdleAnim.Speed;
+  } else if (pvars->Mob.MobVars.Action == NPC_ACTION_TALK) {
+    animSpeed = baseAnimSpeed * pvars->Parameters.TalkAnim.Speed;
   } else if (pvars->Mob.MobVars.Action == NPC_ACTION_CYCLE_ANIMATIONS) {
     animSpeed = baseAnimSpeed;
   } else if (pvars->Mob.MobVars.Action == NPC_ACTION_DIE) {
@@ -458,10 +461,24 @@ Moby* npcGetNextTarget(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+int npcIsTalking(struct NpcPVar* pvars)
+{
+  Moby* dialogbox = pvars->Parameters.DialogboxMoby;
+  if (pvars->Mob.MobVars.Action == NPC_ACTION_DIE) return 0;
+
+  return dialogbox && !mobyIsDestroyed(dialogbox) && dialogbox->OClass == DIALOGBOX_OCLASS
+    && dialogbox->PVar && dialogbox->State == DIALOGBOX_STATE_PLAYING;
+}
+
+//--------------------------------------------------------------------------
 int npcGetPreferredAction(Moby* moby, int * delayTicks)
 {
 	struct NpcPVar* pvars = npcGetPVars(moby);
 	VECTOR t;
+
+  // pause normal actions while the linked dialogbox is playing
+  if (moby->State != NPC_STATE_OFF && npcIsTalking(pvars))
+    return NPC_ACTION_TALK;
 
   switch (moby->State)
   {
@@ -593,12 +610,15 @@ void npcDoAction(Moby* moby)
       break;
     }
 		case NPC_ACTION_LOOK_AT_TARGET:
+    case NPC_ACTION_TALK:
     {
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);
       
-      npcTransAnim(moby, pvars->Parameters.LookAtPlayerAnim.Id, 0);
+      int animId = pvars->Mob.MobVars.Action == NPC_ACTION_TALK
+        ? pvars->Parameters.TalkAnim.Id : pvars->Parameters.LookAtPlayerAnim.Id;
+      npcTransAnim(moby, animId, 0);
       break;
     }
 		case NPC_ACTION_JUMP:
@@ -823,6 +843,7 @@ void npcOnGuberCreated(Moby* moby)
   pvars->Parameters.NpcMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.NpcMoby);
   pvars->Parameters.TargetMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.TargetMoby);
   pvars->Parameters.AttachedMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.AttachedMoby);
+  pvars->Parameters.DialogboxMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.DialogboxMoby);
   pvars->Parameters.OnHitControllerMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.OnHitControllerMoby);
   pvars->Parameters.OnKilledControllerMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.OnKilledControllerMoby);
   DLOG(moby, "npc %08X found npc moby %08X\n", (u32)moby, (u32)pvars->Parameters.NpcMoby);

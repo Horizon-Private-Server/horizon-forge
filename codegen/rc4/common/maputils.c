@@ -266,6 +266,21 @@ void draw3DMarker(VECTOR position, float scale, u32 color, char* str)
 }
 
 //--------------------------------------------------------------------------
+int dialogGetPlaybackHandle(void)
+{
+  return *(int*)0x002226a8;
+}
+
+//--------------------------------------------------------------------------
+int dialogIsPlaying(int handle)
+{
+  if (handle == -1) return 0;
+
+  // stream handles stay valid while queued, playing, or paused
+  return ((int (*)(void*, int, int*))0x00520b90)((void*)0x00222878, handle, NULL);
+}
+
+//--------------------------------------------------------------------------
 int playDialog(short dialogId, int force)
 {
   const int flag = 1;

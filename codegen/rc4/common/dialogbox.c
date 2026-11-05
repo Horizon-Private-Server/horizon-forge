@@ -26,6 +26,16 @@
 int dialogboxInitialized = 0;
 
 //--------------------------------------------------------------------------
+int dialogboxIsPlaying(Moby* moby)
+{
+  if (!moby || mobyIsDestroyed(moby) || moby->OClass != DIALOGBOX_OCLASS || !moby->PVar)
+    return 0;
+
+  struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+  return pvars->State.Initialized && dialogIsPlaying(pvars->State.DialogHandle);
+}
+
+//--------------------------------------------------------------------------
 u32 dialogboxGetDelayTicks(float minSeconds, float maxSeconds)
 {
   // clamp delay
@@ -95,6 +105,7 @@ void dialogboxApplyState(Moby* moby, int state, u32 cooldownTicks, int loopsComp
   pvars->State.SyncedState = state;
   pvars->State.CooldownTicks = cooldownTicks;
   pvars->State.LoopsCompleted = loopsCompleted;
+  pvars->State.WaitingForPlayback = state == DIALOGBOX_STATE_PLAYING;
   if (moby->State != state)
     mobySetState(moby, state, -1);
 
@@ -102,7 +113,7 @@ void dialogboxApplyState(Moby* moby, int state, u32 cooldownTicks, int loopsComp
 }
 
 //--------------------------------------------------------------------------
-int dialogboxBroadcastState(Moby* moby, int state)
+int dialogboxBroadcastState(Moby* moby, int state, int resetLoops)
 {
   struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
 
@@ -114,9 +125,14 @@ int dialogboxBroadcastState(Moby* moby, int state)
       return 0;
   }
 
-  // start delay and reset loop count
-  u32 cooldownTicks = state == DIALOGBOX_STATE_ON ? dialogboxGetDelayTicks(pvars->InitialDelayMin, pvars->InitialDelayMax) : 0;
-  int loopsCompleted = state == DIALOGBOX_STATE_ON ? 0 : pvars->State.LoopsCompleted;
+  // choose the initial delay on activation or repeat delay after playback
+  u32 cooldownTicks = 0;
+  if (state == DIALOGBOX_STATE_ON) {
+    cooldownTicks = resetLoops
+      ? dialogboxGetDelayTicks(pvars->InitialDelayMin, pvars->InitialDelayMax)
+      : dialogboxGetDelayTicks(pvars->RepeatDelayMin, pvars->RepeatDelayMax);
+  }
+  int loopsCompleted = resetLoops && state == DIALOGBOX_STATE_ON ? 0 : pvars->State.LoopsCompleted;
 
   // write event
   if (event) {
@@ -142,12 +158,29 @@ void dialogboxUpdate(Moby* moby)
 
   // initialize and sync state
   if (isOwner && (!pvars->State.Initialized || moby->State != pvars->State.SyncedState)) {
-    dialogboxBroadcastState(moby, moby->State == DIALOGBOX_STATE_ON ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF);
+    int state = moby->State == DIALOGBOX_STATE_ON ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF;
+    int resetLoops = !pvars->State.Initialized || pvars->State.SyncedState == DIALOGBOX_STATE_OFF;
+    dialogboxBroadcastState(moby, state, resetLoops);
+    return;
+  }
+
+  if (!pvars->State.Initialized)
+    return;
+
+  // wait until our stream finishes or is interrupted
+  if (dialogboxIsPlaying(moby))
+    return;
+  pvars->State.DialogHandle = -1;
+  if (pvars->State.WaitingForPlayback) {
+    if (isOwner && moby->State == DIALOGBOX_STATE_PLAYING) {
+      int repeat = pvars->LoopCount <= 0 || pvars->State.LoopsCompleted < pvars->LoopCount;
+      dialogboxBroadcastState(moby, repeat ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF, 0);
+    }
     return;
   }
 
   // wait for next dialog
-  if (!pvars->State.Initialized || moby->State != DIALOGBOX_STATE_ON)
+  if (moby->State != DIALOGBOX_STATE_ON)
     return;
   if (decTimerU32(&pvars->State.CooldownTicks))
     return;
@@ -177,10 +210,10 @@ void dialogboxUpdate(Moby* moby)
 
     // next loop
     if (loopsCompleted < 0x7FFFFFFF) ++loopsCompleted;
-    int repeat = pvars->LoopCount <= 0 || loopsCompleted < pvars->LoopCount;
-    state = repeat ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF;
-    cooldownTicks = repeat ? dialogboxGetDelayTicks(pvars->RepeatDelayMin, pvars->RepeatDelayMax) : 0;
+    state = DIALOGBOX_STATE_PLAYING;
+    cooldownTicks = 0;
     dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
+    pvars->State.DialogHandle = dialogGetPlaybackHandle();
     DLOG(moby, "play dialog:%04X\n", dialogId);
   } else {
     // retry busy dialog
@@ -233,7 +266,7 @@ int dialogboxHandleEvent(Moby* moby, GuberEvent* event)
       guberEventRead(event, &cooldownTicks, 4);
       guberEventRead(event, &loopsCompleted, 4);
 
-      if (loopsCompleted >= 0 && (state == DIALOGBOX_STATE_OFF || state == DIALOGBOX_STATE_ON))
+      if (loopsCompleted >= 0 && (state == DIALOGBOX_STATE_OFF || state == DIALOGBOX_STATE_ON || state == DIALOGBOX_STATE_PLAYING))
         dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
       break;
     }
@@ -244,7 +277,7 @@ int dialogboxHandleEvent(Moby* moby, GuberEvent* event)
       guberEventRead(event, &state, 4);
       guberEventRead(event, &cooldownTicks, 4);
       guberEventRead(event, &loopsCompleted, 4);
-      if (dialogId <= 0 || loopsCompleted < 0 || (state != DIALOGBOX_STATE_OFF && state != DIALOGBOX_STATE_ON))
+      if (dialogId <= 0 || loopsCompleted < 0 || state != DIALOGBOX_STATE_PLAYING)
         break;
 
       // find dialog
@@ -253,9 +286,10 @@ int dialogboxHandleEvent(Moby* moby, GuberEvent* event)
         if (pvars->DialogIds[i] != dialogId) continue;
 
         // play dialog
-        playDialog(dialogId, 1);
+        int played = playDialog(dialogId, 1);
         dialogboxRecordDialog(moby, dialogId);
         dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
+        pvars->State.DialogHandle = played ? dialogGetPlaybackHandle() : -1;
         break;
       }
       break;
@@ -294,6 +328,7 @@ void dialogboxInit(void)
         // reset state
         memset(&pvars->State, 0, sizeof(pvars->State));
         pvars->State.LastDialogId = -1;
+        pvars->State.DialogHandle = -1;
 
         // set update function
         moby->PUpdate = &dialogboxUpdate;

@@ -51,7 +51,8 @@ enum NpcAction
 	NPC_ACTION_LOOK_AT_TARGET,
   NPC_ACTION_DIE,
   NPC_ACTION_ROAM,
-  NPC_ACTION_CYCLE_ANIMATIONS
+  NPC_ACTION_CYCLE_ANIMATIONS,
+  NPC_ACTION_TALK
 };
 
 enum NpcAggroType {
@@ -86,7 +87,7 @@ struct NpcParameters
   struct NpcAnimDef JumpAnim;
   struct NpcAnimDef LookAtPlayerAnim;
   struct NpcAnimDef DeathAnim;
-  struct NpcAnimDef Unused1Anim;
+  struct NpcAnimDef TalkAnim;
   struct NpcAnimDef Unused2Anim;
   struct NpcAnimDef Unused3Anim;
 
@@ -109,6 +110,7 @@ struct NpcParameters
   int Team;
   int BlipType;
   Moby* AttachedMoby;
+  Moby* DialogboxMoby;
   u16 Bangles;
   char OnDeathType;
   char DeathToAttachedMoby;
@@ -137,6 +139,7 @@ struct NpcPVar
 {
   struct NpcParameters Parameters;
   struct MobPVar Mob;
+  char _pad0[0x10];
 };
 
 struct NpcPVar* npcGetPVars(Moby* moby);

@@ -5241,11 +5241,12 @@
     "Name": "Dialogbox",
     "RCVersion": 4,
     "MobyOClass": 16404,
-    "Length": 80,
+    "Length": 88,
     "States": {
       "Destroyed": -1,
       "Off": 0,
-      "On": 1
+      "On": 1,
+      "Playing": 2
     },
     "Overlay": [
       {
@@ -5287,7 +5288,7 @@
         "Offset": 4,
         "Default": 0,
         "Min": 0,
-        "Tooltip": "Number of successful dialog plays before turning Off. 0 repeats indefinitely; 1 plays once. Turning On again resets the count and restarts the initial delay."
+        "Tooltip": "Number of successful dialog plays before turning Off after playback ends. 0 repeats indefinitely; 1 plays once. Switching from Off to On resets the count and initial delay. Returning from Playing to On preserves the count and uses the repeat delay."
       },
       {
         "Name": "Initial Delay Min (Seconds)",
@@ -5295,7 +5296,7 @@
         "Offset": 8,
         "Default": 15,
         "Min": 0,
-        "Tooltip": "Minimum wait after turning On. A delay is chosen between Min and Max, by the host when syncing or independently when Local Only."
+        "Tooltip": "Minimum wait after activation from Off to On. A delay is chosen between Min and Max, by the host when syncing or independently when Local Only."
       },
       {
         "Name": "Initial Delay Max (Seconds)",
@@ -5311,7 +5312,7 @@
         "Offset": 16,
         "Default": 45,
         "Min": 0,
-        "Tooltip": "Minimum wait after a successful playback starts. Busy dialog is retried once per second."
+        "Tooltip": "Minimum wait after this dialog finishes or is interrupted. The host chooses the delay after its playback ends, unless Local Only is enabled. Busy dialog is retried once per second."
       },
       {
         "Name": "Repeat Delay Max (Seconds)",
@@ -5319,7 +5320,7 @@
         "Offset": 20,
         "Default": 90,
         "Min": 0,
-        "Tooltip": "Maximum wait between lines. Values below Min use Min."
+        "Tooltip": "Maximum wait after playback ends. Values below Min use Min."
       },
       {
         "Name": "Dialogs",
@@ -5337,7 +5338,7 @@
     "Name": "Raids NPC Controller",
     "RCVersion": 4,
     "MobyOClass": 16390,
-    "Length": 1104,
+    "Length": 1120,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -5390,6 +5391,12 @@
         "Name": "Attached Cuboid",
         "DataType": "CuboidRef",
         "Offset": 108
+      },
+      {
+        "Name": "Dialogbox",
+        "DataType": "MobyRef",
+        "Offset": 160,
+        "Tooltip": "Optional dialogbox that drives the Talking animation while its state is Playing. The NPC keeps facing its target and resumes its normal behavior when playback ends."
       },
       {
         "Name": "Movement",
@@ -5447,7 +5454,7 @@
         "Name": "Bangles",
         "DataType": "Mask",
         "DataSize": 4,
-        "Offset": 160,
+        "Offset": 164,
         "Options": {
           "0001": 1,
           "0002": 2,
@@ -5484,7 +5491,7 @@
         "Name": "Mob Aggro Type",
         "DataType": "Enum",
         "DataSize": 1,
-        "Offset": 192,
+        "Offset": 196,
         "Options": {
           "Ignore": 0,
           "When In Range": 1,
@@ -5497,7 +5504,7 @@
       {
         "Name": "Mob Aggro Distance",
         "DataType": "Float",
-        "Offset": 184,
+        "Offset": 188,
         "Default": 15,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "0" },
@@ -5508,7 +5515,7 @@
         "Name": "Targetable",
         "DataType": "Bool",
         "DataSize": 1,
-        "Offset": 194,
+        "Offset": 198,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "1" }
         ]
@@ -5516,7 +5523,7 @@
       {
         "Name": "Targeting Height",
         "DataType": "Float",
-        "Offset": 172,
+        "Offset": 176,
         "Default": 1,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "1" },
@@ -5526,7 +5533,7 @@
       {
         "Name": "Targeting Radius",
         "DataType": "Float",
-        "Offset": 176,
+        "Offset": 180,
         "Default": 1,
         "DisplayIf": [
           { "Field": "Team", "Op": "==", "Value": "1" },
@@ -5551,7 +5558,7 @@
       {
         "Name": "Healthbar Offset",
         "DataType": "Float",
-        "Offset": 188,
+        "Offset": 192,
         "Default": 1,
         "DisplayIf": [
           { "Field": "Healthbar", "Op": "==", "Value": "True" }
@@ -5564,14 +5571,14 @@
       {
         "Name": "Damage Cooldown (Seconds)",
         "DataType": "Float",
-        "Offset": 180,
+        "Offset": 184,
         "Min": 0
       },
       {
         "Name": "Death Type",
         "DataType": "Enum",
         "DataSize": 1,
-        "Offset": 162,
+        "Offset": 166,
         "Options": {
           "None": 0,
           "Delete": 1,
@@ -5582,7 +5589,7 @@
         "Name": "Death Targets",
         "DataType": "Enum",
         "DataSize": 1,
-        "Offset": 163,
+        "Offset": 167,
         "Options": {
           "Puppet Moby": 0,
           "Puppet and Attached Moby": 1
@@ -5591,12 +5598,12 @@
       {
         "Name": "On Hit (Controller)",
         "DataType": "MobyRef",
-        "Offset": 164
+        "Offset": 168
       },
       {
         "Name": "On Dead (Controller)",
         "DataType": "MobyRef",
-        "Offset": 168
+        "Offset": 172
       },
       {
         "DataType": "Space"
@@ -5604,7 +5611,7 @@
       {
         "Name": "Per Difficulty Scalars",
         "DataType": "Struct",
-        "Offset": 196,
+        "Offset": 200,
         "DataSize": 8,
         "Count": 5,
         "Labels": [
@@ -5651,9 +5658,10 @@
           "Walk",
           "Jump",
           "Look At Player",
-          "Death"
+          "Death",
+          "Talking"
         ],
-        "Count": 5,
+        "Count": 6,
         "Fields": [
           {
             "Name": "Animation Id",
@@ -5663,7 +5671,8 @@
           {
             "Name": "Speed",
             "DataType": "Float",
-            "Offset": 4
+            "Offset": 4,
+            "Default": 1
           },
           {
             "Name": "Duration",
