@@ -281,6 +281,15 @@ int dialogIsPlaying(int handle)
 }
 
 //--------------------------------------------------------------------------
+int dialogStop(int handle, float fade)
+{
+  if (handle == -1) return 0;
+
+  // stop only this stream
+  return ((int (*)(void*, int, float))0x00520c58)((void*)0x00222878, handle, fade);
+}
+
+//--------------------------------------------------------------------------
 int playDialog(short dialogId, int force)
 {
   const int flag = 1;

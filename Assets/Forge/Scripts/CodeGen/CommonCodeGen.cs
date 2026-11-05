@@ -133,6 +133,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 
         if (DialogboxEnabled)
         {
+            state.LDFlags.Add("-DDIALOGBOX");
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dialogbox.o");
             state.Includes.Add("#include \"dialogbox.h\"");
             state.InitBody.Add("dialogboxInit();");

@@ -36,6 +36,7 @@
 #include "gate.h"
 #include "mover.h"
 #include "controller.h"
+#include "dialogbox.h"
 
 #if OBSTACLE
 #include "config.h"
@@ -1025,6 +1026,16 @@ int controllerControlPlayDialog(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
+int controllerControlDialogboxStopAfterCurrentAudio(Moby* moby, struct ControllerTarget* target)
+{
+#if DIALOGBOX
+  return dialogboxStopAfterCurrentAudio(target->Moby.Moby);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateChallenge(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1129,6 +1140,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_DIALOGBOX_STOP_AFTER_CURRENT_AUDIO: changed += controllerControlDialogboxStopAfterCurrentAudio(moby, &pvars->Targets[i]); break;
     }
   }
   
@@ -1308,6 +1320,7 @@ void controllerOnGuberCreated(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ENABLED:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_SET_CHECKPOINT:
+      case CONTROLLER_TARGET_UPDATE_TYPE_DIALOGBOX_STOP_AFTER_CURRENT_AUDIO:
       {
         pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
         DLOG(moby, "controller %08X found moby target %d %08X\n", (u32)moby, i, (u32)pvars->Targets[i].Moby.Moby);

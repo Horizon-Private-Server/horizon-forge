@@ -11,6 +11,7 @@
 enum DialogboxEventType {
   DIALOGBOX_EVENT_SET_STATE,
   DIALOGBOX_EVENT_PLAY_DIALOG,
+  DIALOGBOX_EVENT_STOP_AFTER_PLAYBACK,
 };
 
 enum DialogboxState {
@@ -29,6 +30,7 @@ struct DialogboxRuntimeState
   u32 PlayedDialogsMask;
   int DialogHandle;
   int WaitingForPlayback;
+  int StopAfterPlayback;
 };
 
 struct DialogboxPVar
@@ -48,6 +50,7 @@ struct DialogboxPVar
 
 struct Guber* dialogboxGetGuber(Moby* moby);
 int dialogboxIsPlaying(Moby* moby);
+int dialogboxStopAfterCurrentAudio(Moby* moby);
 int dialogboxHandleEvent(Moby* moby, GuberEvent* event);
 void dialogboxStart(void);
 void dialogboxInit(void);

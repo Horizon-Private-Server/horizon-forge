@@ -4745,6 +4745,7 @@
               "Challenge/Set Completed": 17,
               "Checkpoint/Set": 12,
               "Cuboid/Move": 4,
+              "Dialogbox/Stop After Current Audio": 21,
               "Mission/Set Completed": 11,
               "Mission/Set Failed": 16,
               "Moby/Set State": 1,
@@ -4973,6 +4974,15 @@
             "Default": false,
             "DisplayIf": [
               { "Field": "Type", "Op": "==", "Value": "20" }
+            ]
+          },
+          {
+            "Name": "Dialogbox",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "Tooltip": "Turn this dialogbox Off after its current audio finishes. If it is idle, turn it Off immediately. Setting its state to Off directly stops the audio immediately.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "21" }
             ]
           },
           {
@@ -5241,7 +5251,7 @@
     "Name": "Dialogbox",
     "RCVersion": 4,
     "MobyOClass": 16404,
-    "Length": 88,
+    "Length": 92,
     "States": {
       "Destroyed": -1,
       "Off": 0,

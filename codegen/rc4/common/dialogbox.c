@@ -96,9 +96,20 @@ void dialogboxRecordDialog(Moby* moby, int dialogId)
 }
 
 //--------------------------------------------------------------------------
+void dialogboxStopPlayback(Moby* moby)
+{
+  struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+  dialogStop(pvars->State.DialogHandle, 1);
+  pvars->State.DialogHandle = -1;
+}
+
+//--------------------------------------------------------------------------
 void dialogboxApplyState(Moby* moby, int state, u32 cooldownTicks, int loopsCompleted)
 {
   struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+
+  if (state == DIALOGBOX_STATE_OFF)
+    dialogboxStopPlayback(moby);
 
   // update state
   pvars->State.Initialized = 1;
@@ -106,10 +117,44 @@ void dialogboxApplyState(Moby* moby, int state, u32 cooldownTicks, int loopsComp
   pvars->State.CooldownTicks = cooldownTicks;
   pvars->State.LoopsCompleted = loopsCompleted;
   pvars->State.WaitingForPlayback = state == DIALOGBOX_STATE_PLAYING;
+  pvars->State.StopAfterPlayback = 0;
   if (moby->State != state)
     mobySetState(moby, state, -1);
 
   DLOG(moby, "state:%d cooldown:%d loops:%d\n", state, cooldownTicks, loopsCompleted);
+}
+
+//--------------------------------------------------------------------------
+void dialogboxQueueStop(Moby* moby)
+{
+  struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+
+  // keep playing until this client's stream finishes
+  if (moby->State != DIALOGBOX_STATE_OFF && dialogboxIsPlaying(moby)) {
+    pvars->State.StopAfterPlayback = 1;
+  } else {
+    dialogboxApplyState(moby, DIALOGBOX_STATE_OFF, 0, pvars->State.LoopsCompleted);
+  }
+}
+
+//--------------------------------------------------------------------------
+int dialogboxStopAfterCurrentAudio(Moby* moby)
+{
+  if (!moby || mobyIsDestroyed(moby) || moby->OClass != DIALOGBOX_OCLASS || !moby->PVar)
+    return 0;
+
+  struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+  if (!pvars->LocalOnly && !gameAmIHost())
+    return 0;
+  if (moby->State == DIALOGBOX_STATE_OFF || pvars->State.StopAfterPlayback)
+    return 0;
+
+  // reserve before applying so the request reaches every client
+  if (!pvars->LocalOnly && !guberCreateEvent(moby, DIALOGBOX_EVENT_STOP_AFTER_PLAYBACK))
+    return 0;
+
+  dialogboxQueueStop(moby);
+  return 1;
 }
 
 //--------------------------------------------------------------------------
@@ -156,6 +201,10 @@ void dialogboxUpdate(Moby* moby)
   // use host unless local only
   int isOwner = pvars->LocalOnly || gameAmIHost();
 
+  // stop immediately even if the state event cannot be allocated yet
+  if (moby->State == DIALOGBOX_STATE_OFF)
+    dialogboxStopPlayback(moby);
+
   // initialize and sync state
   if (isOwner && (!pvars->State.Initialized || moby->State != pvars->State.SyncedState)) {
     int state = moby->State == DIALOGBOX_STATE_ON ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF;
@@ -171,6 +220,10 @@ void dialogboxUpdate(Moby* moby)
   if (dialogboxIsPlaying(moby))
     return;
   pvars->State.DialogHandle = -1;
+  if (pvars->State.StopAfterPlayback) {
+    dialogboxApplyState(moby, DIALOGBOX_STATE_OFF, 0, pvars->State.LoopsCompleted);
+    return;
+  }
   if (pvars->State.WaitingForPlayback) {
     if (isOwner && moby->State == DIALOGBOX_STATE_PLAYING) {
       int repeat = pvars->LoopCount <= 0 || pvars->State.LoopsCompleted < pvars->LoopCount;
@@ -259,6 +312,11 @@ int dialogboxHandleEvent(Moby* moby, GuberEvent* event)
 
   switch (event->NetEvent.EventID)
   {
+    case DIALOGBOX_EVENT_STOP_AFTER_PLAYBACK:
+    {
+      dialogboxQueueStop(moby);
+      break;
+    }
     case DIALOGBOX_EVENT_SET_STATE:
     {
       // read event
