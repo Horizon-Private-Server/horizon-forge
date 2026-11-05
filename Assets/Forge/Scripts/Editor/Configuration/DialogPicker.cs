@@ -34,7 +34,17 @@ public class DialogPicker : PopupWindowContent
         var entry = DialogCatalog.Find(value);
         var rect = EditorGUILayout.GetControlRect();
         rect = EditorGUI.PrefixLabel(rect, label);
-        var content = new GUIContent(entry != null ? $"0x{entry.Id:X4} · {entry.Speaker}: {entry.Transcript}" : $"Select dialog… (0x{value:X4})", entry?.Transcript);
+        var clearRect = new Rect(rect.xMax - 48, rect.y, 48, rect.height);
+        rect.width -= 52;
+        using (new EditorGUI.DisabledScope(value == 0))
+        {
+            if (GUI.Button(clearRect, new GUIContent("Clear", "Remove the selected dialog.")) && valuesProperty.serializedObject.targetObject is IPVarObject pvarObject)
+            {
+                pvarObject.GetPVarValues().SetPropertyKeyValue(valuesProperty, key, "0");
+                valuesProperty.serializedObject.ApplyModifiedProperties();
+            }
+        }
+        var content = new GUIContent(entry != null ? $"0x{entry.Id:X4} · {entry.Speaker}: {entry.Transcript}" : value == 0 ? "None (select dialog…)" : $"Select dialog… (0x{value:X4})", entry?.Transcript);
         if (EditorGUI.DropdownButton(rect, content, FocusType.Keyboard))
         {
             // resolve the property again when the popup commits, so no serialized handle outlives this inspector frame

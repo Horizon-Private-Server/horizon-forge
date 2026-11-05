@@ -22,6 +22,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     public static readonly int SOULCOLLECTOR_OCLASS = 0x4010;
     public static readonly int LAUNCHSTREAM_OCLASS = 0x4011;
     public static readonly int HOLDER_OCLASS = 0x4012;
+    public static readonly int DIALOGBOX_OCLASS = 0x4014;
 
 
     public bool IsEnabled => true;
@@ -31,6 +32,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 	public bool CheckpointEnabled = true;
 	public bool GateEnabled = true;
 	public bool MessagerEnabled = true;
+	public bool DialogboxEnabled = true;
 	public bool MoverEnabled = true;
 	public bool PlatformEnabled = true;
 	public bool ControllerEnabled = true;
@@ -127,6 +129,16 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.InitBody.Add($"messagerInit();");
             state.DrawBody.Add($"messagerFrameUpdate();");
             state.CleanupBody.Add($"messagerCleanup();");
+        }
+
+        if (DialogboxEnabled)
+        {
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dialogbox.o");
+            state.Includes.Add("#include \"dialogbox.h\"");
+            state.InitBody.Add("dialogboxInit();");
+            state.GetGuberCase.Add("case DIALOGBOX_OCLASS: return dialogboxGetGuber(moby);");
+            state.HandleGuberEventCase.Add("case DIALOGBOX_OCLASS: dialogboxHandleEvent(moby, event); break;");
+            state.MainBodyReady.Add("dialogboxStart();");
         }
 
         if (LaserbeamEnabled || LaserEnabled)
@@ -329,6 +341,19 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
         var go = new GameObject("Messager");
         var moby = go.AddComponent<Moby>();
         moby.OClass = MESSAGER_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
+        moby.PrefabOverride = UnityHelper.GetRaidsPrefab("Messager");
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Dialogbox Moby", priority = 10)]
+    public static void CreateDialogboxMoby()
+    {
+        var go = new GameObject("Dialogbox");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = DIALOGBOX_OCLASS;
         moby.RCVersion = RCVER.DL;
         moby.UpdateDistance = 255;
         moby.PrefabOverride = UnityHelper.GetRaidsPrefab("Messager");

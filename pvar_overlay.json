@@ -5215,6 +5215,102 @@
     ]
   },
   {
+    "Name": "Dialogbox",
+    "RCVersion": 4,
+    "MobyOClass": 16404,
+    "Length": 76,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Default": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 1
+      },
+      {
+        "Name": "Local Only",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 3,
+        "Default": false,
+        "Tooltip": "Run independently on each client, with local state, dialog selection, timing, and loop count. Disables Guber syncing for this dialogbox."
+      },
+      {
+        "Name": "Round Robin",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 2,
+        "Default": true,
+        "Tooltip": "Randomly select a different dialog from the previous one when another distinct line is available. With only one distinct dialog, repeats are allowed."
+      },
+      {
+        "Name": "Loop Count",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Default": 0,
+        "Min": 0,
+        "Tooltip": "Number of successful dialog plays before turning Off. 0 repeats indefinitely; 1 plays once. Turning On again resets the count and restarts the initial delay."
+      },
+      {
+        "Name": "Initial Delay Min (Seconds)",
+        "DataType": "Float",
+        "Offset": 8,
+        "Default": 15,
+        "Min": 0,
+        "Tooltip": "Minimum wait after turning On. A delay is chosen between Min and Max, by the host when syncing or independently when Local Only."
+      },
+      {
+        "Name": "Initial Delay Max (Seconds)",
+        "DataType": "Float",
+        "Offset": 12,
+        "Default": 30,
+        "Min": 0,
+        "Tooltip": "Maximum wait after turning On. Values below Min use Min. Set both to zero for immediate playback."
+      },
+      {
+        "Name": "Repeat Delay Min (Seconds)",
+        "DataType": "Float",
+        "Offset": 16,
+        "Default": 45,
+        "Min": 0,
+        "Tooltip": "Minimum wait after a successful playback starts. Busy dialog is retried once per second."
+      },
+      {
+        "Name": "Repeat Delay Max (Seconds)",
+        "DataType": "Float",
+        "Offset": 20,
+        "Default": 90,
+        "Min": 0,
+        "Tooltip": "Maximum wait between lines. Values below Min use Min."
+      },
+      {
+        "Name": "Dialogs",
+        "DataType": "Enum",
+        "DataSize": 2,
+        "Count": 16,
+        "Offset": 24,
+        "Default": 0,
+        "OptionsLookupKey": "DialogIds",
+        "Tooltip": "Up to 16 dialog IDs. Empty (0) slots are ignored. The host selects a random line and syncs playback through Guber events, unless Local Only is enabled."
+      }
+    ]
+  },
+  {
     "Name": "Raids NPC Controller",
     "RCVersion": 4,
     "MobyOClass": 16390,
