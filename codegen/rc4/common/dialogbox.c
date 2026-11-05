@@ -52,6 +52,7 @@ int dialogboxSelectDialog(Moby* moby)
   for (i = 0; i < DIALOGBOX_MAX_DIALOGS; ++i) {
     int dialogId = pvars->DialogIds[i];
     if (dialogId <= 0) continue;
+    if (pvars->RoundRobin && (pvars->State.PlayedDialogsMask & (1u << i))) continue;
 
     fallback = dialogId;
     if (pvars->RoundRobin && dialogId == pvars->State.LastDialogId) continue;
@@ -60,6 +61,28 @@ int dialogboxSelectDialog(Moby* moby)
 
   // allow repeats when only one distinct line is configured
   return count ? candidates[rand(count)] : fallback;
+}
+
+//--------------------------------------------------------------------------
+void dialogboxRecordDialog(Moby* moby, int dialogId)
+{
+  struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+  u32 validMask = 0;
+  int i;
+
+  // mark all slots for this line so duplicate ids only play once per cycle
+  for (i = 0; i < DIALOGBOX_MAX_DIALOGS; ++i) {
+    if (pvars->DialogIds[i] <= 0) continue;
+    validMask |= 1u << i;
+    if (pvars->DialogIds[i] == dialogId)
+      pvars->State.PlayedDialogsMask |= 1u << i;
+  }
+
+  // refill the pool after every configured line has played
+  if ((pvars->State.PlayedDialogsMask & validMask) == validMask)
+    pvars->State.PlayedDialogsMask = 0;
+
+  pvars->State.LastDialogId = dialogId;
 }
 
 //--------------------------------------------------------------------------
@@ -150,7 +173,7 @@ void dialogboxUpdate(Moby* moby)
   u32 cooldownTicks = TPS;
   int loopsCompleted = pvars->State.LoopsCompleted;
   if (playDialog(dialogId, 1)) {
-    pvars->State.LastDialogId = dialogId;
+    dialogboxRecordDialog(moby, dialogId);
 
     // next loop
     if (loopsCompleted < 0x7FFFFFFF) ++loopsCompleted;
@@ -231,7 +254,7 @@ int dialogboxHandleEvent(Moby* moby, GuberEvent* event)
 
         // play dialog
         playDialog(dialogId, 1);
-        pvars->State.LastDialogId = dialogId;
+        dialogboxRecordDialog(moby, dialogId);
         dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
         break;
       }

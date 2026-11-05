@@ -25,6 +25,7 @@ struct DialogboxRuntimeState
   int LastDialogId;
   u32 CooldownTicks;
   int LoopsCompleted;
+  u32 PlayedDialogsMask;
 };
 
 struct DialogboxPVar

@@ -5241,7 +5241,7 @@
     "Name": "Dialogbox",
     "RCVersion": 4,
     "MobyOClass": 16404,
-    "Length": 76,
+    "Length": 80,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -5279,7 +5279,7 @@
         "DataSize": 1,
         "Offset": 2,
         "Default": true,
-        "Tooltip": "Randomly select a different dialog from the previous one when another distinct line is available. With only one distinct dialog, repeats are allowed."
+        "Tooltip": "Play every distinct dialog once in random order, then refill the pool. Avoid repeating the previous line across cycles when another distinct line is available. With only one distinct dialog, repeats are allowed."
       },
       {
         "Name": "Loop Count",
