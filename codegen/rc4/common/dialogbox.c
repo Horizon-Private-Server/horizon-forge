@@ -1,11 +1,12 @@
 /***************************************************
- * FILENAME :    dialogbox.c
+ * FILENAME :		dialogbox.c
  *
  * DESCRIPTION :
- *     Handles timed, networked dialog playback.
+ * 		Handles logic for the dialogboxes.
  */
 
 #include <tamtypes.h>
+
 #include <libdl/game.h>
 #include <libdl/guber.h>
 #include <libdl/moby.h>
@@ -27,12 +28,14 @@ int dialogboxInitialized = 0;
 //--------------------------------------------------------------------------
 u32 dialogboxGetDelayTicks(float minSeconds, float maxSeconds)
 {
-  // bound authored delays before converting to ticks
+  // clamp delay
   if (!(minSeconds >= 0)) minSeconds = 0;
   if (minSeconds > 86400) minSeconds = 86400;
   if (!(maxSeconds >= minSeconds)) maxSeconds = minSeconds;
   if (maxSeconds > 86400) maxSeconds = 86400;
-  if (maxSeconds == minSeconds) return (u32)(minSeconds * TPS);
+  if (maxSeconds == minSeconds)
+    return (u32)(minSeconds * TPS);
+
   return (u32)(randRange(minSeconds, maxSeconds) * TPS);
 }
 
@@ -45,10 +48,11 @@ int dialogboxSelectDialog(Moby* moby)
   int fallback = 0;
   int i;
 
-  // empty slots can appear anywhere in the list
+  // find available dialogs
   for (i = 0; i < DIALOGBOX_MAX_DIALOGS; ++i) {
     int dialogId = pvars->DialogIds[i];
     if (dialogId <= 0) continue;
+
     fallback = dialogId;
     if (pvars->RoundRobin && dialogId == pvars->State.LastDialogId) continue;
     candidates[count++] = dialogId;
@@ -62,11 +66,15 @@ int dialogboxSelectDialog(Moby* moby)
 void dialogboxApplyState(Moby* moby, int state, u32 cooldownTicks, int loopsCompleted)
 {
   struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+
+  // update state
   pvars->State.Initialized = 1;
   pvars->State.SyncedState = state;
   pvars->State.CooldownTicks = cooldownTicks;
   pvars->State.LoopsCompleted = loopsCompleted;
-  if (moby->State != state) mobySetState(moby, state, -1);
+  if (moby->State != state)
+    mobySetState(moby, state, -1);
+
   DLOG(moby, "state:%d cooldown:%d loops:%d\n", state, cooldownTicks, loopsCompleted);
 }
 
@@ -74,20 +82,26 @@ void dialogboxApplyState(Moby* moby, int state, u32 cooldownTicks, int loopsComp
 int dialogboxBroadcastState(Moby* moby, int state)
 {
   struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
+
+  // create event
   GuberEvent* event = NULL;
   if (!pvars->LocalOnly) {
     event = guberCreateEvent(moby, DIALOGBOX_EVENT_SET_STATE);
-    if (!event) return 0;
+    if (!event)
+      return 0;
   }
 
-  u32 cooldownTicks = state == DIALOGBOX_STATE_ON
-    ? dialogboxGetDelayTicks(pvars->InitialDelayMin, pvars->InitialDelayMax) : 0;
+  // start delay and reset loop count
+  u32 cooldownTicks = state == DIALOGBOX_STATE_ON ? dialogboxGetDelayTicks(pvars->InitialDelayMin, pvars->InitialDelayMax) : 0;
   int loopsCompleted = state == DIALOGBOX_STATE_ON ? 0 : pvars->State.LoopsCompleted;
+
+  // write event
   if (event) {
     guberEventWrite(event, &state, 4);
     guberEventWrite(event, &cooldownTicks, 4);
     guberEventWrite(event, &loopsCompleted, 4);
   }
+
   dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
   return 1;
 }
@@ -96,47 +110,63 @@ int dialogboxBroadcastState(Moby* moby, int state)
 void dialogboxUpdate(Moby* moby)
 {
   struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
-  if (!dialogboxInitialized || !isInGame() || gameHasEnded()) return;
 
-  // local dialogboxes run independently; synced dialogboxes use the host
+  if (!dialogboxInitialized || !isInGame() || gameHasEnded())
+    return;
+
+  // use host unless local only
   int isOwner = pvars->LocalOnly || gameAmIHost();
+
+  // initialize and sync state
   if (isOwner && (!pvars->State.Initialized || moby->State != pvars->State.SyncedState)) {
     dialogboxBroadcastState(moby, moby->State == DIALOGBOX_STATE_ON ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF);
     return;
   }
 
-  if (!pvars->State.Initialized || moby->State != DIALOGBOX_STATE_ON) return;
-  if (decTimerU32(&pvars->State.CooldownTicks)) return;
-  if (!isOwner) return;
+  // wait for next dialog
+  if (!pvars->State.Initialized || moby->State != DIALOGBOX_STATE_ON)
+    return;
+  if (decTimerU32(&pvars->State.CooldownTicks))
+    return;
+  if (!isOwner)
+    return;
 
+  // select dialog
   int dialogId = dialogboxSelectDialog(moby);
-  if (!dialogId) return;
+  if (!dialogId)
+    return;
 
-  // reserve an event before playing so event exhaustion cannot desync playback
+  // create event
+  // reserve before playing so playback stays synced if event allocation fails
   GuberEvent* event = NULL;
   if (!pvars->LocalOnly) {
     event = guberCreateEvent(moby, DIALOGBOX_EVENT_PLAY_DIALOG);
-    if (!event) return;
+    if (!event)
+      return;
   }
 
+  // try and play
   int state = DIALOGBOX_STATE_ON;
   u32 cooldownTicks = TPS;
   int loopsCompleted = pvars->State.LoopsCompleted;
   if (playDialog(dialogId, 1)) {
     pvars->State.LastDialogId = dialogId;
+
+    // next loop
     if (loopsCompleted < 0x7FFFFFFF) ++loopsCompleted;
     int repeat = pvars->LoopCount <= 0 || loopsCompleted < pvars->LoopCount;
     state = repeat ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF;
-    cooldownTicks = repeat
-      ? dialogboxGetDelayTicks(pvars->RepeatDelayMin, pvars->RepeatDelayMax) : 0;
+    cooldownTicks = repeat ? dialogboxGetDelayTicks(pvars->RepeatDelayMin, pvars->RepeatDelayMax) : 0;
     dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
     DLOG(moby, "play dialog:%04X\n", dialogId);
   } else {
-    // an empty event is ignored remotely; retry busy dialog after one second
+    // retry busy dialog
+    // zero dialog id is ignored remotely
     dialogId = 0;
     pvars->State.CooldownTicks = TPS;
   }
 
+  // sync playback
   if (event) {
     guberEventWrite(event, &dialogId, 4);
     guberEventWrite(event, &state, 4);
@@ -148,45 +178,58 @@ void dialogboxUpdate(Moby* moby)
 //--------------------------------------------------------------------------
 struct Guber* dialogboxGetGuber(Moby* moby)
 {
-  if (moby->OClass == DIALOGBOX_OCLASS && moby->PVar && !((struct DialogboxPVar*)moby->PVar)->LocalOnly) return moby->Guber;
+  if (moby->OClass == DIALOGBOX_OCLASS && moby->PVar && !((struct DialogboxPVar*)moby->PVar)->LocalOnly)
+    return moby->Guber;
+
   return NULL;
 }
 
 //--------------------------------------------------------------------------
 int dialogboxHandleEvent(Moby* moby, GuberEvent* event)
 {
-  if (!moby || !event || !isInGame() || mobyIsDestroyed(moby) || moby->OClass != DIALOGBOX_OCLASS || !moby->PVar) return 0;
+  if (!moby || !event || !isInGame() || mobyIsDestroyed(moby) || moby->OClass != DIALOGBOX_OCLASS || !moby->PVar)
+    return 0;
 
   struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
-  // local dialogboxes ignore events; the host already applied its own events
-  if (pvars->LocalOnly || gameAmIHost()) return 0;
+
+  // ignore local dialogboxes and host echoes
+  if (pvars->LocalOnly || gameAmIHost())
+    return 0;
 
   int state;
   int dialogId;
   u32 cooldownTicks;
   int loopsCompleted;
+
   switch (event->NetEvent.EventID)
   {
     case DIALOGBOX_EVENT_SET_STATE:
     {
+      // read event
       guberEventRead(event, &state, 4);
       guberEventRead(event, &cooldownTicks, 4);
       guberEventRead(event, &loopsCompleted, 4);
+
       if (loopsCompleted >= 0 && (state == DIALOGBOX_STATE_OFF || state == DIALOGBOX_STATE_ON))
         dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
       break;
     }
     case DIALOGBOX_EVENT_PLAY_DIALOG:
     {
+      // read event
       guberEventRead(event, &dialogId, 4);
       guberEventRead(event, &state, 4);
       guberEventRead(event, &cooldownTicks, 4);
       guberEventRead(event, &loopsCompleted, 4);
-      if (dialogId <= 0 || loopsCompleted < 0 || (state != DIALOGBOX_STATE_OFF && state != DIALOGBOX_STATE_ON)) break;
+      if (dialogId <= 0 || loopsCompleted < 0 || (state != DIALOGBOX_STATE_OFF && state != DIALOGBOX_STATE_ON))
+        break;
 
+      // find dialog
       int i;
       for (i = 0; i < DIALOGBOX_MAX_DIALOGS; ++i) {
         if (pvars->DialogIds[i] != dialogId) continue;
+
+        // play dialog
         playDialog(dialogId, 1);
         pvars->State.LastDialogId = dialogId;
         dialogboxApplyState(moby, state, cooldownTicks, loopsCompleted);
@@ -209,26 +252,33 @@ void dialogboxStart(void)
 void dialogboxInit(void)
 {
   Moby* temp = mobySpawn(DIALOGBOX_OCLASS, 0);
-  if (!temp) return;
+  if (!temp)
+    return;
 
-  // install callbacks before creating gubers for placed dialogboxes
+  // set vtable callbacks
   MobyFunctions* mobyFunctions = mobyGetFunctions(temp);
-  if (mobyFunctions) mapInstallMobyFunctions(mobyFunctions);
+  if (mobyFunctions)
+    mapInstallMobyFunctions(mobyFunctions);
   mobyDestroy(temp);
 
+  // set update functions and create gubers
   Moby* moby = mobyListGetStart();
   while ((moby = mobyFindNextByOClass(moby, DIALOGBOX_OCLASS)))
   {
     if (!mobyIsDestroyed(moby) && moby->PVar) {
       struct DialogboxPVar* pvars = (struct DialogboxPVar*)moby->PVar;
       if (pvars->LocalOnly || guberGetOrCreateObjectByMoby(moby, -1, 1)) {
+        // reset state
         memset(&pvars->State, 0, sizeof(pvars->State));
         pvars->State.LastDialogId = -1;
+
+        // set update function
         moby->PUpdate = &dialogboxUpdate;
         moby->ModeBits = MOBY_MODE_BIT_HIDDEN | MOBY_MODE_BIT_NO_POST_UPDATE;
         mobySetState(moby, pvars->DefaultState == DIALOGBOX_STATE_ON ? DIALOGBOX_STATE_ON : DIALOGBOX_STATE_OFF, -1);
       }
     }
+
     ++moby;
   }
 
