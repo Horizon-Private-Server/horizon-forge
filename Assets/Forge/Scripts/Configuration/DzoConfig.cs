@@ -17,6 +17,10 @@ public class DzoConfig : MonoBehaviour
     public bool Sky = true;
     public GameObject[] IncludeInExport;
 
+    [Header("Embedded Moby Models")]
+    [Tooltip("GLB models embedded under mobys/<hex OClass> in the DZO export, including their joint hierarchies and skin bindings.")]
+    public DzoEmbeddedMobyModelOverride[] EmbeddedMobyModelOverrides = new DzoEmbeddedMobyModelOverride[0];
+
     [Header("Export Brightness")]
     public float TieBrightness = 1f;
     public float ShrubBrightness = 1f;
@@ -37,6 +41,17 @@ public class DzoConfig : MonoBehaviour
     [ColorUsage(false)] public Color FogOverrideColor = Color.gray;
     public float FogOverrideNearDistance = 0f;
     public float FogOverrideFarDistance = 1000f;
+}
+
+[Serializable]
+public class DzoEmbeddedMobyModelOverride
+{
+    [Tooltip("Moby class in decimal. The exported model is named using lowercase hexadecimal, without a 0x prefix.")]
+    [Range(0, 65535)]
+    public int OClass;
+
+    [Tooltip("A self-contained .glb asset exported for DZO. Skinning and joints are preserved; animation clips are omitted.")]
+    public UnityEngine.Object Model;
 }
 
 [Serializable]
