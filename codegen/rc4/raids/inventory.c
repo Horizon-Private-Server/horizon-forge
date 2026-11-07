@@ -1,3 +1,10 @@
+// keep inventory and weapon upgrader menu appearance and behavior in sync
+// paired sources (relative to horizon-forge):
+//   codegen/rc4/raids/inventory.c and inventory.h
+//   Assets/Maps/raids_hub/Source/rc4/upgrade.c and upgrade.h
+// apply shared layout, rendering and input changes to both menus where appropriate
+// preserve feature-specific differences such as upgrade details, popups and titles
+
 #include <libdl/stdio.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
@@ -19,10 +26,13 @@
 #include "menu.h"
 #include "bank.h"
 #include "inventory.h"
+#include "settings.h"
 #include "common.h"
 #include "holoshield.h"
 #include "skills.h"
 #include "interop.h"
+
+#define INVENTORY_COMPARISON_VALUE_WIDTH (79)
 
 enum InventoryItemAction
 {
@@ -42,13 +52,8 @@ char inventorySellDialogFooter[] = "\x10 SELL        \x12 CANCEL";
 InventoryDrawState_t inventoryDrawState = {
   .SelectedIdx = 0,
   .FilterIdx = 1,
+  .SortIdx = INVENTORY_SORT_FAVORITES,
   .ShowSellDialog = 0,
-};
-
-char* inventorySortNames[] = {
-  "RARITY",
-  "LEVEL",
-  "FAVS",
 };
 
 char* inventoryRarityNames[] = {
@@ -144,7 +149,7 @@ char* inventoryBadgeNames[] = {
 int inventoryGetHasInventoryPage(void)
 {
   return inventoryPage.HasFlag && inventoryPage.Filter == inventoryDrawState.FilterIdx && inventoryPage.Page == inventoryDrawState.PageIdx
-    && inventoryPage.Sort == inventoryDrawState.SortIdx;
+    && inventoryPage.Sort == INVENTORY_SORT_FAVORITES;
 }
 
 //--------------------------------------------------------------------------
@@ -187,7 +192,7 @@ void inventorySaveState(void)
   saved->SelectedIdx = inventoryDrawState.SelectedIdx;
   saved->FilterIdx = inventoryDrawState.FilterIdx;
   saved->PageIdx = inventoryDrawState.PageIdx;
-  saved->SortIdx = inventoryDrawState.SortIdx;
+  saved->SortIdx = INVENTORY_SORT_FAVORITES;
   saved->HasState = 1;
 }
 
@@ -201,7 +206,7 @@ void inventoryRestoreState(void)
   inventoryDrawState.SelectedIdx = 0;
   inventoryDrawState.FilterIdx = 1;
   inventoryDrawState.PageIdx = 0;
-  inventoryDrawState.SortIdx = INVENTORY_SORT_RARITY;
+  inventoryDrawState.SortIdx = INVENTORY_SORT_FAVORITES;
   if (!saved->HasState) return;
 
   if (saved->SelectedIdx >= 0 && saved->SelectedIdx < BANK_MAX_ITEMS)
@@ -210,8 +215,6 @@ void inventoryRestoreState(void)
     inventoryDrawState.FilterIdx = saved->FilterIdx;
   if (saved->PageIdx >= 0)
     inventoryDrawState.PageIdx = saved->PageIdx;
-  if (saved->SortIdx >= 0 && saved->SortIdx < INVENTORY_SORT_COUNT)
-    inventoryDrawState.SortIdx = saved->SortIdx;
 }
 
 //--------------------------------------------------------------------------
@@ -219,7 +222,7 @@ void inventoryRequestPage(void)
 {
   inventorySaveState();
   bankRequestInventoryFromServer(&inventoryPage, inventoryDrawState.FilterIdx, inventoryDrawState.PageIdx,
-    inventoryDrawState.SortIdx);
+    INVENTORY_SORT_FAVORITES);
 }
 
 //--------------------------------------------------------------------------
@@ -265,16 +268,61 @@ void inventoryDrawComparisonRow(Window_t* window, char* label, char* equipped, c
 {
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
   const float padding = 8;
-  const float valueWidth = 75;
+  const float valueWidth = INVENTORY_COMPARISON_VALUE_WIDTH;
   const float gutter = 8;
+  float labelWidth = window->Width - 2*padding - 2*valueWidth - 2*gutter;
   float selectedRight = window->Width - padding;
   float equippedRight = selectedRight - valueWidth - gutter;
 
-  menuDrawFittedText(window, padding, 2, 73, 0.7, textColor, label, TEXT_ALIGN_TOPLEFT);
+  menuDrawFittedText(window, padding, 2, labelWidth, 0.7, textColor, label, TEXT_ALIGN_TOPLEFT);
   if (hasComparison)
     menuDrawFittedText(window, equippedRight, 2, valueWidth, 0.7, textColor, equipped, TEXT_ALIGN_TOPRIGHT);
   menuDrawFittedText(window, selectedRight, 2, valueWidth, 0.7, selectedColor, selected, TEXT_ALIGN_TOPRIGHT);
   windowMove(window, 0, 14);
+}
+
+//--------------------------------------------------------------------------
+void inventoryFormatWeaponMod(char* buf, int bufSize, RaidsInventoryItem_t* item, float width)
+{
+  char* name = inventoryModNames[item->WeaponData.ModType];
+  if (item->WeaponData.ModType == RAIDS_WEAPON_MOD_NONE) {
+    snprintf(buf, bufSize, "%s", name);
+    return;
+  }
+
+  int rarity = bankGetRarityFromQuality(item->WeaponData.ModQuality);
+  char* level = inventoryWeaponModLevels[rarity];
+  int nameLength = strlen(name);
+  snprintf(buf, bufSize, "%s %s", name, level);
+  // shorten only the name so the mod level stays visible
+  while (nameLength > 0 && gfxGetFontWidth(buf, -1, 0.7) > width)
+    snprintf(buf, bufSize, "%.*s... %s", --nameLength, name, level);
+}
+
+//--------------------------------------------------------------------------
+void inventoryDrawItemMarkers(Window_t* window, RaidsInventoryItem_t* item, u32 borderColor)
+{
+  // status borders sit on the inside edges; focus stays outside
+  if (borderColor) {
+    u32 color = (borderColor & 0x00FFFFFF) | 0x80000000;
+    int i;
+    for (i = 0; i < 2; ++i) {
+      windowDrawBox(window, TEXT_ALIGN_TOPLEFT, i ? window->Width - 1 : 0, 0,
+        1, window->Height, color, TEXT_ALIGN_TOPLEFT);
+      windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 1, i ? window->Height - 1 : 0,
+        window->Width - 2, 1, color, TEXT_ALIGN_TOPLEFT);
+    }
+  }
+
+  // the other corners show notify, paint and mod
+  int equipRestricted = bankItemIsWeapon(item) && (
+    (bankGetHasAccount() && item->WeaponData.Proficiency > bankGetWeaponProficiency()) ||
+    (bankGetHasEquippedClassProgress() && !bankCanUseItem(item)));
+  equipRestricted |= bankItemIsBadge(item) && missionIsActive() && missionIsBossRaid();
+  if (equipRestricted) {
+    windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 2, 2, 10, 10, 0x80000000, TEXT_ALIGN_TOPLEFT);
+    windowDrawText(window, TEXT_ALIGN_TOPLEFT, 7, 2, 0.6, RAIDS_MENU_WARNING_COLOR, "!", -1, TEXT_ALIGN_TOPCENTER);
+  }
 }
 
 //--------------------------------------------------------------------------
@@ -392,6 +440,7 @@ void inventoryDrawWeaponInfo(Window_t* drawWindow)
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
   const u32 secondaryColor = RAIDS_MENU_SECONDARY_COLOR;
   const u32 spriteColor = 0x80808080;
+  const float alphaModsHeight = 44;
   char equippedBuf[64];
   char selectedBuf[64];
 
@@ -403,7 +452,7 @@ void inventoryDrawWeaponInfo(Window_t* drawWindow)
   int isEquipped = equippedItem && equippedItem->Uid == selectedItem->Uid;
   RaidsInventoryItem_t* baseItem = hasComparison ? equippedItem : selectedItem;
   float selectedRight = drawWindow->Width - 8;
-  float equippedRight = selectedRight - 75 - 8;
+  float equippedRight = selectedRight - INVENTORY_COMPARISON_VALUE_WIDTH - 8;
 
   // fixed comparison column headings
   windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.55, secondaryColor, "Stat", -1, TEXT_ALIGN_TOPLEFT);
@@ -437,20 +486,17 @@ void inventoryDrawWeaponInfo(Window_t* drawWindow)
   inventoryDrawComparisonRow(drawWindow, "Paint", inventoryPaintNames[baseItem->WeaponData.Paint], inventoryPaintNames[selectedItem->WeaponData.Paint], textColor, hasComparison);
   inventoryDrawComparisonRow(drawWindow, "Special", inventoryPaintSpecialNames[baseItem->WeaponData.PaintSpecialMask], inventoryPaintSpecialNames[selectedItem->WeaponData.PaintSpecialMask], textColor, hasComparison);
 
-  int baseWeaponModRarity = bankGetRarityFromQuality(baseItem->WeaponData.ModQuality);
-  int baseHasMod = baseItem->WeaponData.ModType != RAIDS_WEAPON_MOD_NONE;
-  int selectedWeaponModRarity = bankGetRarityFromQuality(selectedItem->WeaponData.ModQuality);
-  int selectedHasMod = selectedItem->WeaponData.ModType != RAIDS_WEAPON_MOD_NONE;
-  snprintf(equippedBuf, sizeof(equippedBuf), "%s%s%s", inventoryModNames[baseItem->WeaponData.ModType], baseHasMod ? " " : "", baseHasMod ? inventoryWeaponModLevels[baseWeaponModRarity] : "");
-  snprintf(selectedBuf, sizeof(selectedBuf), "%s%s%s", inventoryModNames[selectedItem->WeaponData.ModType], selectedHasMod ? " " : "", selectedHasMod ? inventoryWeaponModLevels[selectedWeaponModRarity] : "");
+  inventoryFormatWeaponMod(equippedBuf, sizeof(equippedBuf), baseItem, INVENTORY_COMPARISON_VALUE_WIDTH);
+  inventoryFormatWeaponMod(selectedBuf, sizeof(selectedBuf), selectedItem, INVENTORY_COMPARISON_VALUE_WIDTH);
   inventoryDrawComparisonRow(drawWindow, "Mod", equippedBuf, selectedBuf, textColor, hasComparison);
 
   snprintf(equippedBuf, sizeof(equippedBuf), "%d/%d", baseItem->WeaponData.Upgrades, baseItem->WeaponData.MaxUpgrades);
   snprintf(selectedBuf, sizeof(selectedBuf), "%d/%d", selectedItem->WeaponData.Upgrades, selectedItem->WeaponData.MaxUpgrades);
   inventoryDrawComparisonRow(drawWindow, "Upgrades", equippedBuf, selectedBuf, textColor, hasComparison);
 
-  // alpha mods keep compact, icon-based comparisons
-  windowMove(drawWindow, 0, 4);
+  // anchor alpha mods to the panel bottom, independent of stat rows
+  windowReset(drawWindow);
+  windowMove(drawWindow, 0, drawWindow->Height - RAIDS_MENU_PADDING - alphaModsHeight);
   windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.55, secondaryColor, "Alpha Mods", -1, TEXT_ALIGN_TOPLEFT);
   windowMove(drawWindow, 0, 12);
   gfxSetupGifPaging(0);
@@ -485,15 +531,12 @@ void inventoryDrawWeaponInfo(Window_t* drawWindow)
 //--------------------------------------------------------------------------
 void inventoryDrawItemInfo(Window_t* drawWindow)
 {
-  const u32 bgColor = RAIDS_MENU_PANEL_COLOR;
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
   const u32 secondaryColor = RAIDS_MENU_SECONDARY_COLOR;
   const u32 textRedColor = RAIDS_MENU_WARNING_COLOR;
-  const u32 borderColor = RAIDS_MENU_BORDER_COLOR;
   char strBuf[128];
 
-  windowFill(drawWindow, bgColor);
-  windowBorder(drawWindow, borderColor, 1, 0, 0, 0);
+  menuDrawShadowedBox(drawWindow, 4, 2, drawWindow->Width - 8, drawWindow->Height - 4, RAIDS_MENU_OPTION_COLOR);
   if (!bankGetHasAccount() || !inventoryGetHasInventoryPage()) {
     inventoryDrawSpinner(drawWindow);
     return;
@@ -536,15 +579,13 @@ void inventoryDrawItemInfo(Window_t* drawWindow)
 //--------------------------------------------------------------------------
 void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
 {
-  const u32 bgColor = RAIDS_MENU_PANEL_COLOR;
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
   const u32 secondaryColor = RAIDS_MENU_SECONDARY_COLOR;
-  const u32 borderColor = RAIDS_MENU_BORDER_COLOR;
+  const float progressHeight = 10;
   RaidsPlayerBank_t* localBank = bankGetLocalBank();
   char strBuf[128];
 
-  windowFill(drawWindow, bgColor);
-  windowBorder(drawWindow, borderColor, 0, 0, 1, 1);
+  menuDrawShadowedBox(drawWindow, 4, 2, drawWindow->Width - 8, drawWindow->Height - 6, RAIDS_MENU_OPTION_COLOR);
   if (!bankGetHasAccount()) {
     menuDrawFittedText(drawWindow, 8, 4, statsWidth - 16, 0.7, secondaryColor, "Loading account...", TEXT_ALIGN_TOPLEFT);
     return;
@@ -555,6 +596,8 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
   const float barWidth = 80;
   float barX = statsWidth - 8 - barWidth;
   float labelWidth = barX - 16;
+  float rightBarX = drawWindow->Width - 8 - barWidth;
+  float rightLabelWidth = rightBarX - statsWidth - 16;
   int level = bankGetLevel();
   if (level < LEVELUP_MAX_PLAYER_LEVEL) {
     snprintf(strBuf, sizeof(strBuf), "Hero Level: %d", level + 1);
@@ -562,7 +605,8 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     snprintf(strBuf, sizeof(strBuf), "Hero Level: %d  [MAXED]", level + 1);
   }
   menuDrawFittedText(drawWindow, 8, 16, labelWidth, 0.7, textColor, strBuf, TEXT_ALIGN_TOPLEFT);
-  menuDrawProgressBar(drawWindow, barX, 18, barWidth, bankGetLevelProgress());
+  menuDrawProgressBarEx(drawWindow, barX, 16, barWidth, progressHeight, bankGetLevelProgress(),
+    RAIDS_MENU_TRACK_COLOR, RAIDS_MENU_PROGRESS_COLOR);
 
   const RaidsClassDef_t* classDef = classesGetDefinition(localBank->EquippedClassProgress.ClassType);
   if (bankGetHasEquippedClassProgress() && classDef) {
@@ -570,10 +614,10 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     int classLevel = bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType));
     int nameLength = snprintf(strBuf, sizeof(strBuf), "%.32s", classDef->Name);
     snprintf(strBuf, sizeof(strBuf), "Class: %.*s%s%s", nameLength, classDef->Name, classLevel > 0 ? " " : "", bankGetClassLevelSuffix(classLevel));
-    while (nameLength > 0 && gfxGetFontWidth(strBuf, -1, 0.7) > labelWidth) {
+    while (nameLength > 0 && gfxGetFontWidth(strBuf, -1, 0.7) > rightLabelWidth) {
       snprintf(strBuf, sizeof(strBuf), "Class: %.*s...%s%s", --nameLength, classDef->Name, classLevel > 0 ? " " : "", bankGetClassLevelSuffix(classLevel));
     }
-    windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 28, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPLEFT);
+    windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, statsWidth + 8, 4, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPLEFT);
 
     double progress = 1;
     if (classLevel < RAIDS_CLASS_MAX_LEVEL) {
@@ -582,18 +626,20 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
       progress = nextXp > startXp && bankGetClassXP(playerClass->ClassType) >= startXp
         ? (double)(bankGetClassXP(playerClass->ClassType) - startXp) / (double)(nextXp - startXp) : 0;
     }
-    menuDrawProgressBar(drawWindow, barX, 30, barWidth, progress);
+    menuDrawProgressBarEx(drawWindow, rightBarX, 4, barWidth, progressHeight, progress,
+      RAIDS_MENU_TRACK_COLOR, RAIDS_MENU_PROGRESS_COLOR);
   } else {
-    windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 28, 0.7, secondaryColor, "Class: Loading...", -1, TEXT_ALIGN_TOPLEFT);
+    menuDrawFittedText(drawWindow, statsWidth + 8, 4, rightLabelWidth, 0.7, secondaryColor, "Class: Loading...", TEXT_ALIGN_TOPLEFT);
   }
 
   int proficiency = bankGetWeaponProficiency();
   snprintf(strBuf, sizeof(strBuf), "Weapon Proficiency: %d%s", proficiency + 1,
     proficiency >= LEVELUP_MAX_PROF_LEVEL ? "  [MAXED]" : "");
-  menuDrawFittedText(drawWindow, statsWidth + 8, 16, drawWindow->Width - statsWidth - 16,
+  menuDrawFittedText(drawWindow, statsWidth + 8, 16, rightLabelWidth,
     0.7, textColor, strBuf, TEXT_ALIGN_TOPLEFT);
-  menuDrawProgressBar(drawWindow, statsWidth + 8, 30,
-    drawWindow->Width - statsWidth - 16, bankGetWeaponProficiencyProgress());
+  menuDrawProgressBarEx(drawWindow, rightBarX, 16,
+    barWidth, progressHeight, bankGetWeaponProficiencyProgress(),
+    RAIDS_MENU_TRACK_COLOR, RAIDS_MENU_PROGRESS_COLOR);
 }
 
 //--------------------------------------------------------------------------
@@ -601,21 +647,17 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
 {
   RaidsPlayerBank_t* localBank = bankGetLocalBank();
   RaidsInventoryItem_t* item = inventoryGetLocalItem(idx);
-  u32 selectedColor = 0x40008080; // yellow
-  u32 equippedColor = 0x40000080; // red
-  u32 upgradePendingColor = 0x40008000; // green
-  u32 materialColor = 0x40800000; // blue
+  u32 equippedColor = INVENTORY_EQUIPPED_COLOR;
   int isSelected = idx == inventoryDrawState.SelectedIdx;
   int isEquipped = 0;
   float itemDim = minf(drawWindow->Width, drawWindow->Height) - 4;
 
-  // draw box
-  if (isSelected) {
-    windowFill(drawWindow, selectedColor);
-  }
-
   // no item info
-  if (!item) return;
+  if (!item) {
+    if (isSelected)
+      windowFill(drawWindow, RAIDS_MENU_SELECTION_COLOR);
+    return;
+  }
 
   int isBadge = bankItemIsBadge(item);
   int isWeapon = bankItemIsWeapon(item);
@@ -639,6 +681,10 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
     windowFill(drawWindow, equippedColor);
   }
 
+  // preserve the equipped fill under focus
+  if (isSelected && !isEquipped)
+    windowFill(drawWindow, RAIDS_MENU_SELECTION_COLOR);
+
   int slotId = weaponIdToSlot(item->WeaponData.GadgetId);
   int iconSpriteId = inventoryWeaponSpriteIds[slotId];
   if (isBadge) {
@@ -651,11 +697,6 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
   gfxSetupGifPaging(0);
   windowDrawSprite(drawWindow, TEXT_ALIGN_MIDDLECENTER, -1, -1, itemDim+2, itemDim+2, iconSpriteId, 0x80000000, TEXT_ALIGN_MIDDLECENTER);
   windowDrawSprite(drawWindow, TEXT_ALIGN_MIDDLECENTER, 0, 0, itemDim, itemDim, iconSpriteId, iconColor, TEXT_ALIGN_MIDDLECENTER);
-
-  // draw equipped
-  if (isEquipped) {
-    //gfxHelperDrawSprite(UPGRADE_DRAW_CENTER_X, UPGRADE_DRAW_CENTER_Y, offX-w/2, offY-h/2, 12, 12, 32, 32, 80, equippedColor, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
-  }
 
   // draw notify
   if (item->Notify) {
@@ -674,11 +715,7 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
     windowDrawSprite(drawWindow, TEXT_ALIGN_BOTTOMRIGHT, 0, 0, 8, 8, 79, omegaColor | 0x80000000, TEXT_ALIGN_BOTTOMRIGHT);
   }
 
-  // class restriction marker (the other corners show notify, paint and mod)
-  if (isWeapon && bankGetHasEquippedClassProgress() && !bankCanUseItem(item)) {
-    windowDrawBox(drawWindow, TEXT_ALIGN_TOPLEFT, 1, 1, 10, 10, 0x80000000, TEXT_ALIGN_TOPLEFT);
-    windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 6, 1, 0.6, RAIDS_MENU_WARNING_COLOR, "!", -1, TEXT_ALIGN_TOPCENTER);
-  }
+  inventoryDrawItemMarkers(drawWindow, item, isEquipped ? equippedColor : 0);
 
   gfxDoGifPaging();
 }
@@ -686,12 +723,6 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
 //--------------------------------------------------------------------------
 void inventoryDrawTab(Window_t* drawWindow)
 {
-  u32 bgColor = 0x50101010; // dark gray
-  u32 tabBgColor = 0x80202020; // gray
-  u32 textColor = RAIDS_MENU_TEXT_COLOR; // white
-  u32 textFadedColor = 0x80808080; // light gray
-  u32 selectedColor = 0x40008080; // yellow
-  u32 borderColor = RAIDS_MENU_BORDER_COLOR; // maroon
   int i,j;
 
   if (!inventoryGetHasInventoryPage()) {
@@ -699,9 +730,8 @@ void inventoryDrawTab(Window_t* drawWindow)
     return;
   }
 
-  // draw box
-  windowFill(drawWindow, bgColor);
-  //windowBorder(drawWindow, borderColor, 0, 1, 0, 1);
+  // draw the compact grid on a single flat background
+  windowFill(drawWindow, 0x50101010);
 
   // draw items
   const int gridSize = 8;
@@ -716,49 +746,45 @@ void inventoryDrawTab(Window_t* drawWindow)
       inventoryDrawItem(&windowItem, idx);
     }
   }
+
+  // neighboring cells cannot cover the outside focus border
+  menuDrawSelection(drawWindow, (inventoryDrawState.SelectedIdx % gridSize)*itemW,
+    (inventoryDrawState.SelectedIdx / gridSize)*itemH, itemW, itemH, 0);
 }
 
 //--------------------------------------------------------------------------
 void inventoryDrawTabs(Window_t* drawWindow)
 {
-  u32 bgColor = 0x60404040; // dark gray
-  u32 tabBgColor = 0x40101010; // gray
   u32 textColor = RAIDS_MENU_TEXT_COLOR; // white
   u32 textFadedColor = 0x80808080; // light gray
-  u32 selectedColor = 0x40008080; // yellow
-  u32 borderColor = RAIDS_MENU_BORDER_COLOR; // maroon
+  const float tabSize = drawWindow->Width / (WEAPON_SLOT_COUNT - 1);
+  const float spriteWH = tabSize * 0.7;
+  const float spriteBgWH = tabSize * 0.8;
   int i;
 
-  // draw box
-  windowFill(drawWindow, bgColor);
-
-  // draw tabs
-  Window_t windowTabs;
-  windowCreateFrom(&windowTabs, drawWindow, 0, 0, drawWindow->Width, drawWindow->Height, TEXT_ALIGN_TOPLEFT);
+  // square tabs share one full-width background and shadow
+  menuDrawShadowedBox(drawWindow, 0, 0, drawWindow->Width, tabSize, RAIDS_MENU_OPTION_COLOR);
   gfxSetupGifPaging(0);
   for (i = 1; i < WEAPON_SLOT_COUNT; ++i) {
     int isTabSelected = i == inventoryDrawState.FilterIdx;
-    float tabW = (windowTabs.Width / (WEAPON_SLOT_COUNT - 1));
-    float tabH = windowTabs.Height;
-    float spriteWH = tabH * 0.7;
-    float spriteBgWH = tabH * 0.8;
     int spriteId = inventoryWeaponSpriteIds[i];
     u32 color = isTabSelected ? textColor : textFadedColor;
-    u32 bgColor = isTabSelected ? selectedColor : tabBgColor;
+    float x = (i - 1)*tabSize;
 
-    if (!windowHasArea(&windowTabs)) break;
-    
     Window_t windowTab;
-    windowCreateFrom(&windowTab, &windowTabs, 0, 0, tabW, tabH, TEXT_ALIGN_TOPLEFT);
-    windowFill(&windowTab, bgColor);
+    windowCreateFrom(&windowTab, drawWindow, x, 0, tabSize, tabSize, TEXT_ALIGN_TOPLEFT);
+    if (i > 1)
+      windowDrawBox(drawWindow, TEXT_ALIGN_TOPLEFT, x, 0, 1, tabSize, RAIDS_MENU_BORDER_COLOR, TEXT_ALIGN_TOPLEFT);
+    if (isTabSelected)
+      windowFill(&windowTab, RAIDS_MENU_SELECTION_COLOR);
 
     windowDrawSprite(&windowTab, TEXT_ALIGN_MIDDLECENTER, 0, 0, spriteBgWH, spriteBgWH, spriteId, 0x70000000, TEXT_ALIGN_MIDDLECENTER);
     windowDrawSprite(&windowTab, TEXT_ALIGN_MIDDLECENTER, 0, 0, spriteWH, spriteWH, spriteId, color, TEXT_ALIGN_MIDDLECENTER);
-    windowMove(&windowTabs, tabW, 0);
   }
   gfxDoGifPaging();
-  
-  windowBorder(drawWindow, borderColor, 0, 1, 0, 0);
+
+  // finish focus after all tab dividers and sprites
+  menuDrawSelection(drawWindow, (inventoryDrawState.FilterIdx - 1)*tabSize, 0, tabSize, tabSize, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -780,9 +806,8 @@ void inventoryDrawFooter(Window_t* drawWindow)
     if (selectedItem) strcat(strBuf, "\x11 FAV  ");
     if (canSell) strcat(strBuf, "\x13 SELL  ");
   }
-  strcat(strBuf, "\x17 SETTINGS  ");
-  int length = strlen(strBuf);
-  snprintf(strBuf + length, sizeof(strBuf) - length, "\x16 SORT: %s  \x12 CLOSE", inventorySortNames[inventoryDrawState.SortIdx]);
+  strcat(strBuf, "\x1E SETTINGS  ");
+  strcat(strBuf, "\x12 CLOSE");
   menuDrawFooter(drawWindow, strBuf);
 }
 
@@ -795,9 +820,9 @@ void inventoryDrawPaging(Window_t* drawWindow)
   u32 prevColor = hasPage && inventoryDrawState.PageIdx > 0 ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
   u32 nextColor = hasPage && inventoryDrawState.PageIdx + 1 < pageCount ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
 
-  windowFill(drawWindow, RAIDS_MENU_FOOTER_COLOR);
-  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLELEFT, 4, 0, 0.55, prevColor, "LEFT Prev", -1, TEXT_ALIGN_MIDDLELEFT);
-  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLERIGHT, -4, 0, 0.55, nextColor, "Next RIGHT", -1, TEXT_ALIGN_MIDDLERIGHT);
+  menuDrawShadowedBox(drawWindow, 0, 1, drawWindow->Width, drawWindow->Height - 3, RAIDS_MENU_FOOTER_COLOR);
+  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLELEFT, 4, 0, 0.55, prevColor, "\x16 Prev", -1, TEXT_ALIGN_MIDDLELEFT);
+  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLERIGHT, -4, 0, 0.55, nextColor, "Next \x17", -1, TEXT_ALIGN_MIDDLERIGHT);
   if (hasPage)
     snprintf(strBuf, sizeof(strBuf), "Page %d/%d", inventoryDrawState.PageIdx + 1, pageCount);
   else
@@ -811,17 +836,20 @@ void inventoryDraw(void)
   struct RaidsState* state = MapConfig.State;
   if (!state) return;
 
-  u32 borderColor = RAIDS_MENU_BORDER_COLOR;
   const float windowWidth = 480;
-  const float windowHeight = 304; // room for item comparisons
   const float titleHeight = RAIDS_MENU_TITLE_HEIGHT;
-  const float accountHeight = 44;
+  const float accountHeight = 32;
   const float gridWidth = 225;
-  const float tabHeaderHeight = 24;
+  // leave room for the shared row/footer shadows before the panel divider
+  const float gridSectionWidth = gridWidth - RAIDS_MENU_PADDING - RAIDS_MENU_SHADOW_OFFSET - RAIDS_MENU_LIST_SPACING;
+  const float tabHeaderHeight = gridSectionWidth / (WEAPON_SLOT_COUNT - 1);
+  const float tabHeaderSpacing = RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING;
   const float pagingHeight = 16;
   const float footerHeight = RAIDS_MENU_FOOTER_HEIGHT;
   const float bodyY = titleHeight + accountHeight;
-  const float bodyHeight = windowHeight - bodyY - footerHeight;
+  // match the grid height to its width for square cells
+  const float bodyHeight = tabHeaderHeight + tabHeaderSpacing + gridSectionWidth + pagingHeight;
+  const float windowHeight = bodyY + bodyHeight + footerHeight;
   char strBuf[128];
   Window_t drawWindow;
 
@@ -848,26 +876,30 @@ void inventoryDraw(void)
   // full-width account strip
   Window_t drawWindowAccount;
   windowCreateFrom(&drawWindowAccount, &drawWindow, 0, titleHeight, windowWidth, accountHeight, TEXT_ALIGN_TOPLEFT);
-  inventoryDrawAccountInfo(&drawWindowAccount, gridWidth);
+  inventoryDrawAccountInfo(&drawWindowAccount, windowWidth * 0.5);
 
   // draw tabs
   Window_t drawWindowTabs;
-  windowCreateFrom(&drawWindowTabs, &drawWindow, 0, bodyY, gridWidth, tabHeaderHeight, TEXT_ALIGN_TOPLEFT);
+  windowCreateFrom(&drawWindowTabs, &drawWindow, RAIDS_MENU_PADDING, bodyY,
+    gridSectionWidth, tabHeaderHeight, TEXT_ALIGN_TOPLEFT);
   inventoryDrawTabs(&drawWindowTabs);
 
   // draw tab
   Window_t drawWindowTab;
-  windowCreateFrom(&drawWindowTab, &drawWindow, 0, bodyY + tabHeaderHeight, gridWidth, bodyHeight - tabHeaderHeight - pagingHeight, TEXT_ALIGN_TOPLEFT);
+  windowCreateFrom(&drawWindowTab, &drawWindow, RAIDS_MENU_PADDING, bodyY + tabHeaderHeight + tabHeaderSpacing,
+    gridSectionWidth, gridSectionWidth, TEXT_ALIGN_TOPLEFT);
   inventoryDrawTab(&drawWindowTab);
 
   Window_t drawWindowPaging;
-  windowCreateFrom(&drawWindowPaging, &drawWindow, 0, bodyY + bodyHeight - pagingHeight, gridWidth, pagingHeight, TEXT_ALIGN_TOPLEFT);
+  windowCreateFrom(&drawWindowPaging, &drawWindow, RAIDS_MENU_PADDING, bodyY + bodyHeight - pagingHeight,
+    gridSectionWidth, pagingHeight, TEXT_ALIGN_TOPLEFT);
   inventoryDrawPaging(&drawWindowPaging);
 
   // draw info
   Window_t drawWindowInfo;
   windowCreateFrom(&drawWindowInfo, &drawWindow, gridWidth, bodyY, windowWidth - gridWidth, bodyHeight, TEXT_ALIGN_TOPLEFT);
   inventoryDrawItemInfo(&drawWindowInfo);
+  menuDrawPanelDivider(&drawWindow, gridWidth, bodyY + 4, bodyHeight - 8);
 
   // draw footer
   Window_t windowFooter;
@@ -875,7 +907,7 @@ void inventoryDraw(void)
   inventoryDrawFooter(&windowFooter);
 
   // draw border
-  windowBorder(&drawWindow, borderColor, 1, 1, 1, 1);
+  menuDrawFrameBorder(&drawWindow);
 
   // draw sell dialog
   if (inventoryDrawState.ShowSellDialog) {
@@ -896,9 +928,12 @@ void inventoryDraw(void)
     Window_t windowSellDialog;
     windowCreateFrom(&windowSellDialog, &drawWindow, 0, 0, 280, 100, TEXT_ALIGN_MIDDLECENTER);
     menuDrawPopupFrame(&windowSellDialog, "Sell Item", RAIDS_MENU_TEXT_COLOR, inventorySellDialogFooter);
+    menuDrawShadowedBox(&windowSellDialog, 8, RAIDS_MENU_POPUP_TITLE_HEIGHT + 4, windowSellDialog.Width - 16,
+      windowSellDialog.Height - RAIDS_MENU_POPUP_TITLE_HEIGHT - RAIDS_MENU_POPUP_FOOTER_HEIGHT - 12, RAIDS_MENU_OPTION_COLOR);
     menuDrawFittedText(&windowSellDialog, 12, 36, windowSellDialog.Width - 24, 0.85, RAIDS_MENU_TEXT_COLOR, itemNameBuf, TEXT_ALIGN_TOPLEFT);
     menuDrawFittedText(&windowSellDialog, 12, 58, 112, 0.7, RAIDS_MENU_SECONDARY_COLOR, "Sale proceeds", TEXT_ALIGN_TOPLEFT);
-    menuDrawFittedText(&windowSellDialog, windowSellDialog.Width - 12, 58, windowSellDialog.Width - 144, 0.8, RAIDS_MENU_PROGRESS_COLOR, sellPriceBuf, TEXT_ALIGN_TOPRIGHT);
+    menuDrawFittedText(&windowSellDialog, windowSellDialog.Width - 12, 58, windowSellDialog.Width - 144, 0.8, RAIDS_MENU_HIGHLIGHT_COLOR, sellPriceBuf, TEXT_ALIGN_TOPRIGHT);
+    menuDrawFrameBorder(&windowSellDialog);
     return;
   }
 }
@@ -945,42 +980,34 @@ void inventoryHandleInput(void)
     return;
   }
 
-  if (padGetButtonDown(0, PAD_R2) > 0 && MapConfig.Functions.ModeOpenSettingsFunc) {
-    MapConfig.Functions.ModeOpenSettingsFunc();
+  if (padGetButtonDown(0, PAD_SELECT) > 0) {
+    settingsOpen();
     return;
   }
 
   // handle input
   if (inventoryGetHasInventoryPage()) {
     int selIdx = inventoryDrawState.SelectedIdx;
-    if (padGetButtonDown(0, PAD_L2) > 0) {                              // SORT
-      inventoryDrawState.SortIdx = (inventoryDrawState.SortIdx + 1) % INVENTORY_SORT_COUNT;
-      inventoryDrawState.PageIdx = 0;
-      selIdx = 0;
-      inventoryRequestPage();
-    } else if (padGetButtonDown(0, PAD_LEFT) > 0) {                       // NAV LEFT
-      int row = (selIdx-1)%INVENTORY_DRAW_WEAPONS_DIM;
-      if (row < 0 || row > (selIdx%INVENTORY_DRAW_WEAPONS_DIM)) {
-        selIdx += INVENTORY_DRAW_WEAPONS_DIM-1;
-        if (inventoryDrawState.PageIdx > 0) {
-          --inventoryDrawState.PageIdx;
-          inventoryRequestPage();
-        }
-      } else selIdx--;
-    } else if (padGetButtonDown(0, PAD_RIGHT) > 0) {                      // NAV RIGHT
-      int row = (selIdx+1)%INVENTORY_DRAW_WEAPONS_DIM;
-      if (row < (selIdx%INVENTORY_DRAW_WEAPONS_DIM)) {
-        selIdx -= INVENTORY_DRAW_WEAPONS_DIM-1;
-        if (inventoryDrawState.PageIdx + 1 < inventoryGetPageCount()) {
-          ++inventoryDrawState.PageIdx;
-          inventoryRequestPage();
-        }
-      } else selIdx++;
-    } else if (padGetButtonDown(0, PAD_DOWN) > 0) {                       // NAV DOWN
-      selIdx = (selIdx+INVENTORY_DRAW_WEAPONS_DIM) % BANK_MAX_ITEMS;
-    } else if (padGetButtonDown(0, PAD_UP) > 0) {                         // NAV UP
-      selIdx = (selIdx-INVENTORY_DRAW_WEAPONS_DIM) % BANK_MAX_ITEMS;
-      if (selIdx < 0) selIdx += BANK_MAX_ITEMS;
+    if (padGetButtonDown(0, PAD_L2) > 0) {                               // PAGE PREVIOUS
+      if (inventoryDrawState.PageIdx > 0) {
+        --inventoryDrawState.PageIdx;
+        inventoryRequestPage();
+      }
+    } else if (padGetButtonDown(0, PAD_R2) > 0) {                        // PAGE NEXT
+      if (inventoryDrawState.PageIdx + 1 < inventoryGetPageCount()) {
+        ++inventoryDrawState.PageIdx;
+        inventoryRequestPage();
+      }
+    } else if (padGetButtonDown(0, PAD_LEFT) > 0) {                      // NAV LEFT
+      if (selIdx % INVENTORY_DRAW_WEAPONS_DIM == 0) selIdx += INVENTORY_DRAW_WEAPONS_DIM - 1;
+      else --selIdx;
+    } else if (padGetButtonDown(0, PAD_RIGHT) > 0) {                     // NAV RIGHT
+      if ((selIdx + 1) % INVENTORY_DRAW_WEAPONS_DIM == 0) selIdx -= INVENTORY_DRAW_WEAPONS_DIM - 1;
+      else ++selIdx;
+    } else if (padGetButtonDown(0, PAD_DOWN) > 0) {                      // NAV DOWN
+      selIdx = (selIdx + INVENTORY_DRAW_WEAPONS_DIM) % BANK_MAX_ITEMS;
+    } else if (padGetButtonDown(0, PAD_UP) > 0) {                        // NAV UP
+      selIdx = (selIdx - INVENTORY_DRAW_WEAPONS_DIM + BANK_MAX_ITEMS) % BANK_MAX_ITEMS;
     } else if (padGetButtonDown(0, PAD_L1) > 0) {                         // TAB LEFT
       selIdx = 0;
       inventoryDrawState.FilterIdx--;

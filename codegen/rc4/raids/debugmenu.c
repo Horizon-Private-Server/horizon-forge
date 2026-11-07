@@ -132,15 +132,20 @@ void debugmenuDraw(void)
   Window_t window, footer;
   windowCreate(&window, SCREEN_WIDTH * 0.5, SCREEN_HEIGHT * 0.5, 0, 0, 480, 300, TEXT_ALIGN_MIDDLECENTER);
   menuDrawFrame(&window, "Raids Debug", 24);
+  menuDrawShadowedBox(&window, 4, 28, 472 - RAIDS_MENU_SHADOW_OFFSET, 16, RAIDS_MENU_OPTION_COLOR);
   windowDrawText(&window, TEXT_ALIGN_TOPLEFT, 8, 32, 0.6, RAIDS_MENU_SECONDARY_COLOR,
     bankGetHasAccount() ? "Actions affect your account." : "Loading account...", -1, TEXT_ALIGN_TOPLEFT);
+  int visibleRows;
+  float rowStride = menuGetListRowStride(260 - 50 - RAIDS_MENU_LIST_SPACING, 16, &visibleRows);
+  float rowHeight = rowStride - RAIDS_MENU_LIST_SPACING - RAIDS_MENU_SHADOW_OFFSET;
+  menuDrawListRows(&window, 4, 50, 472 - RAIDS_MENU_SHADOW_OFFSET, rowHeight, rowStride, visibleRows);
   int i;
   for (i = 0; i < DEBUGMENU_ACTION_COUNT; ++i) {
-    float y = 50 + i * 16;
+    float y = 50 + i * rowStride;
     int enabled = debugmenuActionIsEnabled(i);
     u32 color = enabled ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
     if (i == debugmenuState.SelectedIndex)
-      windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 4, y, 472, 16, 0x40008080, TEXT_ALIGN_TOPLEFT);
+      menuDrawSelection(&window, 4, y, 472 - RAIDS_MENU_SHADOW_OFFSET, rowHeight, 1);
     menuDrawFittedText(&window, 8, y + 1, 330, 0.7, color, debugmenuActions[i], TEXT_ALIGN_TOPLEFT);
     char value[64] = "";
     if (bankGetHasAccount()) {
@@ -166,9 +171,12 @@ void debugmenuDraw(void)
     }
     menuDrawFittedText(&window, 472, y + 2, 120, 0.6, color, value, TEXT_ALIGN_TOPRIGHT);
   }
-  menuDrawFittedText(&window, 8, 264, 464, 0.6, RAIDS_MENU_PROGRESS_COLOR, debugmenuState.Message, TEXT_ALIGN_TOPLEFT);
+  if (debugmenuState.Message[0])
+    menuDrawShadowedBox(&window, 4, 260, 472 - RAIDS_MENU_SHADOW_OFFSET, 18, RAIDS_MENU_OPTION_COLOR);
+  menuDrawFittedText(&window, 8, 264, 464, 0.6, RAIDS_MENU_HIGHLIGHT_COLOR, debugmenuState.Message, TEXT_ALIGN_TOPLEFT);
   windowCreateFrom(&footer, &window, 0, 0, 480, RAIDS_MENU_FOOTER_HEIGHT, TEXT_ALIGN_BOTTOMLEFT);
   menuDrawFooter(&footer, "\x1D \x1C OPTION    \x10 APPLY    \x12 CLOSE");
+  menuDrawFrameBorder(&window);
   if (debugmenuState.ResetConfirm)
     menuDrawPopup(&window, "Reset account?", "Reset all Raids progression, inventory and contracts?", "\x10 RESET    \x12 CANCEL", 340, 140);
 }

@@ -10,7 +10,7 @@ using UnityEngine.Serialization;
 
 public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 {
-    public static readonly int RAIDS_VERSION = 9;
+    public static readonly int RAIDS_VERSION = 10;
     public const int MAX_ACTIONS_PER_MOB = 8;
     public const int MAX_PARAMS_PER_MOB = 16;
     public static readonly int[] DEFAULT_CLASS_XP_REWARDS = new int[] { 250, 750, 1500, 2500, 4000 };
@@ -183,6 +183,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/levelselect.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/contracts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/inventory.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/settings.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menu.o");
         if (hasPartyOverlay) state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/party.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/spawner.o");
@@ -240,6 +241,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"utils.h\"");
         state.Includes.Add("#include \"bank.h\"");
         state.Includes.Add("#include \"inventory.h\"");
+        state.Includes.Add("#include \"settings.h\"");
         state.Includes.Add("#include \"game.h\"");
         state.Includes.Add("#include \"gate.h\"");
         state.Includes.Add("#include \"npc.h\"");
@@ -281,6 +283,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"configInit();");
             state.InitBody.Add($"bankInit();");
             state.InitBody.Add($"inventoryInit();");
+            state.InitBody.Add("settingsInit();");
             state.InitBody.Add($"mapInit();");
             state.InitBody.Add("holoshieldInit();");
             state.InitBody.Add($"mobInit();");
@@ -305,6 +308,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
+            state.CleanupBody.Add("settingsCleanup();");
             state.CleanupBody.Add("interopCleanup();");
             state.CleanupBody.Add("contractsCleanup();");
             state.CleanupBody.Add("bankCleanup();");
@@ -334,6 +338,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.DrawBody.Add("levelselectFrameTick();");
             state.DrawBody.Add("contractsFrameTick();");
             state.DrawBody.Add("inventoryFrameTick();");
+            state.DrawBody.Add("settingsFrameTick();");
             state.DrawBody.Add("skillsFrameTick();");
         }
 
@@ -358,6 +363,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MainBody.Add("skillsTick();");
             if (state.Debug && DebugMenu) state.MainBody.Add("debugmenuTick();");
             state.MainBody.Add("inventoryTick();");
+            state.MainBody.Add("settingsTick();");
             state.MainBody.Add("contractsTick();");
             state.MainBody.Add("mobTick();");
 

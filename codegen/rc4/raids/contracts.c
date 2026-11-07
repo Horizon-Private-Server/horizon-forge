@@ -197,7 +197,7 @@ void contractsClose(void)
 //--------------------------------------------------------------------------
 void contractsDrawMapList(Window_t* window)
 {
-  windowFill(window, RAIDS_MENU_PANEL_COLOR);
+  menuDrawShadowedBox(window, 4, 4, window->Width - 8 - RAIDS_MENU_SHADOW_OFFSET, 20, RAIDS_MENU_OPTION_COLOR);
   menuDrawFittedText(window, 8, 8, 50, 0.65, RAIDS_MENU_TEXT_COLOR, "Maps", TEXT_ALIGN_TOPLEFT);
 
   int selected = -1;
@@ -207,7 +207,10 @@ void contractsDrawMapList(Window_t* window)
   }
 
   // keep the selected map visible
-  int visibleRows = (window->Height - 32) / 26;
+  const int listY = 32;
+  int visibleRows;
+  float rowStride = menuGetListRowStride(window->Height - listY, 26, &visibleRows);
+  float lineHeight = rowStride - RAIDS_MENU_LIST_SPACING;
   if (selected < contractsState.MapListOffset) contractsState.MapListOffset = selected;
   if (selected >= contractsState.MapListOffset + visibleRows) contractsState.MapListOffset = selected - visibleRows + 1;
   int maxOffset = contractsState.MapCount - visibleRows;
@@ -217,15 +220,23 @@ void contractsDrawMapList(Window_t* window)
   char text[32];
   snprintf(text, sizeof(text), "%d/%d", selected + 1, contractsState.MapCount);
   menuDrawFittedText(window, window->Width - 8, 8, window->Width - 60, 0.55, RAIDS_MENU_SECONDARY_COLOR, text, TEXT_ALIGN_TOPRIGHT);
+  menuDrawListRows(window, 4, listY, window->Width - 8 - RAIDS_MENU_SHADOW_OFFSET,
+    lineHeight - RAIDS_MENU_SHADOW_OFFSET, rowStride, visibleRows);
 
   for (i = contractsState.MapListOffset; i < contractsState.MapCount && i < contractsState.MapListOffset + visibleRows; ++i) {
     CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.Maps[i]);
     if (!def) continue;
 
     Window_t row;
-    windowCreateFrom(&row, window, 4, 28 + (i - contractsState.MapListOffset)*26, window->Width - 8, 26, TEXT_ALIGN_TOPLEFT);
-    if (i == selected) windowFill(&row, contractsState.FocusMaps ? 0x60008080 : 0x30383838);
-    if (i == selected && contractsState.FocusMaps) windowBorder(&row, 0x80008080, 2, 0, 0, 0);
+    windowCreateFrom(&row, window, 4, listY + (i - contractsState.MapListOffset)*rowStride, window->Width - 8, lineHeight, TEXT_ALIGN_TOPLEFT);
+    float rowWidth = row.Width - RAIDS_MENU_SHADOW_OFFSET;
+    float rowHeight = row.Height - RAIDS_MENU_SHADOW_OFFSET;
+    if (i == selected) {
+      if (contractsState.FocusMaps)
+        menuDrawSelection(&row, 0, 0, rowWidth, rowHeight, 1);
+      else
+        windowDrawBox(&row, TEXT_ALIGN_TOPLEFT, 0, 0, rowWidth, rowHeight, RAIDS_MENU_INACTIVE_SELECTION_COLOR, TEXT_ALIGN_TOPLEFT);
+    }
     menuDrawFittedText(&row, 4, 2, row.Width - 8, 0.7, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
     menuDrawFittedText(&row, 4, 15, row.Width - 8, 0.55, RAIDS_MENU_SECONDARY_COLOR,
       def->Subsort / 10000 == RAIDS_MISSION_RAID ? "Raid" : "Planet", TEXT_ALIGN_TOPLEFT);
@@ -288,9 +299,14 @@ void contractsDrawCard(Window_t* window, RaidsContract_t* contract, int index)
   char text[96];
   float width = window->Width - 16;
   float progressY = window->Height - 22;
-  windowFill(window, RAIDS_MENU_PANEL_COLOR);
-  windowBorder(window, !contractsState.FocusMaps && index == contractsState.SelectedIndex ? 0x80008080
-    : contractsIsContractExpired(contract) ? RAIDS_MENU_WARNING_COLOR : 0x80303030, 1, 1, 1, 1);
+  menuDrawShadowedBox(window, 0, 0, window->Width, window->Height, RAIDS_MENU_OPTION_COLOR);
+  if (index == contractsState.SelectedIndex && !contractsState.FocusMaps)
+    menuDrawSelection(window, 0, 0, window->Width, window->Height, 1);
+  else {
+    if (index == contractsState.SelectedIndex)
+      windowFill(window, RAIDS_MENU_INACTIVE_SELECTION_COLOR);
+    windowBorder(window, contractsIsContractExpired(contract) ? RAIDS_MENU_WARNING_COLOR : RAIDS_MENU_TRACK_COLOR, 1, 1, 1, 1);
+  }
 
   if (!contract->Uid) {
     menuDrawFittedText(window, window->Width/2, window->Height/2, width, 0.65, RAIDS_MENU_SECONDARY_COLOR, "No contract", TEXT_ALIGN_MIDDLECENTER);
@@ -421,7 +437,7 @@ void contractsDrawCard(Window_t* window, RaidsContract_t* contract, int index)
         snprintf(text, sizeof(text), "Target time not met, %.0f%% reward earned", completionPercent);
     }
 
-    contractsDrawText(window, window->Width/2, progressY - 11, width, 0.6, completed && speedEarned ? RAIDS_MENU_PROGRESS_COLOR : RAIDS_MENU_SECONDARY_COLOR,
+    contractsDrawText(window, window->Width/2, progressY - 11, width, 0.6, completed && speedEarned ? RAIDS_MENU_HIGHLIGHT_COLOR : RAIDS_MENU_SECONDARY_COLOR,
       text, TEXT_ALIGN_TOPCENTER);
   }
 
@@ -432,11 +448,8 @@ void contractsDrawCard(Window_t* window, RaidsContract_t* contract, int index)
   float progressHeight = 18;
   int expired = contractsIsContractExpired(contract);
   u32 progressColor = readyToClaim ? 0x8060C080 : expired ? RAIDS_MENU_WARNING_COLOR : RAIDS_MENU_PROGRESS_COLOR;
-  if (progress < 0) progress = 0;
-  if (progress > 1) progress = 1;
-  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 8, progressY, width, progressHeight, expired ? progressColor : RAIDS_MENU_TRACK_COLOR, TEXT_ALIGN_TOPLEFT);
-  if (progress > 0)
-    windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 8, progressY, width * progress, progressHeight, progressColor, TEXT_ALIGN_TOPLEFT);
+  menuDrawProgressBarEx(window, 8, progressY, width, progressHeight, progress,
+    expired ? progressColor : RAIDS_MENU_TRACK_COLOR, progressColor);
 
   if (isClear)
     snprintf(text, sizeof(text), "%s", completed ? "Completed" : "Awaiting completion");
@@ -479,7 +492,7 @@ void contractsDrawHud(float x, float y)
 
     char text[64];
     float progress = 0;
-    u32 color = RAIDS_MENU_PROGRESS_COLOR;
+    u32 color = 0x80B0B050; // preserve the gameplay tracker color
     if (readyToClaim) {
       snprintf(text, sizeof(text), "Ready to claim");
       progress = 1;
@@ -522,7 +535,7 @@ void contractsFrameTick(void)
   // draw the title and unclaimed reward count
   int pending = bankContractsIsPendingPage();
   char text[128];
-  snprintf(text, sizeof(text), "%s", contractsState.CanInteract ? "Manage Contracts" : "Contracts");
+  snprintf(text, sizeof(text), "%s", contractsState.CanInteract ? "Manage DreadZone Contracts" : "DreadZone Contracts");
   if (pending && bankGetHasContracts()) {
     int pages = (page->PendingCount + 2)/3;
     if (pages > 1)
@@ -554,17 +567,15 @@ void contractsFrameTick(void)
   }
 
   windowCreateFrom(&body, &window, bodyX, bodyY, 472 - bodyX, bodyHeight, TEXT_ALIGN_TOPLEFT);
-  if (noMaps) {
+  char* bodyStatus = noMaps ? "No compatible maps"
+    : !bankGetHasAccount() || !bankGetHasContracts() ? "Loading contracts..."
+    : pending && !page->Count ? "No unclaimed rewards on this page" : NULL;
+  if (bodyStatus) {
+    menuDrawShadowedBox(&body, 0, body.Height/2 - 14, body.Width, 28, RAIDS_MENU_OPTION_COLOR);
     menuDrawFittedText(&body, body.Width/2, body.Height/2, body.Width - 16, 0.75,
-      RAIDS_MENU_SECONDARY_COLOR, "No compatible maps", TEXT_ALIGN_MIDDLECENTER);
-  } else if (!bankGetHasAccount() || !bankGetHasContracts()) {
-    menuDrawFittedText(&body, body.Width/2, body.Height/2, body.Width - 16, 0.75,
-      RAIDS_MENU_SECONDARY_COLOR, "Loading contracts...", TEXT_ALIGN_MIDDLECENTER);
-  } else if (pending && !page->Count) {
-    menuDrawFittedText(&body, body.Width/2, body.Height/2, body.Width - 16, 0.75,
-      RAIDS_MENU_SECONDARY_COLOR, "No unclaimed rewards on this page", TEXT_ALIGN_MIDDLECENTER);
+      RAIDS_MENU_SECONDARY_COLOR, bodyStatus, TEXT_ALIGN_MIDDLECENTER);
   } else {
-    const float rowSpacing = 4;
+    const float rowSpacing = RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING;
     float rowHeight = (body.Height - (BANK_MAX_CONTRACTS - 1)*rowSpacing) / BANK_MAX_CONTRACTS;
     int i;
     for (i = 0; i < BANK_MAX_CONTRACTS; ++i) {
@@ -572,6 +583,9 @@ void contractsFrameTick(void)
       contractsDrawCard(&card, &page->Contracts[i], i);
     }
   }
+
+  if (showMapList)
+    menuDrawPanelDivider(&window, bodyX - RAIDS_MENU_PADDING, bodyY, bodyHeight - 4);
 
   // draw available actions
   Window_t footer;
@@ -606,13 +620,15 @@ void contractsFrameTick(void)
     ? gfxGetFontWidth(difficultyButtons, -1, RAIDS_MENU_FOOTER_TEXT_SCALE) : 0;
   float difficultyWidth = buttonsWidth > 0 ? buttonsWidth + 16 : 0;
   Window_t footerControls;
-  windowFill(&footer, RAIDS_MENU_FOOTER_COLOR);
   windowCreateFrom(&footerControls, &footer, 0, 0, footer.Width - difficultyWidth, footer.Height, TEXT_ALIGN_TOPLEFT);
   menuDrawFooter(&footerControls, text);
 
-  if (buttonsWidth > 0)
+  if (buttonsWidth > 0) {
+    menuDrawShadowedBox(&footer, footer.Width - difficultyWidth + 4, 1, difficultyWidth - 8, footer.Height - 3, RAIDS_MENU_FOOTER_COLOR);
     contractsDrawText(&footer, footer.Width - 8, footer.Height/2, buttonsWidth,
       RAIDS_MENU_FOOTER_TEXT_SCALE, RAIDS_MENU_TEXT_COLOR, difficultyButtons, TEXT_ALIGN_MIDDLERIGHT);
+  }
+  menuDrawFrameBorder(&window);
 }
 
 //--------------------------------------------------------------------------

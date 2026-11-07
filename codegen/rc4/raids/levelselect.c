@@ -102,6 +102,31 @@ void levelselectClose(void)
 }
 
 //--------------------------------------------------------------------------
+char* levelselectGetVisitRestriction(LevelselectDrawState_t* drawState, char* buf, int bufSize)
+{
+  // add normal visit requirements here so the action and button stay in sync
+  if (!drawState || !drawState->SelectedMapDef || !drawState->SelectedMapFilename[0]
+      || drawState->SelectedMapExtraData.RaidsVersion != RAIDS_VERSION)
+    return "Inaccessible";
+
+  RaidsPlayerBank_t* bank = bankGetLocalBank();
+  if (!bank || !bankGetHasAccount()) return "Loading account...";
+
+  struct RaidsCustomMapExtraData* extra = &drawState->SelectedMapExtraData;
+  int difficulty = extra->MissionType == RAIDS_MISSION_RAID ? drawState->SelectedDifficulty : 0;
+  if (difficulty < 0 || difficulty >= RAIDS_DIFFICULTY_COUNT || extra->Cost[difficulty] < 0) return "Inaccessible";
+  if (bankGetLevel() + 1 < extra->MinPlayerLevel) {
+    snprintf(buf, bufSize, "Requires Hero Level %d", extra->MinPlayerLevel);
+    return buf;
+  }
+  if ((u32)extra->Cost[difficulty] > bank->Account.Bolts) return "Not enough bolts";
+  if (!gameAmIHost()) return "Only the host can travel";
+  if (hasPendingWorldHop()) return "Travel in progress...";
+  if (!MapConfig.Functions.ModeBeginWorldHopFunc) return "Travel unavailable";
+  return NULL;
+}
+
+//--------------------------------------------------------------------------
 void levelselectGo(LevelselectDrawState_t* drawState)
 {
   if (hasPendingWorldHop() || !gameAmIHost() || !drawState || !drawState->SelectedMapDef
@@ -120,14 +145,13 @@ void levelselectGo(LevelselectDrawState_t* drawState)
 #if DEBUG
   int cost = 0;
 #else
-  RaidsPlayerBank_t* localBank = bankGetLocalBank();
-  int cost = drawState->SelectedMapExtraData.Cost[drawState->SelectedDifficulty];
-  int level = bankGetLevel();
-  int hasMinLevel = (level + 1) >= levelselectDrawState.SelectedMapExtraData.MinPlayerLevel;
-  if (cost < 0 || cost > localBank->Account.Bolts || !hasMinLevel) {
+  // keep normal travel requirements shared with the button state
+  char restrictionBuf[64];
+  if (levelselectGetVisitRestriction(drawState, restrictionBuf, sizeof(restrictionBuf))) {
     playEquipRejectSound(playerGetFromSlot(0));
     return;
   }
+  int cost = drawState->SelectedMapExtraData.Cost[drawState->SelectedDifficulty];
 #endif
 
   if (isOnHubWorld() && missionType != RAIDS_MISSION_HUB)
@@ -165,14 +189,14 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
   static int drawItemsFrom = 0;
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
   const u32 completedColor = 0x8000C000;
-  const u32 selectedColor = 0x40008080;
-  const int lineHeight = 16;
   const float padding = RAIDS_MENU_POPUP_PADDING;
   const float bodyY = RAIDS_MENU_POPUP_TITLE_HEIGHT + padding;
   const float gutter = 12;
   float bodyHeight = drawWindow->Height - bodyY - RAIDS_MENU_POPUP_FOOTER_HEIGHT - padding;
   float columnWidth = (drawWindow->Width - 2*padding - gutter) * 0.5;
-  int visibleRows = (int)(bodyHeight / lineHeight);
+  int visibleRows;
+  float rowStride = menuGetListRowStride(bodyHeight, 16, &visibleRows);
+  float lineHeight = rowStride - RAIDS_MENU_LIST_SPACING;
   char* desc = NULL;
   char strBuf[64];
   Window_t listWindow;
@@ -183,12 +207,15 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
   snprintf(strBuf, sizeof(strBuf), "%s Challenges", levelselectDrawState.SelectedMapDef->Name);
   menuDrawPopupFrame(drawWindow, strBuf, textColor, "\x1D \x1C SELECT        \x12 CLOSE");
   windowCreateFrom(&listWindow, drawWindow, padding, bodyY, columnWidth, bodyHeight, TEXT_ALIGN_TOPLEFT);
-  windowCreateFrom(&windowDesc, drawWindow, padding + columnWidth + gutter, bodyY, columnWidth, bodyHeight, TEXT_ALIGN_TOPLEFT);
+  windowCreateFrom(&windowDesc, drawWindow, padding + columnWidth + gutter, bodyY,
+    columnWidth - RAIDS_MENU_SHADOW_OFFSET, bodyHeight - RAIDS_MENU_SHADOW_OFFSET, TEXT_ALIGN_TOPLEFT);
 
   if (selectedIdx < drawItemsFrom) drawItemsFrom = selectedIdx;
   if (selectedIdx >= drawItemsFrom + visibleRows) drawItemsFrom = selectedIdx - visibleRows + 1;
   int itemIdx = drawItemsFrom;
   int lastItemIdx = drawItemsFrom + visibleRows;
+  menuDrawListRows(&listWindow, 0, 0, columnWidth - RAIDS_MENU_SHADOW_OFFSET,
+    lineHeight - RAIDS_MENU_SHADOW_OFFSET, rowStride, visibleRows);
   gfxSetupGifPaging(0);
   while (itemIdx < levelselectDrawState.MapStats.ChallengesCount && itemIdx < lastItemIdx) {
     int cNameOff = (int)levelselectDrawState.SelectedMapExtraData.Challenges[(itemIdx*2) + 0];
@@ -202,10 +229,12 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
     // create line window
     Window_t windowLine;
     windowCreateFrom(&windowLine, &listWindow, 0, 0, columnWidth, lineHeight, TEXT_ALIGN_TOPLEFT);
+    float rowWidth = windowLine.Width - RAIDS_MENU_SHADOW_OFFSET;
+    float rowHeight = windowLine.Height - RAIDS_MENU_SHADOW_OFFSET;
 
     // selection highlight
     if (itemIdx == selectedIdx) {
-      windowFill(&windowLine, selectedColor);
+      menuDrawSelection(&windowLine, 0, 0, rowWidth, rowHeight, 1);
       desc = cDesc;
     }
 
@@ -214,15 +243,17 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
 
     // draw name
     menuDrawFittedText(&windowLine, 5 + (isCompleted ? 16 : 0), lineHeight * 0.5, columnWidth - 10 - (isCompleted ? 16 : 0), 0.7, textColor, cName, TEXT_ALIGN_MIDDLELEFT);
-    windowMove(&listWindow, 0, lineHeight);
+    windowMove(&listWindow, 0, rowStride);
     ++itemIdx;
   }
   gfxDoGifPaging();
 
   // Description stays inside the shared popup's body, above its footer.
-  windowFill(&windowDesc, RAIDS_MENU_PANEL_COLOR);
+  menuDrawShadowedBox(&windowDesc, 0, 0, windowDesc.Width, windowDesc.Height, RAIDS_MENU_OPTION_COLOR);
   if (desc)
     windowDrawTextWindow(&windowDesc, TEXT_ALIGN_TOPLEFT, 5, 5, 0.8, textColor, desc, -1, TEXT_ALIGN_TOPLEFT);
+  menuDrawPanelDivider(drawWindow, padding + columnWidth + gutter * 0.5, bodyY, bodyHeight - 4);
+  menuDrawFrameBorder(drawWindow);
 }
 
 //--------------------------------------------------------------------------
@@ -248,14 +279,14 @@ int levelselectDrawMapList(Window_t* drawWindow, int selectedIdx, CustomMapDef_t
   static int init = 0;
   static int drawItemsFrom = 0;
   const float padding = RAIDS_MENU_PADDING;
-  const int lineHeight = 26;
   const int listY = 32;
-  int visibleRows = (int)((drawWindow->Height - listY - padding) / lineHeight);
+  int visibleRows;
+  float rowStride = menuGetListRowStride(drawWindow->Height - listY - 4, 26, &visibleRows);
+  float lineHeight = rowStride - RAIDS_MENU_LIST_SPACING;
   int numMaps = 0;
   int i;
   char strBuf[128];
 
-  windowFill(drawWindow, RAIDS_MENU_PANEL_COLOR);
   *selectedMapDef = NULL;
   if (!init && MapConfig.State)
     levelselectDrawState.SelectedDifficulty = MapConfig.State->DifficultyStars;
@@ -276,13 +307,13 @@ int levelselectDrawMapList(Window_t* drawWindow, int selectedIdx, CustomMapDef_t
   int lastVisible = drawItemsFrom + visibleRows;
   if (lastVisible > numMaps) lastVisible = numMaps;
 
+  menuDrawShadowedBox(drawWindow, 4, 4, drawWindow->Width - 8 - RAIDS_MENU_SHADOW_OFFSET, 20, RAIDS_MENU_OPTION_COLOR);
   menuDrawFittedText(drawWindow, padding, 8, 80, 0.55, RAIDS_MENU_SECONDARY_COLOR, "Destinations", TEXT_ALIGN_TOPLEFT);
   snprintf(strBuf, sizeof(strBuf), "%d-%d / %d", numMaps ? drawItemsFrom + 1 : 0, lastVisible, numMaps);
   menuDrawFittedText(drawWindow, drawWindow->Width - padding, 8, drawWindow->Width - 2*padding - 88, 0.5, RAIDS_MENU_SECONDARY_COLOR, strBuf, TEXT_ALIGN_TOPRIGHT);
-  if (!numMaps) {
-    menuDrawFittedText(drawWindow, padding, listY, drawWindow->Width - 2*padding, 0.7, RAIDS_MENU_SECONDARY_COLOR, "No compatible maps", TEXT_ALIGN_TOPLEFT);
-    return 0;
-  }
+  menuDrawListRows(drawWindow, 4, listY, drawWindow->Width - 8 - RAIDS_MENU_SHADOW_OFFSET,
+    lineHeight - RAIDS_MENU_SHADOW_OFFSET, rowStride, visibleRows);
+  if (!numMaps) return 0;
 
   int mapIdx = 0;
   for (i = 0; i < levelselectMapCount; ++i) {
@@ -292,8 +323,11 @@ int levelselectDrawMapList(Window_t* drawWindow, int selectedIdx, CustomMapDef_t
 
     if (mapIdx >= drawItemsFrom && mapIdx < lastVisible) {
       Window_t rowWindow;
-      windowCreateFrom(&rowWindow, drawWindow, 4, listY + (mapIdx - drawItemsFrom)*lineHeight, drawWindow->Width - 8, lineHeight, TEXT_ALIGN_TOPLEFT);
-      if (mapIdx == selectedIdx) windowFill(&rowWindow, 0x40008080);
+      windowCreateFrom(&rowWindow, drawWindow, 4, listY + (mapIdx - drawItemsFrom)*rowStride, drawWindow->Width - 8, lineHeight, TEXT_ALIGN_TOPLEFT);
+      float rowWidth = rowWindow.Width - RAIDS_MENU_SHADOW_OFFSET;
+      float rowHeight = rowWindow.Height - RAIDS_MENU_SHADOW_OFFSET;
+      if (mapIdx == selectedIdx)
+        menuDrawSelection(&rowWindow, 0, 0, rowWidth, rowHeight, 1);
       int isCurrent = MapConfig.State && def == MapConfig.State->CurrentMapDef;
       snprintf(strBuf, sizeof(strBuf), "%s%s", isCurrent ? "* " : "", def->Name);
       menuDrawFittedText(&rowWindow, 4, 2, rowWindow.Width - 8, 0.7, RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPLEFT);
@@ -308,6 +342,7 @@ int levelselectDrawMapList(Window_t* drawWindow, int selectedIdx, CustomMapDef_t
 void levelselectDrawMapInfo(Window_t* drawWindow)
 {
   const float padding = RAIDS_MENU_PADDING;
+  const float progressHeight = 10;
   const float contentWidth = drawWindow->Width - 2*padding;
   const float travelHeight = 40;
   const float travelY = drawWindow->Height - travelHeight;
@@ -327,13 +362,16 @@ void levelselectDrawMapInfo(Window_t* drawWindow)
   float countsY = isRaid ? bestTimeY - 22 : travelY - 30;
   float progressY = countsY - 32;
 
-  windowFill(drawWindow, RAIDS_MENU_PANEL_COLOR);
-  windowBorder(drawWindow, RAIDS_MENU_BORDER_COLOR, 1, 0, 0, 0);
   if (!levelselectDrawState.SelectedMapDef || !levelselectDrawState.SelectedMapFilename[0]) {
+    menuDrawShadowedBox(drawWindow, 4, drawWindow->Height * 0.5 - 12, drawWindow->Width - 8, 24, RAIDS_MENU_OPTION_COLOR);
     windowDrawText(drawWindow, TEXT_ALIGN_MIDDLECENTER, 0, 0, 0.7, secondaryColor, "No destination selected", -1, TEXT_ALIGN_MIDDLECENTER);
     return;
   }
 
+  // separate information and stats cards leave the frame visible between them
+  menuDrawShadowedBox(drawWindow, 4, 4, drawWindow->Width - 8, progressY - 12, RAIDS_MENU_OPTION_COLOR);
+  menuDrawShadowedBox(drawWindow, 4, progressY - 4, drawWindow->Width - 8,
+    (isRaid ? starsY : travelY) - progressY, RAIDS_MENU_OPTION_COLOR);
   menuDrawFittedText(drawWindow, padding, 8, contentWidth, 0.95, textColor, levelselectDrawState.SelectedMapDef->Name, TEXT_ALIGN_TOPLEFT);
   snprintf(strBuf, sizeof(strBuf), "%s | Author: %.32s", levelselectGetMissionTypeName(extra->MissionType), extra->Author);
   menuDrawFittedText(drawWindow, padding, 28, contentWidth, 0.6, secondaryColor, strBuf, TEXT_ALIGN_TOPLEFT);
@@ -347,7 +385,8 @@ void levelselectDrawMapInfo(Window_t* drawWindow)
   if (hasStats) snprintf(strBuf, sizeof(strBuf), "%.0f%%", progress * 100);
   else snprintf(strBuf, sizeof(strBuf), "Loading...");
   menuDrawFittedText(drawWindow, drawWindow->Width - padding, progressY, contentWidth * 0.5, 0.7, textColor, strBuf, TEXT_ALIGN_TOPRIGHT);
-  menuDrawProgressBar(drawWindow, padding, progressY + 14, contentWidth, progress);
+  menuDrawProgressBarEx(drawWindow, padding, progressY + 14, contentWidth, progressHeight, progress,
+    RAIDS_MENU_TRACK_COLOR, RAIDS_MENU_PROGRESS_COLOR);
 
   gfxSetupGifPaging(0);
   windowDrawSprite(drawWindow, TEXT_ALIGN_TOPLEFT, padding, countsY, 12, 12, 4, textColor, TEXT_ALIGN_TOPLEFT);
@@ -372,13 +411,12 @@ void levelselectDrawMapInfo(Window_t* drawWindow)
     menuDrawFittedText(drawWindow, drawWindow->Width - padding, bestTimeY, contentWidth - 80, 0.7, textColor, strBuf, TEXT_ALIGN_TOPRIGHT);
 
     Window_t starsWindow;
-    windowCreateFrom(&starsWindow, drawWindow, padding, starsY, contentWidth, starsHeight, TEXT_ALIGN_TOPLEFT);
-    windowFill(&starsWindow, RAIDS_MENU_TRACK_COLOR);
-    windowBorder(&starsWindow, RAIDS_MENU_BORDER_COLOR, 0, 0, 0, 1);
+    windowCreateFrom(&starsWindow, drawWindow, 4, starsY, drawWindow->Width - 8, starsHeight, TEXT_ALIGN_TOPLEFT);
+    menuDrawShadowedBox(&starsWindow, 0, 0, starsWindow.Width, starsHeight - RAIDS_MENU_SHADOW_OFFSET, RAIDS_MENU_OPTION_COLOR);
     const float starSize = 24;
     const float starSpacing = 5;
     float starsWidth = RAIDS_DIFFICULTY_COUNT*starSize + (RAIDS_DIFFICULTY_COUNT - 1)*starSpacing;
-    float starX = (contentWidth - starsWidth) * 0.5;
+    float starX = (starsWindow.Width - starsWidth) * 0.5;
     int i;
     gfxSetupGifPaging(0);
     for (i = 0; i < RAIDS_DIFFICULTY_COUNT; ++i) {
@@ -388,28 +426,16 @@ void levelselectDrawMapInfo(Window_t* drawWindow)
   }
 
   Window_t travelWindow;
-  windowCreateFrom(&travelWindow, drawWindow, padding, travelY, contentWidth, travelHeight, TEXT_ALIGN_TOPLEFT);
-  windowFill(&travelWindow, RAIDS_MENU_TRACK_COLOR);
-  char* status = "\x10 VISIT";
-  u32 statusColor = textColor;
-  if (!hasAccount) {
-    status = "Loading account...";
-    statusColor = secondaryColor;
-  } else if (cost < 0) {
-    status = "Inaccessible";
-    statusColor = RAIDS_MENU_WARNING_COLOR;
-  } else if (bankGetLevel() + 1 < extra->MinPlayerLevel) {
-    snprintf(strBuf, sizeof(strBuf), "Requires Hero Level %d", extra->MinPlayerLevel);
-    status = strBuf;
-    statusColor = RAIDS_MENU_WARNING_COLOR;
-  } else if (cost > bank->Account.Bolts) {
-    status = "Not enough bolts";
-    statusColor = RAIDS_MENU_WARNING_COLOR;
-  } else if (!gameAmIHost()) {
-    status = "Only the host can travel";
-    statusColor = secondaryColor;
-  }
-  menuDrawFittedText(&travelWindow, contentWidth * 0.5, 20, contentWidth - 8, 0.9, statusColor, status, TEXT_ALIGN_TOPCENTER);
+  windowCreateFrom(&travelWindow, drawWindow, 4, travelY, drawWindow->Width - 8, travelHeight, TEXT_ALIGN_TOPLEFT);
+  char* restriction = levelselectGetVisitRestriction(&levelselectDrawState, strBuf, sizeof(strBuf));
+  int canVisit = !restriction;
+  char* status = canVisit ? "\x10 VISIT" : restriction;
+  u32 statusColor = canVisit ? textColor : hasAccount && gameAmIHost() ? RAIDS_MENU_WARNING_COLOR : secondaryColor;
+  menuDrawShadowedBox(&travelWindow, 0, 2, travelWindow.Width, travelHeight - 4,
+    canVisit ? RAIDS_MENU_FOOTER_COLOR : RAIDS_MENU_OPTION_COLOR);
+  if (canVisit)
+    menuDrawSelection(&travelWindow, 1, 3, travelWindow.Width - 2, travelHeight - 6, 0);
+  menuDrawFittedText(&travelWindow, travelWindow.Width * 0.5, 20, travelWindow.Width - 8, 0.9, statusColor, status, TEXT_ALIGN_TOPCENTER);
 
   char costBuf[32];
   if (cost < 0) snprintf(costBuf, sizeof(costBuf), "Cost: --");
@@ -417,7 +443,8 @@ void levelselectDrawMapInfo(Window_t* drawWindow)
   else snprintf(costBuf, sizeof(costBuf), "Cost: %'d", cost);
   if (hasAccount) snprintf(strBuf, sizeof(strBuf), "%s    Bolts: %'u", costBuf, bank->Account.Bolts);
   else snprintf(strBuf, sizeof(strBuf), "%s    Bolts: --", costBuf);
-  menuDrawFittedText(&travelWindow, contentWidth * 0.5, 4, contentWidth - 8, 0.6, secondaryColor, strBuf, TEXT_ALIGN_TOPCENTER);
+  menuDrawFittedText(&travelWindow, travelWindow.Width * 0.5, 4, travelWindow.Width - 8, 0.6,
+    canVisit ? textColor : secondaryColor, strBuf, TEXT_ALIGN_TOPCENTER);
 }
 
 //--------------------------------------------------------------------------
@@ -439,7 +466,6 @@ void levelselectDrawFooter(Window_t* drawWindow)
 //--------------------------------------------------------------------------
 void levelselectDraw(void)
 {
-  const u32 borderColor = RAIDS_MENU_BORDER_COLOR;
   const float windowWidth = 480;
   const float windowHeight = 320;
   const float titleHeight = RAIDS_MENU_TITLE_HEIGHT;
@@ -460,7 +486,8 @@ void levelselectDraw(void)
 
   // draw map list
   Window_t drawWindowMapList;
-  windowCreateFrom(&drawWindowMapList, &drawWindow, 0, titleHeight, mapListWidth, bodyHeight, TEXT_ALIGN_TOPLEFT);
+  windowCreateFrom(&drawWindowMapList, &drawWindow, RAIDS_MENU_PADDING, titleHeight,
+    mapListWidth - RAIDS_MENU_PADDING, bodyHeight, TEXT_ALIGN_TOPLEFT);
   levelselectDrawState.NumPlanets = levelselectDrawMapList(&drawWindowMapList, levelselectDrawState.SelectedIdx, &levelselectDrawState.SelectedMapDef);
 
   // check for selected map changed
@@ -481,6 +508,7 @@ void levelselectDraw(void)
   Window_t drawWindowMapDetails;
   windowCreateFrom(&drawWindowMapDetails, &drawWindow, mapListWidth, titleHeight, windowWidth - mapListWidth, bodyHeight, TEXT_ALIGN_TOPLEFT);
   levelselectDrawMapInfo(&drawWindowMapDetails);
+  menuDrawPanelDivider(&drawWindow, mapListWidth, titleHeight + 4, bodyHeight - 8);
 
   // draw footer
   Window_t windowFooter;
@@ -488,7 +516,7 @@ void levelselectDraw(void)
   levelselectDrawFooter(&windowFooter);
 
   // draw border
-  windowBorder(&drawWindow, borderColor, 1, 1, 1, 1);
+  menuDrawFrameBorder(&drawWindow);
   
   // challenges dialog
   if (levelselectDrawState.ShowChallengesDialog) {

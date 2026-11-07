@@ -1,3 +1,10 @@
+// keep inventory and weapon upgrader menu appearance and behavior in sync
+// paired sources (relative to horizon-forge):
+//   codegen/rc4/raids/inventory.c and inventory.h
+//   Assets/Maps/raids_hub/Source/rc4/upgrade.c and upgrade.h
+// apply shared layout, rendering and input changes to both menus where appropriate
+// preserve feature-specific differences such as upgrade details, popups and titles
+
 #ifndef RAIDS_INVENTORY_H
 #define RAIDS_INVENTORY_H
 
@@ -8,6 +15,7 @@
 #include <libdl/player.h>
 #include <libdl/math3d.h>
 #include "bank.h"
+#include "window.h"
 
 #define INVENTORY_TAB_COUNT                         (WEAPON_SLOT_COUNT)
 #define INVENTORY_TAB_BADGES                        (0)
@@ -16,6 +24,7 @@
 #define INVENTORY_NOTIFY_SPRITE_ID                  (88) // star
 #define INVENTORY_NOTIFY_NEW_COLOR                  (0x80FF4000)
 #define INVENTORY_NOTIFY_FAV_COLOR                  (0x8000FFFF)
+#define INVENTORY_EQUIPPED_COLOR                    (0x4000C0C0) // yellow
 
 #define INVENTORY_DRAW_CENTER_X                     (SCREEN_WIDTH / 2.0)
 #define INVENTORY_DRAW_CENTER_Y                     (SCREEN_HEIGHT / 2.0)
@@ -54,5 +63,7 @@ void inventorySetFilter(int filter);
 void inventoryFrameTick(void);
 void inventoryTick(void);
 void inventoryInit(void);
+void inventoryFormatWeaponMod(char* buf, int bufSize, RaidsInventoryItem_t* item, float width);
+void inventoryDrawItemMarkers(Window_t* window, RaidsInventoryItem_t* item, u32 borderColor);
 
 #endif // RAIDS_INVENTORY_H

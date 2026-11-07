@@ -232,7 +232,7 @@ void partyDraw(void)
   }
 
   // draw frame and header
-  windowFill(&window, RAIDS_MENU_BACKGROUND_COLOR);
+  windowFill(&window, 0x70404040);
   windowBorder(&window, RAIDS_MENU_BORDER_COLOR, 1, 1, 1, 1);
   menuDrawFittedText(&window, padding, headerHeight * 0.5, width - 2*padding - toggleWidth - 8, 0.6,
     RAIDS_MENU_SECONDARY_COLOR, strBuf, TEXT_ALIGN_MIDDLELEFT);
@@ -276,7 +276,7 @@ void partyDraw(void)
     // draw class and activity
     menuDrawFittedText(&window, padding, y + 11, classWidth, 0.5, RAIDS_MENU_SECONDARY_COLOR, strBuf, TEXT_ALIGN_TOPLEFT);
     menuDrawFittedText(&window, width - padding, y + 11, activityWidth, 0.5,
-      RAIDS_MENU_PROGRESS_COLOR, activity, TEXT_ALIGN_TOPRIGHT);
+      0x80B0B050, activity, TEXT_ALIGN_TOPRIGHT);
     ++row;
   }
 }
