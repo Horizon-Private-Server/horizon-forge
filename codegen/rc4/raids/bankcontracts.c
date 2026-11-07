@@ -5,6 +5,7 @@
 #include <libdl/string.h>
 #include <libdl/time.h>
 #include <libdl/player.h>
+#include <libdl/stdio.h>
 #include "bankinternal.h"
 #include "game.h"
 #include "utils.h"
@@ -30,6 +31,12 @@ struct BankContractsState {
   char PublishedMapFilename[64];
   struct RaidsActionContractRequest Action;
   RaidsPlayerAccount_t AccountBeforeAction;
+  char Summary[384];
+  u32 SummaryVersion;
+  struct RaidsContractStatusResponse Status;
+  u32 StatusRequestId;
+  long LastStatusRequest;
+  int HasStatus;
   struct RaidsContractProgress Sent[3];
   long LastRequest;
   long LastAction;
@@ -68,6 +75,52 @@ int bankHasPendingContractsRequest(void)
 int bankContractActionPending(void)
 {
   return bankContracts.ActionPending;
+}
+
+//--------------------------------------------------------------------------
+char* bankGetContractSummary(void)
+{
+  return bankContracts.Summary;
+}
+
+//--------------------------------------------------------------------------
+u32 bankGetContractSummaryVersion(void)
+{
+  return bankContracts.SummaryVersion;
+}
+
+//--------------------------------------------------------------------------
+int bankGetHasContractStatus(void)
+{
+  return bankContracts.HasStatus;
+}
+
+//--------------------------------------------------------------------------
+u32 bankGetContractClaimableCount(void)
+{
+  return bankContracts.Status.ClaimableCount;
+}
+
+//--------------------------------------------------------------------------
+u32 bankGetContractExpiredCount(void)
+{
+  return bankContracts.Status.ExpiredCount;
+}
+
+//--------------------------------------------------------------------------
+void bankRequestContractStatus(void)
+{
+  void* connection = netGetLobbyServerConnection();
+  if (!MapConfig.State || !isOnHubWorld() || !connection) return;
+
+  struct RaidsActionContractRequest request = {
+    .RequestId = ++bankContracts.NextRequestId,
+    .Action = RAIDS_CONTRACT_ACTION_GET_STATUS
+  };
+  bankContracts.StatusRequestId = request.RequestId;
+  bankContracts.LastStatusRequest = timerGetSystemTime();
+  netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX,
+    CUSTOM_MSG_ID_RAIDS_CONTRACT_ACTION, sizeof(request), &request);
 }
 
 //--------------------------------------------------------------------------
@@ -196,8 +249,6 @@ int bankPublishContractRules(char* filename)
 //--------------------------------------------------------------------------
 void bankSelectContractMap(char* filename, int difficulty, int pendingOffset)
 {
-  if (bankContracts.ActionPending) return;
-
   memset(&bankContracts.Request, 0, sizeof(bankContracts.Request));
   bankContracts.Request.RequestId = ++bankContracts.NextRequestId;
   bankContracts.Request.Difficulty = difficulty < 0 || difficulty > 4 ? 0 : difficulty;
@@ -215,8 +266,6 @@ void bankSelectContractMap(char* filename, int difficulty, int pendingOffset)
 //--------------------------------------------------------------------------
 void bankSelectPendingContracts(int offset)
 {
-  if (bankContracts.ActionPending) return;
-
   bankSelectContractMap(NULL, 0, offset < 0 ? 0 : offset);
   bankContracts.Request.Flags = RAIDS_CONTRACT_REQUEST_PENDING;
   bankContracts.RequestDelay = 6;
@@ -343,6 +392,16 @@ int bankOnContractActionRemote(void* connection, void* data)
 {
   u32* header = data;
 
+  // status queries do not replace the selected board or change the account
+  if (header[2] == RAIDS_CONTRACT_RESULT_STATUS) {
+    struct RaidsContractStatusResponse* status = data;
+    if (status->RequestId == bankContracts.StatusRequestId) {
+      bankContracts.Status = *status;
+      bankContracts.HasStatus = 1;
+    }
+    return sizeof(*status);
+  }
+
   // the server marks eligible receipts before asking each member to collect
   if (!header[0] && header[1] && header[2] == 2) {
     if (bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS
@@ -354,7 +413,8 @@ int bankOnContractActionRemote(void* connection, void* data)
   if (!bankContracts.ActionPending || header[0] != bankContracts.Action.RequestId
       || header[1] != bankContracts.Action.ContractUid) return sizeof(bankLocalBank.Account) + 12;
 
-  int claimed = bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_CLAIM
+  int processAll = bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_PROCESS_ALL;
+  int claimed = processAll || bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_CLAIM
     || bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS;
   bankContracts.LastAction = 0;
 
@@ -363,6 +423,34 @@ int bankOnContractActionRemote(void* connection, void* data)
     RaidsPlayerAccount_t local = bankLocalBank.Account;
     RaidsPlayerAccount_t* before = &bankContracts.AccountBeforeAction;
     memcpy(&bankLocalBank.Account, (char*)data + 12, sizeof(bankLocalBank.Account));
+
+    // summarize only the confirmed payout before merging local changes
+    if (processAll) {
+      RaidsPlayerAccount_t* account = &bankLocalBank.Account;
+      u64 classXp = 0;
+      int i;
+      for (i = 0; i < BANK_MAX_CLASSES; ++i) {
+        if (account->ClassXp[i] > before->ClassXp[i]) classXp += account->ClassXp[i] - before->ClassXp[i];
+      }
+      if (header[2] & RAIDS_CONTRACT_RESULT_SUCCESS) {
+        if (header[2] & RAIDS_CONTRACT_RESULT_CLAIMED) {
+          snprintf(bankContracts.Summary, sizeof(bankContracts.Summary),
+            "Bolts: +%'u\x01"
+            "Dread Points: +%'llu\x01"
+            "Hero XP: +%'llu\x01"
+            "Weapon XP: +%.0f",
+            account->Bolts > before->Bolts ? account->Bolts - before->Bolts : 0,
+            (unsigned long long)classXp,
+            (unsigned long long)(account->Experience > before->Experience ? account->Experience - before->Experience : 0),
+            account->WeaponExperience > before->WeaponExperience ? account->WeaponExperience - before->WeaponExperience : 0);
+          ++bankContracts.SummaryVersion;
+        }
+        if (header[2] & RAIDS_CONTRACT_RESULT_REFRESHED)
+          pushSnack(0, "Expired contracts refreshed", 180);
+      } else {
+        pushSnack(0, "Unable to process DreadZone Contracts", 180);
+      }
+    }
 
     // retain combat rewards and spending while the claim was in flight
     if (local.Experience > before->Experience) bankAddXP(local.Experience - before->Experience);
@@ -381,6 +469,8 @@ int bankOnContractActionRemote(void* connection, void* data)
 
   bankContracts.ActionPending = 0;
   if (claimed) bankSendAccountToServer();
+  bankContracts.HasStatus = 0;
+  bankRequestContractStatus();
 
   // get latest contracts from server
   bankRequestContractsFromServer();
@@ -391,7 +481,7 @@ int bankOnContractActionRemote(void* connection, void* data)
   if (bankContracts.RerollPending) message = "Contract rerolled";
   bankContracts.RerollPending = 0;
 #endif
-  if (header[2]) pushSnack(0, message, 180);
+  if (header[2] && !processAll) pushSnack(0, message, 180);
 
   return sizeof(bankLocalBank.Account) + 12;
 }
@@ -468,10 +558,11 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
   if (bankContracts.ActionPending) return;
 
   int partyClaim = action == RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS;
-  if ((partyClaim || action == RAIDS_CONTRACT_ACTION_CLAIM)
+  int processAll = action == RAIDS_CONTRACT_ACTION_PROCESS_ALL;
+  if ((processAll || partyClaim || action == RAIDS_CONTRACT_ACTION_CLAIM)
       && (!bankGetHasAccount() || bankHasPendingAccountRequest())) return;
-  if (partyClaim) {
-    if (!bankGetHasAccount()) return;
+  if (partyClaim || processAll) {
+    if (processAll && !isOnHubWorld()) return;
   } else if (!contract || !contract->Uid || !bankContracts.HasPage || !isOnHubWorld()) return;
   if (action == RAIDS_CONTRACT_ACTION_CLAIM) {
     if (!(contract->Flags & RAIDS_CONTRACT_CLAIMABLE)) return;
@@ -482,7 +573,7 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
   } else if (action == RAIDS_CONTRACT_ACTION_REROLL) {
     if (!gameAmIHost() || bankContractsIsPendingPage() || contract->OwnerAccountId != bankLocalBank.ContractPage.OwnerAccountId) return;
 #endif
-  } else if (!partyClaim) {
+  } else if (!partyClaim && !processAll) {
     return;
   }
 
@@ -490,7 +581,7 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
   if (!connection) return;
 
   // save the current account before the server applies a claim reward
-  if (action == RAIDS_CONTRACT_ACTION_CLAIM || partyClaim) {
+  if (action == RAIDS_CONTRACT_ACTION_CLAIM || partyClaim || processAll) {
     bankContracts.AccountBeforeAction = bankLocalBank.Account;
     bankSendAccountToServer();
   }
@@ -500,8 +591,8 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
   if (bankContracts.RerollPending) action = RAIDS_CONTRACT_ACTION_DISMISS_EXPIRED;
 #endif
   bankContracts.Action = (struct RaidsActionContractRequest){
-    .ContractUid = partyClaim ? bankContracts.PartyClaimPending : contract->Uid,
-    .OwnerAccountId = partyClaim ? 0 : contract->OwnerAccountId,
+    .ContractUid = processAll ? 0 : partyClaim ? bankContracts.PartyClaimPending : contract->Uid,
+    .OwnerAccountId = partyClaim || processAll ? 0 : contract->OwnerAccountId,
     .RequestId = ++bankContracts.NextRequestId,
     .Action = action
   };
@@ -511,6 +602,19 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
 
   netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX,
     CUSTOM_MSG_ID_RAIDS_CONTRACT_ACTION, sizeof(bankContracts.Action), &bankContracts.Action);
+}
+
+//--------------------------------------------------------------------------
+int bankProcessContracts(void)
+{
+  if (!MapConfig.State || !isOnHubWorld() || bankContracts.ActionPending) return 0;
+
+  bankSendContractAction(NULL, RAIDS_CONTRACT_ACTION_PROCESS_ALL);
+  if (!bankContracts.ActionPending) return 0;
+
+  bankContracts.HasStatus = 0;
+  bankContracts.StatusRequestId = 0;
+  return 1;
 }
 
 //--------------------------------------------------------------------------
@@ -542,6 +646,9 @@ void bankContractsTick(void)
   if (bankContracts.HasHost && bankContracts.HostClientId != gameGetHostId()) {
     bankContracts.PublishedMapFilename[0] = 0;
     bankContracts.HasPage = 0;
+    bankContracts.HasStatus = 0;
+    bankContracts.StatusRequestId = 0;
+    bankContracts.LastStatusRequest = 0;
     char filename[64];
     safe_strcpy(filename, bankContracts.Request.MapFilename, sizeof(filename));
     if (bankContractsIsPendingPage()) bankSelectPendingContracts(bankContracts.Request.PendingOffset);
@@ -552,6 +659,11 @@ void bankContractsTick(void)
 
   long now = timerGetSystemTime();
   if (bankContracts.RetryTicks) --bankContracts.RetryTicks;
+
+  // keep clank's prompt current without changing the contract browser
+  if (isOnHubWorld() && !bankContracts.ActionPending
+      && (!bankContracts.LastStatusRequest || (now - bankContracts.LastStatusRequest) / SYSTEM_TIME_TICKS_PER_MS >= 5000))
+    bankRequestContractStatus();
 
   // defer collection until any other account-changing action has finished
   if (bankContracts.PartyClaimPending && !bankContracts.ActionPending) {

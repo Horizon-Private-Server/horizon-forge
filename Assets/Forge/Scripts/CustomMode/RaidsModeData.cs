@@ -340,6 +340,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.DrawBody.Add("inventoryFrameTick();");
             state.DrawBody.Add("settingsFrameTick();");
             state.DrawBody.Add("skillsFrameTick();");
+            state.DrawBody.Add("contractsDrawRewardPopup();");
         }
 
         // ready
