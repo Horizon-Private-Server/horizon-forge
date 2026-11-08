@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
 
 public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
@@ -24,6 +25,8 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     public static readonly int LAUNCHSTREAM_OCLASS = 0x4011;
     public static readonly int HOLDER_OCLASS = 0x4012;
     public static readonly int VOICEBOX_OCLASS = 0x4014;
+    public static readonly int DREAD_GATE_OCLASS = 9254;
+    public static readonly int DREAD_GATE_COLLIDER_OCLASS = 0x4016;
 
 
     public bool IsEnabled => true;
@@ -32,6 +35,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 	[Header("Custom Mobys")]
 	public bool CheckpointEnabled = true;
 	public bool GateEnabled = true;
+	public bool DreadGateEnabled = true;
 	public bool MessagerEnabled = true;
 	public bool VoiceboxEnabled = true;
 	public bool MoverEnabled = true;
@@ -101,7 +105,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 
         if (ControllerEnabled)
         {
-            ControllerCallbacks.Generate(srcFolder, state);
+            ControllerCodeGen.Generate(srcFolder, state);
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/controller.o");
             state.Includes.Add("#include \"controller.h\"");
             state.InitBody.Add($"controllerInit();");
@@ -122,6 +126,16 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.GetGuberCase.Add("case GATE_OCLASS: return gateGetGuber(moby);");
             state.HandleGuberEventCase.Add("case GATE_OCLASS: gateHandleEvent(moby, event); break;");
             state.MainBodyReady.Add("gateStart();");
+        }
+
+        if (DreadGateEnabled)
+        {
+            state.LDFlags.Add("-DDREAD_GATE");
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dreadgate.o");
+            state.Includes.Add("#include \"dreadgate.h\"");
+            state.InitBody.Add("dreadGateInit();");
+            state.GetGuberCase.Add("case DREAD_GATE_OCLASS: return dreadGateGetGuber(moby);");
+            state.HandleGuberEventCase.Add("case DREAD_GATE_OCLASS: dreadGateHandleEvent(moby, event); break;");
         }
 
         if (MessagerEnabled)
@@ -226,9 +240,36 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
         if (stage != BuildStateStage.BeforeBuild) return;
 
         state.MobyOClasses.Add(LASERBEAM_OCLASS);
+        if (DreadGateEnabled && state.RacVersion == RCVER.DL)
+            DreadGateCodeGen.Prepare(state);
     }
 
     #region Menu Items
+
+    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Dread Gate", priority = 10)]
+    public static void CreateDreadGateMoby()
+    {
+        var mapName = SceneManager.GetActiveScene().name;
+        PackerHelper.ExtractAndInstallMoby(mapName, RCVER.DL, DLMapIds.SP_Sarathos, 2,
+            DREAD_GATE_OCLASS, "Dread Gate", overwrite: false);
+
+        var mobyFolder = Path.Combine(FolderNames.GetLocalAssetFolder(FolderNames.MobyFolder, RCVER.DL),
+            DREAD_GATE_OCLASS.ToString());
+        if (!File.Exists(Path.Combine(mobyFolder, "core.bin"))
+            || !UnityHelper.GetAssetPrefab(FolderNames.MobyFolder, DREAD_GATE_OCLASS.ToString(), RCVER.DL))
+        {
+            Debug.LogError("Unable to create Dread Gate: moby 9254's model and core.bin must be imported. Check the Forge importer settings and clean Deadlocked ISO.");
+            return;
+        }
+
+        var go = new GameObject("Dread Gate");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = DREAD_GATE_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
 
     [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Mover Moby", priority = 10)]
     public static void CreateMoverMoby()

@@ -38,6 +38,10 @@
 #include "controller.h"
 #include "voicebox.h"
 
+#if DREAD_GATE
+#include "dreadgate.h"
+#endif
+
 #if OBSTACLE
 #include "config.h"
 #endif
@@ -751,7 +755,12 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
 
   // negative is destroyed
   if (state < 0) {
-    guberMobyDestroy(targetMoby);
+    switch (targetMoby->OClass) {
+#if DREAD_GATE
+      case DREAD_GATE_OCLASS: dreadGateDestroy(targetMoby); break;
+#endif
+      default: guberMobyDestroy(targetMoby); break;
+    }
     return 1;
   }
 
@@ -764,6 +773,9 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
     case CONTROLLER_OCLASS: if (controllerAmIOwner(moby)) { controllerBroadcastNewState(targetMoby, state); } break;
 #if GATE
     case GATE_OCLASS: if (controllerAmIOwner(moby)) { gateBroadcastNewState(targetMoby, state); } break;
+#endif
+#if DREAD_GATE
+    case DREAD_GATE_OCLASS: if (controllerAmIOwner(moby)) { dreadGateBroadcastNewState(targetMoby, state); } break;
 #endif
     case MOBY_ID_BOLT_CRANK_MP: if (targetMoby->PVar && targetMoby->State == 5) { POKE_U32(targetMoby->PVar, 0); } mobySetState(targetMoby, state, -1); break;
     default: mobySetState(targetMoby, state, -1); break;

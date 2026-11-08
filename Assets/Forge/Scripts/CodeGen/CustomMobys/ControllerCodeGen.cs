@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
 
-public static class ControllerCallbacks
+public static class ControllerCodeGen
 {
     public static string[] GetNames(bool condition)
     {
