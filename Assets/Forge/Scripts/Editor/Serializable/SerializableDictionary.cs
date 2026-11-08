@@ -125,6 +125,8 @@ public class SerializableDictionary<TKey, TValue> : Dictionary<TKey, TValue>, IS
             subprop.arraySize = subprop.arraySize + 1;
 
             var elemprop = subprop.GetArrayElementAtIndex(idx);
+            // unity copies the previous array entry when growing serialized arrays
+            elemprop.FindPropertyRelative("Value").boxedValue = this[key];
             elemprop.FindPropertyRelative("Key").boxedValue = key;
             elemprop.FindPropertyRelative("index").boxedValue = idx;
             return elemprop.FindPropertyRelative("Value");

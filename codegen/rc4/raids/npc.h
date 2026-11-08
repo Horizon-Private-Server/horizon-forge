@@ -3,6 +3,7 @@
 
 #include "game.h"
 #include "mobs/mob.h"
+#include "dialogsequence.h"
 
 #define NPC_BASE_REACTION_TICKS						(0.25 * TPS)
 #define NPC_BASE_ATTACK_COOLDOWN_TICKS		(2 * TPS)
@@ -111,7 +112,7 @@ struct NpcParameters
   int Team;
   int BlipType;
   Moby* AttachedMoby;
-  Moby* DialogboxMoby;
+  Moby* VoiceboxMoby;
   u16 Bangles;
   char OnDeathType;
   char DeathToAttachedMoby;
@@ -140,7 +141,7 @@ struct NpcPVar
 {
   struct NpcParameters Parameters;
   struct MobPVar Mob;
-  char _pad0[0x10];
+  struct NpcDialogState Dialog;
 };
 
 struct NpcPVar* npcGetPVars(Moby* moby);

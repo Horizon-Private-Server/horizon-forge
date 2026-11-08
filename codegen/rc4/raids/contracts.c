@@ -20,6 +20,7 @@
 
 #include "bank.h"
 #include "contracts.h"
+#include "controller.h"
 #include "game.h"
 #include "levelselect.h"
 #include "menu.h"
@@ -29,8 +30,6 @@
 
 struct ContractsState
 {
-  Moby* VendorMoby;
-  char VendorText[64];
   int SelectedIndex;
   int FocusMaps;
   int SelectedMap;
@@ -524,6 +523,135 @@ void contractsDrawHud(float x, float y)
 }
 
 //--------------------------------------------------------------------------
+u32 contractsFadeColor(u32 color, float opacity)
+{
+  return (color & 0x00FFFFFF) | ((u32)((color >> 24) * opacity) << 24);
+}
+
+//--------------------------------------------------------------------------
+void contractsDrawRewardPopup(void)
+{
+  if (!MapConfig.State || !isInGame() || gameHasEnded()) return;
+
+  char* summary = bankGetContractSummary();
+  const int duration = 5000;
+  const int fade = 300;
+  long now = timerGetSystemTime();
+  u32 version = bankGetContractSummaryVersion();
+
+  // queue new rewards
+  if (version != contractsState.RewardPopupVersion) {
+    contractsState.RewardPopupVersion = version;
+    contractsState.RewardPopupPending = 1;
+  }
+  if (!version) return;
+
+  // defer new or interrupted notifications until all menus close
+  int elapsed = (now - contractsState.RewardPopupStarted) / SYSTEM_TIME_TICKS_PER_MS;
+  if (MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE || shouldCloseMenu()) {
+    if (elapsed >= 0 && elapsed < duration)
+      contractsState.RewardPopupPending = 1;
+    return;
+  }
+
+  // start the pending notification
+  if (contractsState.RewardPopupPending) {
+    contractsState.RewardPopupPending = 0;
+    contractsState.RewardPopupStarted = now;
+    elapsed = 0;
+  }
+  if (elapsed < 0 || elapsed >= duration) return;
+
+  // fade in and out
+  float opacity = elapsed < fade
+    ? elapsed / (float)fade
+    : elapsed > duration - fade
+      ? (duration - elapsed) / (float)fade
+      : 1;
+
+  char* title = "Your DreadZone Payout";
+  const float padding = 6;
+  const float rowPadding = 4;
+  const float columnGap = 12;
+  const float bodyY = 20;
+  const float rowHeight = 12;
+  const float rowStride = rowHeight + RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING;
+  const float textScale = 0.6;
+  char labels[4][32];
+  char amounts[4][64];
+  float labelWidth = 0;
+  float amountWidth = 0;
+  int rows = 0;
+  char* line = summary;
+
+  // split each reward into label and amount columns
+  while (line && rows < 4) {
+    int length = 0;
+    while (line[length] && line[length] != '\x01')
+      ++length;
+
+    int labelLength = 0;
+    while (labelLength < length && line[labelLength] != ':')
+      ++labelLength;
+
+    int amountOffset = labelLength < length ? labelLength + 1 : length;
+    while (amountOffset < length && line[amountOffset] == ' ')
+      ++amountOffset;
+
+    snprintf(labels[rows], sizeof(labels[rows]), "%.*s", labelLength, line);
+    snprintf(amounts[rows], sizeof(amounts[rows]), "%.*s", length - amountOffset, line + amountOffset);
+
+    // measure the widest label and amount
+    float textWidth = gfxGetFontWidth(labels[rows], -1, textScale);
+    if (textWidth > labelWidth)
+      labelWidth = textWidth;
+
+    textWidth = gfxGetFontWidth(amounts[rows], -1, textScale);
+    if (textWidth > amountWidth)
+      amountWidth = textWidth;
+
+    ++rows;
+    line = line[length] ? line + length + 1 : NULL;
+  }
+
+  // size the popup to fit the title and reward rows
+  float width = labelWidth + amountWidth + columnGap + 2*(padding + rowPadding) + RAIDS_MENU_SHADOW_OFFSET;
+  float titleWidth = gfxGetFontWidth(title, -1, 0.65) + 2*padding;
+  if (titleWidth > width)
+    width = titleWidth;
+  float height = bodyY + rows*rowStride - RAIDS_MENU_LIST_SPACING + padding;
+
+  // draw the frame and title
+  // this notification owns no input or menu state
+  Window_t window, row;
+  windowCreate(&window, SCREEN_WIDTH - 12, 12, 0, 0, width, height, TEXT_ALIGN_TOPRIGHT);
+  windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 2, 2, window.Width, window.Height,
+    contractsFadeColor(RAIDS_MENU_SHADOW_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
+  windowFill(&window, contractsFadeColor(RAIDS_MENU_BACKGROUND_COLOR, opacity));
+  windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 0, 0, window.Width, 16,
+    contractsFadeColor(RAIDS_MENU_TITLE_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
+  menuDrawFittedText(&window, padding, 3, window.Width - 2*padding, 0.65,
+    contractsFadeColor(RAIDS_MENU_TEXT_COLOR, opacity), title, TEXT_ALIGN_TOPLEFT);
+
+  // draw each reward in a shadowed row
+  int i;
+  for (i = 0; i < rows; ++i) {
+    windowCreateFrom(&row, &window, padding, bodyY + i*rowStride,
+      window.Width - 2*padding - RAIDS_MENU_SHADOW_OFFSET, rowHeight, TEXT_ALIGN_TOPLEFT);
+    windowDrawBox(&row, TEXT_ALIGN_TOPLEFT, RAIDS_MENU_SHADOW_OFFSET, RAIDS_MENU_SHADOW_OFFSET,
+      row.Width, row.Height, contractsFadeColor(RAIDS_MENU_SHADOW_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
+    windowFill(&row, contractsFadeColor(RAIDS_MENU_OPTION_COLOR, opacity));
+
+    menuDrawFittedText(&row, rowPadding, row.Height/2, row.Width - 2*rowPadding - amountWidth - columnGap,
+      textScale, contractsFadeColor(RAIDS_MENU_SECONDARY_COLOR, opacity), labels[i], TEXT_ALIGN_MIDDLELEFT);
+    menuDrawFittedText(&row, row.Width - rowPadding, row.Height/2, amountWidth,
+      textScale, contractsFadeColor(RAIDS_MENU_TEXT_COLOR, opacity), amounts[i], TEXT_ALIGN_MIDDLERIGHT);
+  }
+
+  windowBorder(&window, contractsFadeColor(RAIDS_MENU_BORDER_COLOR, opacity), 1, 1, 1, 1);
+}
+
+//--------------------------------------------------------------------------
 void contractsFrameTick(void)
 {
   if (!MapConfig.State || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_CONTRACTS) return;
@@ -688,21 +816,22 @@ void contractsHandleInput(void)
 }
 
 //--------------------------------------------------------------------------
-int contractsPlayerIsLookingAtVendor(Player* player, float radius, float radians)
+void contractsDialogCondition(struct ControllerConditionCallbackArgs* args)
 {
-  if (!contractsState.VendorMoby) return 0;
+  // 0: waiting, 1: claim, 2: refresh, 3: nothing to do
+  int status = 0;
+  if (bankGetHasContractStatus() && !bankContractActionPending()) {
+    status = bankGetContractClaimableCount() > 0 ? 1 : bankGetContractExpiredCount() > 0 ? 2 : 3;
+  }
+  args->Result = isOnHubWorld() && status == args->Userdata;
+}
 
-  float distance = vector_distance(player->PlayerPosition, contractsState.VendorMoby->Position);
-  if (distance > radius) return 0;
-
-  VECTOR playerToVendor;
-  vector_subtract(playerToVendor, contractsState.VendorMoby->Position, player->PlayerPosition);
-  float playerToVendorLen = vector_length(playerToVendor);
-  float playerToVendorYaw = atan2f(playerToVendor[1] / playerToVendorLen, playerToVendor[0] / playerToVendorLen);
-  float yaw = fabsf(clampAngle(playerToVendorYaw - player->PlayerYaw));
-  if (yaw > radians) return 0;
-
-  return 1;
+//--------------------------------------------------------------------------
+void contractsDialogSubmit(struct ControllerTargetCallbackArgs* args)
+{
+  args->Changed = 0;
+  if (args->IsAuthoritative && isOnHubWorld() && bankGetHasContractStatus() && !bankContractActionPending())
+    bankProcessContracts();
 }
 
 //--------------------------------------------------------------------------
@@ -730,121 +859,6 @@ void contractsTick(void)
     contractsOpen();
     return;
   }
-
-#if CONTRACTS_VENDOR_MOBY_OCLASS
-  // collect all rewards and refresh expired offers at clank
-  if (isOnHubWorld() && contractsPlayerIsLookingAtVendor(player, 5, 60 * MATH_DEG2RAD)) {
-    if (!bankGetHasContractStatus() || bankContractActionPending()) return;
-
-    int claimable = bankGetContractClaimableCount() > 0;
-    int expired = bankGetContractExpiredCount() > 0;
-    snprintf(contractsState.VendorText, sizeof(contractsState.VendorText), "%s",
-      claimable ? "\x12 Claim completed contracts" : expired ? "\x12 Refresh expired contracts"
-        : "Complete some contracts and come back");
-    uiShowPopup(0, contractsState.VendorText);
-    if ((claimable || expired) && padGetButtonDown(0, PAD_TRIANGLE) > 0 && bankProcessContracts()) {
-      hudHidePopup();
-    }
-  }
-#endif
-}
-
-//--------------------------------------------------------------------------
-u32 contractsFadeColor(u32 color, float opacity)
-{
-  return (color & 0x00FFFFFF) | ((u32)((color >> 24) * opacity) << 24);
-}
-
-//--------------------------------------------------------------------------
-void contractsDrawRewardPopup(void)
-{
-  if (!MapConfig.State || !isInGame() || gameHasEnded()) return;
-
-  char* summary = bankGetContractSummary();
-  const int duration = 5000;
-  const int fade = 300;
-  long now = timerGetSystemTime();
-  u32 version = bankGetContractSummaryVersion();
-  if (version != contractsState.RewardPopupVersion) {
-    contractsState.RewardPopupVersion = version;
-    contractsState.RewardPopupPending = 1;
-  }
-  if (!version) return;
-
-  int elapsed = (now - contractsState.RewardPopupStarted) / SYSTEM_TIME_TICKS_PER_MS;
-  // defer new or interrupted notifications until all menus close
-  if (MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE || shouldCloseMenu()) {
-    if (elapsed >= 0 && elapsed < duration) contractsState.RewardPopupPending = 1;
-    return;
-  }
-  if (contractsState.RewardPopupPending) {
-    contractsState.RewardPopupPending = 0;
-    contractsState.RewardPopupStarted = now;
-    elapsed = 0;
-  }
-  if (elapsed < 0 || elapsed >= duration) return;
-  float opacity = elapsed < fade ? elapsed / (float)fade
-    : elapsed > duration - fade ? (duration - elapsed) / (float)fade : 1;
-
-  // measure separate label and amount columns
-  char* title = "Your DreadZone Payout";
-  const float padding = 6;
-  const float rowPadding = 4;
-  const float columnGap = 12;
-  const float bodyY = 20;
-  const float rowHeight = 12;
-  const float rowStride = rowHeight + RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING;
-  const float textScale = 0.6;
-  char labels[4][32];
-  char amounts[4][64];
-  float labelWidth = 0;
-  float amountWidth = 0;
-  int rows = 0;
-  char* line = summary;
-  while (line && rows < 4) {
-    int length = 0;
-    while (line[length] && line[length] != '\x01') ++length;
-    int labelLength = 0;
-    while (labelLength < length && line[labelLength] != ':') ++labelLength;
-    int amountOffset = labelLength < length ? labelLength + 1 : length;
-    while (amountOffset < length && line[amountOffset] == ' ') ++amountOffset;
-    snprintf(labels[rows], sizeof(labels[rows]), "%.*s", labelLength, line);
-    snprintf(amounts[rows], sizeof(amounts[rows]), "%.*s", length - amountOffset, line + amountOffset);
-    float textWidth = gfxGetFontWidth(labels[rows], -1, textScale);
-    if (textWidth > labelWidth) labelWidth = textWidth;
-    textWidth = gfxGetFontWidth(amounts[rows], -1, textScale);
-    if (textWidth > amountWidth) amountWidth = textWidth;
-    ++rows;
-    line = line[length] ? line + length + 1 : NULL;
-  }
-  float width = labelWidth + amountWidth + columnGap + 2*(padding + rowPadding) + RAIDS_MENU_SHADOW_OFFSET;
-  float titleWidth = gfxGetFontWidth(title, -1, 0.65) + 2*padding;
-  if (titleWidth > width) width = titleWidth;
-  float height = bodyY + rows*rowStride - RAIDS_MENU_LIST_SPACING + padding;
-
-  // this notification owns no input or menu state
-  Window_t window, row;
-  windowCreate(&window, SCREEN_WIDTH - 12, 12, 0, 0, width, height, TEXT_ALIGN_TOPRIGHT);
-  windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 2, 2, window.Width, window.Height,
-    contractsFadeColor(RAIDS_MENU_SHADOW_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
-  windowFill(&window, contractsFadeColor(RAIDS_MENU_BACKGROUND_COLOR, opacity));
-  windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 0, 0, window.Width, 16,
-    contractsFadeColor(RAIDS_MENU_TITLE_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
-  menuDrawFittedText(&window, padding, 3, window.Width - 2*padding, 0.65,
-    contractsFadeColor(RAIDS_MENU_TEXT_COLOR, opacity), title, TEXT_ALIGN_TOPLEFT);
-  int i;
-  for (i = 0; i < rows; ++i) {
-    windowCreateFrom(&row, &window, padding, bodyY + i*rowStride,
-      window.Width - 2*padding - RAIDS_MENU_SHADOW_OFFSET, rowHeight, TEXT_ALIGN_TOPLEFT);
-    windowDrawBox(&row, TEXT_ALIGN_TOPLEFT, RAIDS_MENU_SHADOW_OFFSET, RAIDS_MENU_SHADOW_OFFSET,
-      row.Width, row.Height, contractsFadeColor(RAIDS_MENU_SHADOW_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
-    windowFill(&row, contractsFadeColor(RAIDS_MENU_OPTION_COLOR, opacity));
-    menuDrawFittedText(&row, rowPadding, row.Height/2, row.Width - 2*rowPadding - amountWidth - columnGap,
-      textScale, contractsFadeColor(RAIDS_MENU_SECONDARY_COLOR, opacity), labels[i], TEXT_ALIGN_MIDDLELEFT);
-    menuDrawFittedText(&row, row.Width - rowPadding, row.Height/2, amountWidth,
-      textScale, contractsFadeColor(RAIDS_MENU_TEXT_COLOR, opacity), amounts[i], TEXT_ALIGN_MIDDLERIGHT);
-  }
-  windowBorder(&window, contractsFadeColor(RAIDS_MENU_BORDER_COLOR, opacity), 1, 1, 1, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -852,10 +866,6 @@ void contractsInit(void)
 {
   memset(&contractsState, 0, sizeof(contractsState));
   contractsState.SelectedMap = -1;
-
-#if CONTRACTS_VENDOR_MOBY_OCLASS
-  contractsState.VendorMoby = mobyFindNextByOClass(mobyListGetStart(), CONTRACTS_VENDOR_MOBY_OCLASS);
-#endif
 }
 
 //--------------------------------------------------------------------------

@@ -22,6 +22,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public static readonly int NPC_OCLASS = 0x4006;
     public static readonly int GOLDBOLT_OCLASS = 0x400E;
     public static readonly int SKILLFIELD_OCLASS = 0x4013;
+    public static readonly int DIALOGSEQUENCE_OCLASS = 0x4015;
 
     public enum RAIDS_MISSION_TYPES
     {
@@ -208,6 +209,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/collectible.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobs/mob.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/npc.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dialogsequence.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/map.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/pathfind.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/utils.o");
@@ -245,6 +247,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"game.h\"");
         state.Includes.Add("#include \"gate.h\"");
         state.Includes.Add("#include \"npc.h\"");
+        state.Includes.Add("#include \"dialogsequence.h\"");
         state.Includes.Add("#include \"messager.h\"");
         state.Includes.Add("#include \"spawner.h\"");
         state.Includes.Add("#include \"checkpoint.h\"");
@@ -295,6 +298,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"badgesInit();");
             state.InitBody.Add($"collectibleInit();");
             state.InitBody.Add($"npcInit();");
+            state.InitBody.Add("dialogSequenceInit();");
             state.InitBody.Add($"classesInit();");
             state.InitBody.Add("interopInit();");
             state.InitBody.Add("skillfieldInit();");
@@ -340,6 +344,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.DrawBody.Add("inventoryFrameTick();");
             state.DrawBody.Add("settingsFrameTick();");
             state.DrawBody.Add("skillsFrameTick();");
+            state.DrawBody.Add("dialogSequenceDraw();");
             state.DrawBody.Add("contractsDrawRewardPopup();");
         }
 
@@ -358,6 +363,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         // tick
         {
+            state.MainBody.Insert(0, "dialogSequenceTick();");
             state.MainBody.Add("mapTick();");
             state.MainBody.Add("bankTick();");
             if (hasPartyOverlay) state.MainBody.Add("partyTick();");
@@ -680,6 +686,18 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         moby.RCVersion = RCVER.DL;
         moby.UpdateDistance = 255;
         moby.PrefabOverride = UnityHelper.GetRaidsPrefab("NPC Controller");
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Raids/Dialog Sequence Moby", priority = 52)]
+    public static void CreateDialogSequenceMoby()
+    {
+        var go = new GameObject("Dialog Sequence");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = DIALOGSEQUENCE_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
         moby.InitializePVarReferences();
         OnAfterCreateGameObject(go);
     }

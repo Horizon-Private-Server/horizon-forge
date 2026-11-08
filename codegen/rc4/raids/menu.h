@@ -47,6 +47,7 @@ void menuDrawListRows(Window_t* window, float x, float y, float width, float row
 void menuDrawPanelDivider(Window_t* window, float x, float y, float height);
 void menuDrawFrame(Window_t* window, char* title, float titleHeight);
 // Finish frames and popups after drawing their content.
+// rail faces are centered on the frame edges
 void menuDrawFrameBorder(Window_t* window);
 // selection borders extend one pixel outside the supplied area
 void menuDrawSelection(Window_t* window, float x, float y, float width, float height, int filled);

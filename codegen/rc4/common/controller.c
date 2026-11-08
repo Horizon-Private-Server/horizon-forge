@@ -36,7 +36,7 @@
 #include "gate.h"
 #include "mover.h"
 #include "controller.h"
-#include "dialogbox.h"
+#include "voicebox.h"
 
 #if OBSTACLE
 #include "config.h"
@@ -45,6 +45,7 @@
 #if RAIDS
 #include "utils.h"
 #include "npc.h"
+#include "dialogsequence.h"
 #include "spawner.h"
 #endif
 
@@ -637,6 +638,40 @@ int controllerChallengeConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
+int controllerCustomConditionTrue(Moby* moby, int index)
+{
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[index];
+  u32 function = condition->Custom.Function;
+  if (!function || function >= controllerConditionCallbackCount || !controllerConditionCallbacks[function]) return 0;
+
+  struct ControllerConditionCallbackArgs args = {
+    .ControllerMoby = moby, .Condition = condition, .ConditionIndex = index,
+    .TriggeredByMoby = pvars->State.TriggeredByMoby, .Userdata = condition->Custom.Userdata,
+    .IsAuthoritative = controllerAmIOwner(moby), .Result = 0
+  };
+  controllerConditionCallbacks[function](&args);
+  return args.Result != 0;
+}
+
+//--------------------------------------------------------------------------
+int controllerCustomTarget(Moby* moby, int index)
+{
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerTarget* target = &pvars->Targets[index];
+  u32 function = target->Custom.Function;
+  if (!function || function >= controllerTargetCallbackCount || !controllerTargetCallbacks[function]) return 0;
+
+  struct ControllerTargetCallbackArgs args = {
+    .ControllerMoby = moby, .Target = target, .TargetIndex = index,
+    .TriggeredByMoby = pvars->State.TriggeredByMoby, .Userdata = target->Custom.Userdata,
+    .IsAuthoritative = controllerAmIOwner(moby), .Changed = 1
+  };
+  controllerTargetCallbacks[function](&args);
+  return args.Changed != 0;
+}
+
+//--------------------------------------------------------------------------
 void controllerUpdateTriggers(Moby* moby)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -648,6 +683,7 @@ void controllerUpdateTriggers(Moby* moby)
 
   for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
     switch (pvars->Conditions[i].ConditionType) {
+      case CONTROLLER_CONDITION_TYPE_CUSTOM_FUNCTION: count += 1; succeeded += controllerCustomConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CUBOID: count += 1; succeeded += controllerIsCuboidConditionTrue(moby, i, validPlayers); break;
       case CONTROLLER_CONDITION_TYPE_MOBY_STATE: count += 1; succeeded += controllerIsMobyStateConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_BUTTON: count += 1; succeeded += controllerIsPlayerButtonConditionTrue(moby, i, validPlayers); break;
@@ -1026,10 +1062,10 @@ int controllerControlPlayDialog(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
-int controllerControlDialogboxStopAfterCurrentAudio(Moby* moby, struct ControllerTarget* target)
+int controllerControlVoiceboxStopAfterCurrentAudio(Moby* moby, struct ControllerTarget* target)
 {
-#if DIALOGBOX
-  return dialogboxStopAfterCurrentAudio(target->Moby.Moby);
+#if VOICEBOX
+  return voiceboxStopAfterCurrentAudio(target->Moby.Moby);
 #else
   return 0;
 #endif
@@ -1121,6 +1157,7 @@ int controllerIterate(Moby* moby)
 #endif
 
     switch (pvars->Targets[i].TargetUpdateType) {
+      case CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION: changed += controllerCustomTarget(moby, i); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ANIMATION: changed += controllerControlMobyAnimation(moby, &pvars->Targets[i]); break;
@@ -1128,6 +1165,9 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_MOVE_CUBOID: changed += controllerControlCuboidMove(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET: changed += controllerControlNPCTarget(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET_TO_TRIGGERED: changed += controllerControlNPCTargetTriggered(moby, &pvars->Targets[i]); break;
+#if RAIDS
+      case CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE: changed += npcSetActiveDialogSequence(pvars->Targets[i].Moby.Moby, pvars->Targets[i].Moby.TargetSequenceMoby); break;
+#endif
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_AMMO: changed += controllerControlGivePlayerAmmo(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_HEALTH: changed += controllerControlGivePlayerHealth(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_RESPAWN: changed += controllerControlRespawnPlayer(moby, &pvars->Targets[i]); break;
@@ -1140,7 +1180,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
-      case CONTROLLER_TARGET_UPDATE_TYPE_DIALOGBOX_STOP_AFTER_CURRENT_AUDIO: changed += controllerControlDialogboxStopAfterCurrentAudio(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO: changed += controllerControlVoiceboxStopAfterCurrentAudio(moby, &pvars->Targets[i]); break;
     }
   }
   
@@ -1309,18 +1349,30 @@ void controllerOnGuberCreated(Moby* moby)
     DLOG(moby, "controller TargetUpdateType %d\n", pvars->Targets[i].TargetUpdateType);
     switch (pvars->Targets[i].TargetUpdateType)
     {
+      case CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION:
+      {
+        pvars->Targets[i].Custom.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Custom.Moby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE:
+      {
+        pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
+        pvars->Targets[i].Moby.TargetSequenceMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.TargetSequenceMoby);
+        break;
+      }
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET:
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET_TO_TRIGGERED:
       {
         pvars->Targets[i].Moby.NPCTargetMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.NPCTargetMoby);
         DLOG(moby, "controller %08X found npc target %d %08X\n", (u32)moby, i, (u32)pvars->Targets[i].Moby.NPCTargetMoby);
+        // fall through to resolve the npc controller
       }
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ANIMATION:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ENABLED:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_SET_CHECKPOINT:
-      case CONTROLLER_TARGET_UPDATE_TYPE_DIALOGBOX_STOP_AFTER_CURRENT_AUDIO:
+      case CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO:
       {
         pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
         DLOG(moby, "controller %08X found moby target %d %08X\n", (u32)moby, i, (u32)pvars->Targets[i].Moby.Moby);

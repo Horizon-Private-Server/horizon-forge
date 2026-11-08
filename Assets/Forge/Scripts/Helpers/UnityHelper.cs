@@ -239,6 +239,7 @@ public static class UnityHelper
 
     public class PVarMapDataContainer
     {
+        public int StringOffset { get; set; }
         public Moby[] Mobys { get; set; }
         public Cuboid[] Cuboids { get; set; }
         public Spline[] Splines { get; set; }
@@ -319,13 +320,17 @@ public static class UnityHelper
                         {
                             var def = pvarOverlay.GetPVarMetadata(path);
                             Array.Copy(pvarOverlay.DefaultBytes, def.Offset, pvarData, def.Offset, def.Size);
-                            InitializePVarField(mapConfig, pvarOverlay, pvarObject, path, def.Field, def.Offset - def.Field.Offset);
                         }
                     }
                 }
             }
 
             InitializePVars(mapConfig, pvarObject, useDefault: pvarData == null);
+        }
+        else if (pvarOverlay != null && pvarOverlay.Overlay.Any(x => x.CountRef != null || x.DataType?.ToLower() == "varstring"))
+        {
+            // imports can already have the correct size without authored field values
+            InitializePVars(mapConfig, pvarObject);
         }
     }
 
@@ -340,7 +345,7 @@ public static class UnityHelper
             {
                 if (useDefault)
                 {
-                    var pvars = new byte[pvarOverlay.Length];
+                    var pvars = new byte[pvarOverlay.GetLength(pvarObject)];
                     Array.Copy(pvarOverlay.DefaultBytes, 0, pvars, 0, Math.Min(pvars.Length, pvarOverlay.DefaultBytes.Length));
                     pvarObject.SetPVarData(pvars);
                 }
@@ -370,7 +375,8 @@ public static class UnityHelper
             Cuboids = mapConfig.GetCuboids(),
             Areas = mapConfig.GetAreas(),
             Splines = mapConfig.GetSplines(),
-            PathGraphs = mapConfig.GetPathGraphs()
+            PathGraphs = mapConfig.GetPathGraphs(),
+            StringOffset = pvarObject.GetPVarOverlay()?.GetFixedLength(pvarObject) ?? 0
         };
 
         //var pvarsDupe = new byte[pvars.Length];
@@ -401,7 +407,7 @@ public static class UnityHelper
 
     private static void UpdatePVar(PvarOverlay pvarOverlay, IPVarObject pvarObject, byte[] pvars, SerializableStringDictionary pvarValues, SerializableMonoBehaviourDictionary pvarRefs, PVarMapDataContainer mapData, string basePath, PvarOverlayDef def, int defOffsetAdditive = 0)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         var offset = def.Offset + defOffsetAdditive;
         var dataSize = def.GetDataSize();
         var path = basePath + $".{def.Name}";
@@ -489,7 +495,7 @@ public static class UnityHelper
                         for (int i = 0; i < count; ++i)
                         {
                             var iPath = path;
-                            if (count > 1) iPath += $"[{i}]";
+                            if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
 
                             foreach (var structDef in def.Fields)
                             {
@@ -506,7 +512,7 @@ public static class UnityHelper
                         if (def.IsDisplayOnly()) continue;
 
                         var iPath = path;
-                        if (count > 1) iPath += $"[{i}]";
+                        if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
                         var iOffset = offset + (dataSize * i);
 
                         if (def.IsReferenceType())
@@ -518,7 +524,7 @@ public static class UnityHelper
                         {
                             var strValue = pvarValues[iPath];
                             var value = def.FromString(strValue);
-                            def.ToBytes(pvarOverlay, value, pvars, iOffset);
+                            def.ToBytes(pvarOverlay, value, pvars, iOffset, mapData);
                         }
                     }
                     break;
@@ -533,7 +539,7 @@ public static class UnityHelper
         var pvarRefs = pvarObject.GetPVarReferences();
         var strings = pvarObject.GetPVarStrings();
 
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         var dataSize = def.GetDataSize();
         var offset = def.Offset + defOffsetAdditive;
         var path = basePath + $".{def.Name}";
@@ -617,7 +623,7 @@ public static class UnityHelper
                         for (int i = 0; i < count; ++i)
                         {
                             var iPath = path;
-                            if (count > 1) iPath += $"[{i}]";
+                            if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
 
                             foreach (var structDef in def.Fields)
                             {
@@ -632,7 +638,7 @@ public static class UnityHelper
                     for (int i = 0; i < count; ++i)
                     {
                         var iPath = path;
-                        if (count > 1) iPath += $"[{i}]";
+                        if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
                         var iOffset = offset + (dataSize * i);
 
                         if (pvarOverlay.ForceDefaults)
@@ -669,7 +675,7 @@ public static class UnityHelper
     private static RaidsMobsScriptableObject _raidsMobConfig = null;
     private static void PVarsPropertyField_OverlayField(PvarOverlay pvarOverlay, PVarsPropertiesContainer properties, IPVarObject pvarObject, string basePath, PvarOverlayDef def, int defOffsetAdditive = 0)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         var dataSize = def.GetDataSize();
         var baseOffset = def.Offset + defOffsetAdditive;
         var pvarValues = pvarObject.GetPVarValues();
@@ -681,6 +687,25 @@ public static class UnityHelper
 
         switch (def.DataType?.ToLower())
         {
+            case "varstring":
+            case "controllerconditionfunction":
+            case "controllertargetfunction":
+                {
+                    Draw(properties, pvarObject, basePath, def, baseOffset, (offset, name, path2) =>
+                    {
+                        var value = pvarValues[path2] ?? def.FromBytes(pvarOverlay, pvarData, offset) as string ?? def.Default ?? "";
+                        EditorGUI.BeginChangeCheck();
+                        if (def.DataType.ToLower() == "varstring" && def.MaxLength > 128)
+                        {
+                            EditorGUILayout.LabelField(new GUIContent(name, def.Tooltip));
+                            value = EditorGUILayout.TextArea(value, GUILayout.MinHeight(48));
+                        }
+                        else value = EditorGUILayout.TextField(new GUIContent(name, def.Tooltip), value);
+                        if (EditorGUI.EndChangeCheck())
+                            pvarValues.SetPropertyKeyValue(properties.PVarValues, path2, value);
+                    });
+                    break;
+                }
             case "bool":
                 {
                     Draw(properties, pvarObject, basePath, def, baseOffset, (offset, name, path2) =>
@@ -1375,7 +1400,8 @@ public static class UnityHelper
 
     private static void Draw(PVarsPropertiesContainer properties, IPVarObject pvarObject, string path, PvarOverlayDef def, int offset, Action<int, string, string> draw)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
+        bool isArray = count > 1 || def.CountRef != null;
         var dataSize = def.GetDataSize();
         if (properties.PVars.arraySize <= offset)
             return;
@@ -1384,20 +1410,20 @@ public static class UnityHelper
         var pvarValues = pvarObject.GetPVarValues();
         var pvarRefs = pvarObject.GetPVarReferences();
 
-        if (count > 1)
+        if (isArray)
         {
             serializedProperty.isExpanded = EditorGUILayout.BeginToggleGroup(new GUIContent(def.Name, def.Tooltip), serializedProperty.isExpanded);
             EditorGUI.indentLevel++;
         }
 
-        if (count <= 1 || serializedProperty.isExpanded)
+        if (!isArray || serializedProperty.isExpanded)
         {
             for (int i = 0; i < count; ++i)
             {
                 var defOffset = offset + (i * dataSize);
                 var name = def.Name;
                 var path2 = path + $".{def.Name}";
-                if (count > 1)
+                if (isArray)
                 {
                     path2 += $"[{i}]";
                     name = def.Labels?.ElementAtOrDefault(i) ?? $"[{i}]";
@@ -1405,7 +1431,7 @@ public static class UnityHelper
 
                 draw(defOffset, name, path2);
 
-                if (count > 1)
+                if (isArray)
                 {
                     EditorGUILayout.BeginHorizontal();
                     EditorGUILayout.Space(0); // moves buttons to right side
@@ -1425,7 +1451,7 @@ public static class UnityHelper
             }
         }
 
-        if (count > 1)
+        if (isArray)
         {
             EditorGUI.indentLevel--;
             EditorGUILayout.EndToggleGroup();

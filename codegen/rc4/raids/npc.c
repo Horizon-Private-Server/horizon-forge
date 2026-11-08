@@ -23,7 +23,7 @@
 #include "mobs/mob.h"
 #include "controller.h"
 #include "npc.h"
-#include "dialogbox.h"
+#include "voicebox.h"
 #include "pathfind.h"
 #include "spawner.h"
 #include "utils.h"
@@ -69,6 +69,7 @@ struct MobVTable NpcVTable = {
   .OnDamage = &npcOnDamage,
   .OnLocalDamage = &npcOnLocalDamage,
   .OnStateUpdate = &npcOnStateUpdate,
+  .OnCustomEvent = &dialogSequenceHandleEvent,
   .GetNextTarget = &npcGetNextTarget,
   .GetPreferredAction = &npcGetPreferredAction,
   .ForceLocalAction = &npcForceLocalAction,
@@ -463,11 +464,15 @@ Moby* npcGetNextTarget(Moby* moby)
 //--------------------------------------------------------------------------
 int npcIsTalking(struct NpcPVar* pvars)
 {
-  Moby* dialogbox = pvars->Parameters.DialogboxMoby;
+  Moby* voicebox = pvars->Parameters.VoiceboxMoby;
   if (pvars->Mob.MobVars.Action == NPC_ACTION_DIE) return 0;
 
-  return dialogbox && !mobyIsDestroyed(dialogbox) && dialogbox->OClass == DIALOGBOX_OCLASS
-    && dialogbox->PVar && dialogbox->State == DIALOGBOX_STATE_PLAYING;
+  // talk while the active sequence is being shown or driven by another player
+  if (dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
+    return 1;
+
+  return voicebox && !mobyIsDestroyed(voicebox) && voicebox->OClass == VOICEBOX_OCLASS
+    && voicebox->PVar && voicebox->State == VOICEBOX_STATE_PLAYING;
 }
 
 //--------------------------------------------------------------------------
@@ -476,7 +481,7 @@ int npcGetPreferredAction(Moby* moby, int * delayTicks)
 	struct NpcPVar* pvars = npcGetPVars(moby);
 	VECTOR t;
 
-  // pause normal actions while the linked dialogbox is playing
+  // pause normal actions while a voicebox or dialog sequence is active
   if (moby->State != NPC_STATE_OFF && npcIsTalking(pvars))
     return NPC_ACTION_TALK;
 
@@ -848,7 +853,7 @@ void npcOnGuberCreated(Moby* moby)
   pvars->Parameters.NpcMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.NpcMoby);
   pvars->Parameters.TargetMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.TargetMoby);
   pvars->Parameters.AttachedMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.AttachedMoby);
-  pvars->Parameters.DialogboxMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.DialogboxMoby);
+  pvars->Parameters.VoiceboxMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.VoiceboxMoby);
   pvars->Parameters.OnHitControllerMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.OnHitControllerMoby);
   pvars->Parameters.OnKilledControllerMoby = mobyGetFromIdxOrNull((int)pvars->Parameters.OnKilledControllerMoby);
   DLOG(moby, "npc %08X found npc moby %08X\n", (u32)moby, (u32)pvars->Parameters.NpcMoby);
@@ -856,6 +861,8 @@ void npcOnGuberCreated(Moby* moby)
   DLOG(moby, "npc %08X found attached moby %08X\n", (u32)moby, (u32)pvars->Parameters.AttachedMoby);
   DLOG(moby, "npc %08X found onhit controller moby %08X\n", (u32)moby, (u32)pvars->Parameters.OnHitControllerMoby);
   DLOG(moby, "npc %08X found onkilled controller moby %08X\n", (u32)moby, (u32)pvars->Parameters.OnKilledControllerMoby);
+
+  dialogSequenceNpcInit(moby);
 
   // no npc moby, destroy
   if (!pvars->Parameters.NpcMoby) {

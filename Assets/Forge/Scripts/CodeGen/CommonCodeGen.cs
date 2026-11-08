@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 {
@@ -22,7 +23,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     public static readonly int SOULCOLLECTOR_OCLASS = 0x4010;
     public static readonly int LAUNCHSTREAM_OCLASS = 0x4011;
     public static readonly int HOLDER_OCLASS = 0x4012;
-    public static readonly int DIALOGBOX_OCLASS = 0x4014;
+    public static readonly int VOICEBOX_OCLASS = 0x4014;
 
 
     public bool IsEnabled => true;
@@ -32,7 +33,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 	public bool CheckpointEnabled = true;
 	public bool GateEnabled = true;
 	public bool MessagerEnabled = true;
-	public bool DialogboxEnabled = true;
+	public bool VoiceboxEnabled = true;
 	public bool MoverEnabled = true;
 	public bool PlatformEnabled = true;
 	public bool ControllerEnabled = true;
@@ -100,6 +101,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 
         if (ControllerEnabled)
         {
+            ControllerCallbacks.Generate(srcFolder, state);
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/controller.o");
             state.Includes.Add("#include \"controller.h\"");
             state.InitBody.Add($"controllerInit();");
@@ -131,15 +133,15 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.CleanupBody.Add($"messagerCleanup();");
         }
 
-        if (DialogboxEnabled)
+        if (VoiceboxEnabled)
         {
-            state.LDFlags.Add("-DDIALOGBOX");
-            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dialogbox.o");
-            state.Includes.Add("#include \"dialogbox.h\"");
-            state.InitBody.Add("dialogboxInit();");
-            state.GetGuberCase.Add("case DIALOGBOX_OCLASS: return dialogboxGetGuber(moby);");
-            state.HandleGuberEventCase.Add("case DIALOGBOX_OCLASS: dialogboxHandleEvent(moby, event); break;");
-            state.MainBodyReady.Add("dialogboxStart();");
+            state.LDFlags.Add("-DVOICEBOX");
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/voicebox.o");
+            state.Includes.Add("#include \"voicebox.h\"");
+            state.InitBody.Add("voiceboxInit();");
+            state.GetGuberCase.Add("case VOICEBOX_OCLASS: return voiceboxGetGuber(moby);");
+            state.HandleGuberEventCase.Add("case VOICEBOX_OCLASS: voiceboxHandleEvent(moby, event); break;");
+            state.MainBodyReady.Add("voiceboxStart();");
         }
 
         if (LaserbeamEnabled || LaserEnabled)
@@ -349,12 +351,12 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
         OnAfterCreateGameObject(go);
     }
 
-    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Dialogbox Moby", priority = 10)]
-    public static void CreateDialogboxMoby()
+    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Voicebox Moby", priority = 10)]
+    public static void CreateVoiceboxMoby()
     {
-        var go = new GameObject("Dialogbox");
+        var go = new GameObject("Voicebox");
         var moby = go.AddComponent<Moby>();
-        moby.OClass = DIALOGBOX_OCLASS;
+        moby.OClass = VOICEBOX_OCLASS;
         moby.RCVersion = RCVER.DL;
         moby.UpdateDistance = 255;
         moby.PrefabOverride = UnityHelper.GetRaidsPrefab("Messager");

@@ -78,12 +78,13 @@ void menuDrawOutline(Window_t* window, float x, float y, float width, float heig
 //--------------------------------------------------------------------------
 void menuDrawFrameBorder(Window_t* window)
 {
-  // leave the corners open and anchor rail faces to the frame edges
+  // leave the corners open and center rail faces on the frame edges
+  const float halfRailWidth = RAIDS_MENU_RAIL_WIDTH * 0.5f;
   int i;
   for (i = 0; i < 2; ++i) {
-    menuDrawShadowedBoxEx(window, i*(window->Width - RAIDS_MENU_RAIL_WIDTH), RAIDS_MENU_PADDING,
+    menuDrawShadowedBoxEx(window, i*window->Width - halfRailWidth, RAIDS_MENU_PADDING,
       RAIDS_MENU_RAIL_WIDTH, window->Height - 2*RAIDS_MENU_PADDING, RAIDS_MENU_BORDER_COLOR, 1, 0);
-    menuDrawShadowedBoxEx(window, RAIDS_MENU_PADDING, i*(window->Height - RAIDS_MENU_RAIL_WIDTH),
+    menuDrawShadowedBoxEx(window, RAIDS_MENU_PADDING, i*window->Height - halfRailWidth,
       window->Width - 2*RAIDS_MENU_PADDING, RAIDS_MENU_RAIL_WIDTH, RAIDS_MENU_BORDER_COLOR, 1, 0);
   }
 }

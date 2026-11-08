@@ -45,6 +45,7 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_CHALLENGE,
   CONTROLLER_CONDITION_TYPE_PLAYER_COUNT,
   CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY,
+  CONTROLLER_CONDITION_TYPE_CUSTOM_FUNCTION,
 };
 
 enum ControllerCompareType {
@@ -117,7 +118,9 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER,
   // 19 is reserved for player teleport in the pvar overlay
   CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG = 20,
-  CONTROLLER_TARGET_UPDATE_TYPE_DIALOGBOX_STOP_AFTER_CURRENT_AUDIO,
+  CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO,
+  CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION,
+  CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE,
 };
 
 struct ControllerRuntimeState
@@ -138,6 +141,10 @@ struct ControllerCondition
   Moby* Moby;
 
   union {
+    struct {
+      u32 Function;
+      u32 Userdata;
+    } Custom;
     
     // trigger if moby state
     struct {
@@ -245,6 +252,12 @@ struct ControllerTarget
   char TargetUpdateType;
   char DifficultyMask;
   union {
+    struct {
+      u32 Function;
+      u32 Userdata;
+      Moby* Moby;
+    } Custom;
+
     // mobys
     struct {
       Moby* Moby;
@@ -260,6 +273,9 @@ struct ControllerTarget
         };
         struct {
           Moby* NPCTargetMoby;
+        };
+        struct {
+          Moby* TargetSequenceMoby;
         };
       };
     } Moby;
@@ -341,6 +357,51 @@ struct ControllerPVar
   struct ControllerCondition Conditions[CONTROLLER_MAX_CONDITIONS];
   struct ControllerRuntimeState State;
 };
+
+struct ControllerConditionCallbackArgs
+{
+  // controller invoking the callback
+  Moby* ControllerMoby;
+  // condition entry in the controller's pvars
+  struct ControllerCondition* Condition;
+  // zero-based index in the controller's Conditions array
+  int ConditionIndex;
+  // controller's recorded trigger moby, or NULL if none
+  Moby* TriggeredByMoby;
+  // custom userdata configured on this condition
+  u32 Userdata;
+  // true on the host or when the controller is local only
+  int IsAuthoritative;
+  // set to nonzero if the condition passes; defaults to 0
+  int Result;
+};
+
+struct ControllerTargetCallbackArgs
+{
+  // controller invoking the callback
+  Moby* ControllerMoby;
+  // target entry in the controller's pvars
+  struct ControllerTarget* Target;
+  // zero-based index in the controller's Targets array
+  int TargetIndex;
+  // controller's recorded trigger moby, or NULL if none
+  Moby* TriggeredByMoby;
+  // custom userdata configured on this target
+  u32 Userdata;
+  // true on the host or when the controller is local only
+  // false on clients replaying a synced iteration
+  int IsAuthoritative;
+  // set to 0 if nothing changed; defaults to 1
+  // a changed iteration is broadcast by the controller's owner
+  int Changed;
+};
+
+typedef void (*ControllerConditionCallback)(struct ControllerConditionCallbackArgs* args);
+typedef void (*ControllerTargetCallback)(struct ControllerTargetCallbackArgs* args);
+extern ControllerConditionCallback controllerConditionCallbacks[];
+extern ControllerTargetCallback controllerTargetCallbacks[];
+extern const u32 controllerConditionCallbackCount;
+extern const u32 controllerTargetCallbackCount;
 
 int controllerAmIOwner(Moby* moby);
 void controllerSetTriggerMoby(Moby* moby, Moby* triggerMoby);
