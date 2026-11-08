@@ -239,6 +239,7 @@ void inventoryOpen(void)
   inventoryDrawState.ShowSellDialog = 0;
   inventoryRequestPage();
   padDisableInput();
+  uiPlaySound(UI_SOUND_ID_OPEN_MENU, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -957,12 +958,16 @@ void inventoryHandleInput(void)
     // handle close input
     if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
       inventoryDrawState.ShowSellDialog = 0;
+      uiPlaySound(UI_SOUND_ID_CANCEL, 0);
       return;
     } else if (padGetButtonDown(0, PAD_CROSS) > 0) {
       inventoryDrawState.ShowSellDialog = 0;
       if (inventoryGetHasInventoryPage() && bankSellItem(inventoryGetLocalItem(inventoryDrawState.SelectedIdx))) {
+        uiPlaySound(UI_SOUND_ID_CONFIRM, 0);
         //inventoryPage.RefreshLocalInventory = 1;
         inventoryRequestPage();
+      } else {
+        uiPlaySound(UI_SOUND_ID_REJECT, 0);
       }
       //bankSellLocalItemAtIndex(inventoryFilterMapping[inventoryDrawState.SelectedIdx]);
     }
@@ -976,6 +981,7 @@ void inventoryHandleInput(void)
 
   // handle close input
   if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
+    uiPlaySound(UI_SOUND_ID_SCREEN_TRANSITION, 0);
     inventoryClose();
     return;
   }
@@ -988,6 +994,8 @@ void inventoryHandleInput(void)
   // handle input
   if (inventoryGetHasInventoryPage()) {
     int selIdx = inventoryDrawState.SelectedIdx;
+    int previousPage = inventoryDrawState.PageIdx;
+    int previousFilter = inventoryDrawState.FilterIdx;
     if (padGetButtonDown(0, PAD_L2) > 0) {                               // PAGE PREVIOUS
       if (inventoryDrawState.PageIdx > 0) {
         --inventoryDrawState.PageIdx;
@@ -1025,20 +1033,27 @@ void inventoryHandleInput(void)
         if (bankEquipItem(&inventoryPage.Items[selIdx])) {
           playEquipSound(localPlayer);
           inventoryPage.RefreshLocalInventory = 1;
+        } else {
+          uiPlaySound(UI_SOUND_ID_REJECT, 0);
         }
       } else {
-        playEquipRejectSound(localPlayer);
+        uiPlaySound(UI_SOUND_ID_REJECT, 0);
       }
     } else if (canSell && padGetButtonDown(0, PAD_SQUARE) > 0) {          // SELL
       inventoryDrawState.ShowSellDialog = 1;
+      uiPlaySound(UI_SOUND_ID_OPEN_DIALOG, 0);
     } else if (selectedItem && padGetButtonDown(0, PAD_CIRCLE) > 0) {   // FAVORITE
       if (selectedItem->Notify == RAIDS_ITEM_NOTIFY_FAV) selectedItem->Notify = 0;
       else selectedItem->Notify = RAIDS_ITEM_NOTIFY_FAV;
 
       bankSendInventoryItemToServer(selectedItem, RAIDS_ITEM_UPDATE_SET_NOTIFY);
       inventoryRequestPage();
+      uiPlaySound(UI_SOUND_ID_CHANGE_OPTION, 0);
     }
 
+    if (selIdx != inventoryDrawState.SelectedIdx || previousPage != inventoryDrawState.PageIdx
+        || previousFilter != inventoryDrawState.FilterIdx)
+      uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
     inventoryDrawState.SelectedIdx = selIdx;
     inventorySaveState();
   }

@@ -5,6 +5,7 @@
 #include <libdl/random.h>
 #include <libdl/stdio.h>
 #include <libdl/string.h>
+#include <libdl/ui.h>
 #include "bank.h"
 #include "debugmenu.h"
 #include "game.h"
@@ -66,9 +67,11 @@ void debugmenuAction(int action)
 {
   if (!debugmenuActionIsEnabled(action)) {
     safe_strcpy(debugmenuState.Message, "Action unavailable: check loaded data, connection or level cap.", sizeof(debugmenuState.Message));
+    uiPlaySound(UI_SOUND_ID_REJECT, 0);
     return;
   }
 
+  uiPlaySound(UI_SOUND_ID_CONFIRM, 0);
   RaidsPlayerBank_t* bank = bankGetLocalBank();
   if (action == 0) {
     bankRequestAccountReset();
@@ -212,23 +215,34 @@ void debugmenuTick(void)
       debugmenuState.SelectedIndex = debugmenuState.ResetConfirm = 0;
       if (!debugmenuState.Pending) debugmenuState.Message[0] = 0;
       padDisableInput();
+      uiPlaySound(UI_SOUND_ID_OPEN_MENU, 0);
     }
     return;
   }
   if (debugmenuState.ResetConfirm) {
-    if (padGetButtonDown(0, PAD_TRIANGLE) > 0) debugmenuState.ResetConfirm = 0;
-    else if (padGetButtonDown(0, PAD_CROSS) > 0) {
+    if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
+      debugmenuState.ResetConfirm = 0;
+      uiPlaySound(UI_SOUND_ID_CANCEL, 0);
+    } else if (padGetButtonDown(0, PAD_CROSS) > 0) {
       debugmenuState.ResetConfirm = 0;
       debugmenuAction(0);
     }
     return;
   }
-  if (padGetButtonDown(0, PAD_TRIANGLE) > 0) debugmenuClose();
-  else if (padGetButtonDown(0, PAD_UP) > 0 && debugmenuState.SelectedIndex > 0) --debugmenuState.SelectedIndex;
-  else if (padGetButtonDown(0, PAD_DOWN) > 0 && debugmenuState.SelectedIndex < DEBUGMENU_ACTION_COUNT - 1) ++debugmenuState.SelectedIndex;
-  else if (padGetButtonDown(0, PAD_CROSS) > 0) {
-    if (debugmenuState.SelectedIndex == 0 && debugmenuActionIsEnabled(0)) debugmenuState.ResetConfirm = 1;
-    else debugmenuAction(debugmenuState.SelectedIndex);
+  if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
+    uiPlaySound(UI_SOUND_ID_SCREEN_TRANSITION, 0);
+    debugmenuClose();
+  } else if (padGetButtonDown(0, PAD_UP) > 0 && debugmenuState.SelectedIndex > 0) {
+    --debugmenuState.SelectedIndex;
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
+  } else if (padGetButtonDown(0, PAD_DOWN) > 0 && debugmenuState.SelectedIndex < DEBUGMENU_ACTION_COUNT - 1) {
+    ++debugmenuState.SelectedIndex;
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
+  } else if (padGetButtonDown(0, PAD_CROSS) > 0) {
+    if (debugmenuState.SelectedIndex == 0 && debugmenuActionIsEnabled(0)) {
+      debugmenuState.ResetConfirm = 1;
+      uiPlaySound(UI_SOUND_ID_OPEN_DIALOG, 0);
+    } else debugmenuAction(debugmenuState.SelectedIndex);
   }
 }
 

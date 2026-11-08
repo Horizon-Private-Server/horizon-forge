@@ -85,6 +85,7 @@ void levelselectOpen(void)
   state->MenuOpen = RAIDS_CUSTOM_MENU_LEVELSELECT;
   levelselectRefreshMaps();
   padDisableInput();
+  uiPlaySound(UI_SOUND_ID_OPEN_MENU, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -131,7 +132,7 @@ void levelselectGo(LevelselectDrawState_t* drawState)
 {
   if (hasPendingWorldHop() || !gameAmIHost() || !drawState || !drawState->SelectedMapDef
       || !drawState->SelectedMapFilename[0] || drawState->SelectedMapExtraData.RaidsVersion != RAIDS_VERSION) {
-    playEquipRejectSound(playerGetFromSlot(0));
+    uiPlaySound(UI_SOUND_ID_REJECT, 0);
     return;
   }
 
@@ -148,7 +149,7 @@ void levelselectGo(LevelselectDrawState_t* drawState)
   // keep normal travel requirements shared with the button state
   char restrictionBuf[64];
   if (levelselectGetVisitRestriction(drawState, restrictionBuf, sizeof(restrictionBuf))) {
-    playEquipRejectSound(playerGetFromSlot(0));
+    uiPlaySound(UI_SOUND_ID_REJECT, 0);
     return;
   }
   int cost = drawState->SelectedMapExtraData.Cost[drawState->SelectedDifficulty];
@@ -163,6 +164,7 @@ void levelselectGo(LevelselectDrawState_t* drawState)
     MapConfig.Functions.ModeBeginWorldHopFunc(drawState->SelectedMapFilename, isHub ? 0 : drawState->SelectedDifficulty, isHub ? 0 : cost, 5 * TIME_SECOND);
   }
 
+  uiPlaySound(UI_SOUND_ID_CONFIRM, 0);
   levelselectClose();
 }
 
@@ -546,10 +548,12 @@ void levelselectHandleInput(void)
     if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
       levelselectDrawState.ShowChallengesDialog = 0;
       levelselectDrawState.InputCooldownTicks = LEVELSELECT_INPUT_COOLDOWN;
+      uiPlaySound(UI_SOUND_ID_CANCEL, 0);
       return;
     }
 
     // handle navigation
+    int previousChallenge = levelselectDrawState.ChallengesDialogSelectedIdx;
     if (levelselectDrawState.MapStats.ChallengesCount > 0 && padGetButtonDown(0, PAD_DOWN) > 0) {                           // NAV DOWN
       levelselectDrawState.ChallengesDialogSelectedIdx = (levelselectDrawState.ChallengesDialogSelectedIdx+1) % levelselectDrawState.MapStats.ChallengesCount;
     } else if (levelselectDrawState.MapStats.ChallengesCount > 0 && padGetButtonDown(0, PAD_UP) > 0) {                         // NAV UP
@@ -557,16 +561,21 @@ void levelselectHandleInput(void)
       if (levelselectDrawState.ChallengesDialogSelectedIdx < 0) levelselectDrawState.ChallengesDialogSelectedIdx = levelselectDrawState.MapStats.ChallengesCount - 1;
     }
 
+    if (previousChallenge != levelselectDrawState.ChallengesDialogSelectedIdx)
+      uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
     return;
   }
 
   // handle close input
   if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
+    uiPlaySound(UI_SOUND_ID_SCREEN_TRANSITION, 0);
     levelselectClose();
     return;
   }
 
   // handle input
+  int previousSelection = levelselectDrawState.SelectedIdx;
+  int previousDifficulty = levelselectDrawState.SelectedDifficulty;
   if (padGetButtonDown(0, PAD_LEFT) > 0) {                                                      // NAV LEFT
     levelselectDrawState.SelectedDifficulty = (levelselectDrawState.SelectedDifficulty-1) % RAIDS_DIFFICULTY_COUNT;
     if (levelselectDrawState.SelectedDifficulty < 0) levelselectDrawState.SelectedDifficulty = RAIDS_DIFFICULTY_COUNT - 1;
@@ -581,16 +590,24 @@ void levelselectHandleInput(void)
     PATCH_INTEROP->RefreshCustomMapDefs();
     levelselectRefreshMaps();
     levelselectDrawState.InputCooldownTicks = LEVELSELECT_INPUT_COOLDOWN;
+    uiPlaySound(UI_SOUND_ID_CHANGE_OPTION, 0);
+    return;
   } else if (!levelselectDrawState.MapStats.Invalid && levelselectDrawState.MapStats.ChallengesCount > 0 && padGetButtonDown(0, PAD_CIRCLE) > 0) {   // CHALLENGES
     levelselectDrawState.ChallengesDialogSelectedIdx = 0;
     levelselectDrawState.ShowChallengesDialog = 1;
-  } else if (gameAmIHost() && padGetButtonDown(0, PAD_CROSS) > 0) {                             // TRAVEL
+    uiPlaySound(UI_SOUND_ID_OPEN_DIALOG, 0);
+  } else if (padGetButtonDown(0, PAD_CROSS) > 0) {                                             // TRAVEL
     levelselectGo(&levelselectDrawState);
+    return;
   }
 
   // clamp selected index
   if (levelselectDrawState.SelectedIdx >= levelselectDrawState.NumPlanets) levelselectDrawState.SelectedIdx = levelselectDrawState.NumPlanets - 1;
   if (levelselectDrawState.SelectedIdx < 0) levelselectDrawState.SelectedIdx = 0;
+  if (previousSelection != levelselectDrawState.SelectedIdx)
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
+  else if (previousDifficulty != levelselectDrawState.SelectedDifficulty)
+    uiPlaySound(UI_SOUND_ID_CHANGE_OPTION, 0);
 }
 
 //--------------------------------------------------------------------------

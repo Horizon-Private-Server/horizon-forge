@@ -2,6 +2,7 @@
 #include <libdl/pad.h>
 #include <libdl/time.h>
 #include <libdl/utils.h>
+#include <libdl/ui.h>
 #include "game.h"
 #include "menu.h"
 #include "settings.h"
@@ -95,6 +96,7 @@ void settingsOpen(void)
   state->MenuOpen = RAIDS_CUSTOM_MENU_SETTINGS;
   settingsReturnPending = 0;
   padDisableInput();
+  uiPlaySound(UI_SOUND_ID_OPEN_SUBMENU, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -133,6 +135,7 @@ void settingsHandleInput(void)
   if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
     settingsSave();
     settingsReturnPending = 1;
+    uiPlaySound(UI_SOUND_ID_BACK_SUBMENU, 0);
     return;
   }
 
@@ -140,8 +143,10 @@ void settingsHandleInput(void)
 
   if (padGetButtonDown(0, PAD_UP) > 0) {
     settingsSelectedRow = (settingsSelectedRow + SETTINGS_ROW_COUNT - 1) % SETTINGS_ROW_COUNT;
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
   } else if (padGetButtonDown(0, PAD_DOWN) > 0) {
     settingsSelectedRow = (settingsSelectedRow + 1) % SETTINGS_ROW_COUNT;
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
   } else {
     int direction = 0;
     if (padGetButtonDown(0, PAD_LEFT) > 0)
@@ -176,8 +181,7 @@ void settingsHandleInput(void)
     ++settingsRevision;
     settingsLastEdit = timerGetSystemTime();
 
-    Player* player = playerGetFromSlot(0);
-    if (player) playEquipSound(player);
+    uiPlaySound(UI_SOUND_ID_CHANGE_OPTION, 0);
   }
 }
 

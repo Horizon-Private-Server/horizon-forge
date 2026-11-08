@@ -174,6 +174,7 @@ void contractsOpen(void)
   }
 
   padDisableInput();
+  uiPlaySound(UI_SOUND_ID_OPEN_MENU, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -658,6 +659,7 @@ void contractsFrameTick(void)
 void contractsHandleInput(void)
 {
   if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
+    uiPlaySound(UI_SOUND_ID_SCREEN_TRANSITION, 0);
     contractsClose();
     return;
   }
@@ -666,13 +668,17 @@ void contractsHandleInput(void)
 
   int direction = padGetButtonDown(0, PAD_LEFT) > 0 ? -1 : padGetButtonDown(0, PAD_RIGHT) > 0 ? 1 : 0;
   if (direction && contractsState.MapCount > 1) {
+    int previousMap = contractsState.SelectedMap;
     contractsSelectMap(direction);
+    if (previousMap != contractsState.SelectedMap)
+      uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
     return;
   }
 
   if (contractsState.SelectedMap >= 0 && contractsState.MissionType == RAIDS_MISSION_RAID
       && (padGetButtonDown(0, PAD_L1) > 0 || padGetButtonDown(0, PAD_R1) > 0)) {
     contractsState.Difficulty = (contractsState.Difficulty + (padGetButtonDown(0, PAD_L1) > 0 ? 4 : 1)) % 5;
+    uiPlaySound(UI_SOUND_ID_CHANGE_OPTION, 0);
     CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.SelectedMap);
     if (def) {
       contractsSaveBoard(def);
