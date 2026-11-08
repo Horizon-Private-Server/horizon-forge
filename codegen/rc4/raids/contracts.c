@@ -184,7 +184,7 @@ void contractsClose(void)
 
   MapConfig.State->MenuOpen = RAIDS_CUSTOM_MENU_NONE;
   contractsCleanup();
-  padEnableInput();
+  restoreInputAfterMenu();
 }
 
 //--------------------------------------------------------------------------
@@ -727,7 +727,7 @@ void contractsTick(void)
   if (!player) return;
 
   // open the contract overview
-  if (padGetButtonDown(0, PAD_RIGHT) > 0) {
+  if (canOpenMenu() && padGetButtonDown(0, PAD_RIGHT) > 0) {
     contractsOpen();
     return;
   }

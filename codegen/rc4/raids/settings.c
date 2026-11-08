@@ -111,7 +111,7 @@ void settingsClose(int returnToInventory)
 
   // inventory keeps ownership of player input when returning
   if (!returnToInventory)
-    padEnableInput();
+    restoreInputAfterMenu();
 }
 
 //--------------------------------------------------------------------------

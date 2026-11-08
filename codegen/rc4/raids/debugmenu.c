@@ -191,7 +191,7 @@ void debugmenuClose(void)
   if (!debugmenuState.IsOpen) return;
   debugmenuState.IsOpen = debugmenuState.ResetConfirm = 0;
   if (state && state->MenuOpen == RAIDS_CUSTOM_MENU_DEBUG) state->MenuOpen = RAIDS_CUSTOM_MENU_NONE;
-  if (!state || state->MenuOpen == RAIDS_CUSTOM_MENU_NONE) padEnableInput();
+  if (!state || state->MenuOpen == RAIDS_CUSTOM_MENU_NONE) restoreInputAfterMenu();
 }
 
 //--------------------------------------------------------------------------
@@ -209,7 +209,7 @@ void debugmenuTick(void)
     return;
   }
   if (!debugmenuState.IsOpen) {
-    if (state->MenuOpen == RAIDS_CUSTOM_MENU_NONE && padGetButtonDown(0, PAD_L1 | PAD_R1 | PAD_L2 | PAD_R2) > 0) {
+    if (canOpenMenu() && padGetButtonDown(0, PAD_L1 | PAD_R1 | PAD_L2 | PAD_R2) > 0) {
       state->MenuOpen = RAIDS_CUSTOM_MENU_DEBUG;
       debugmenuState.IsOpen = 1;
       debugmenuState.SelectedIndex = debugmenuState.ResetConfirm = 0;

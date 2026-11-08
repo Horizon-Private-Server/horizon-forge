@@ -39,6 +39,8 @@ int hasPendingWorldHop(void);
 int isOnHubWorld(void);
 int shouldCloseMenu(void);
 int shouldCloseHubMenu(void);
+int canOpenMenu(void);
+void restoreInputAfterMenu(void);
 int missionIsFailed(void);
 int missionIsComplete(void);
 int missionIsActive(void);

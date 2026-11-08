@@ -99,7 +99,7 @@ void levelselectClose(void)
   if (levelselectCompatibleMaps) free(levelselectCompatibleMaps);
   levelselectCompatibleMaps = NULL;
   levelselectMapCount = 0;
-  padEnableInput();
+  restoreInputAfterMenu();
 }
 
 //--------------------------------------------------------------------------
@@ -643,7 +643,7 @@ void levelselectStart(void)
     return;
   }
 
-  int canOpen = state->MenuOpen == RAIDS_CUSTOM_MENU_NONE && padGetButtonDown(0, PAD_UP) > 0;
+  int canOpen = canOpenMenu() && padGetButtonDown(0, PAD_UP) > 0;
   if (canOpen || forceOpen) {
     levelselectOpen();
     if (forceOpen && state->MenuOpen == RAIDS_CUSTOM_MENU_LEVELSELECT) missionFailed = 1;

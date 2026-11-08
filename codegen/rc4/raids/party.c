@@ -89,7 +89,7 @@ char* partyGetActivityName(int menu, int zoneIdx)
     case RAIDS_CUSTOM_MENU_LEVELSELECT: return "Planet Select";
     case RAIDS_CUSTOM_MENU_STORE: return "Store";
     case RAIDS_CUSTOM_MENU_SKILLS: return "Skills";
-    case RAIDS_CUSTOM_MENU_UPGRADE: return "Weapon Upgrades";
+    case RAIDS_CUSTOM_MENU_UPGRADE: return "Weapon Upgrader";
     case RAIDS_CUSTOM_MENU_CONTRACTS: return "Contracts";
     case RAIDS_CUSTOM_MENU_WELCOME: return "Welcome";
     case RAIDS_CUSTOM_MENU_DEBUG: return "Debug";

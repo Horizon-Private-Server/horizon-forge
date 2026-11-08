@@ -215,6 +215,25 @@ int shouldCloseHubMenu(void)
 }
 
 //--------------------------------------------------------------------------
+int canOpenMenu(void)
+{
+  Player* player = playerGetFromSlot(0);
+  return MapConfig.State && MapConfig.State->MenuOpen == RAIDS_CUSTOM_MENU_NONE
+      && !shouldCloseMenu() && player && !player->timers.noInput;
+}
+
+//--------------------------------------------------------------------------
+void restoreInputAfterMenu(void)
+{
+  padEnableInput();
+
+  // padEnableInput clears noInput, so restore a short delay after closing
+  // button-down openers then require a fresh press
+  Player* player = isInGame() ? playerGetFromSlot(0) : NULL;
+  if (player) player->timers.noInput = 10;
+}
+
+//--------------------------------------------------------------------------
 int bankTryChargeLocalAccount(Player* player, u32 cost)
 {
   RaidsPlayerBank_t* bank = bankGetLocalBank();

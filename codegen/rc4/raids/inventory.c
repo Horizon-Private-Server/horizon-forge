@@ -252,7 +252,7 @@ void inventoryClose(void)
   
   inventorySaveState();
   state->MenuOpen = RAIDS_CUSTOM_MENU_NONE;
-  padEnableInput();
+  restoreInputAfterMenu();
   //bankSendInventoryToServer();
 }
 
@@ -1102,7 +1102,7 @@ void inventoryTick(void)
     return;
   }
 
-  int canOpen = state->MenuOpen == RAIDS_CUSTOM_MENU_NONE && padGetButtonDown(0, PAD_LEFT) > 0;
+  int canOpen = canOpenMenu() && padGetButtonDown(0, PAD_LEFT) > 0;
   if (canOpen) {
     inventoryOpen();
   }
