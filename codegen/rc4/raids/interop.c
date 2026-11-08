@@ -15,6 +15,7 @@
 #include "powerups.h"
 #include "mobs/mob.h"
 #include "bolts.h"
+#include "announcers.h"
 
 #define WEAPON_MOD_LIGHTFOOT_FACTOR (0.25)
 
@@ -106,6 +107,7 @@ void mapOnMobKilled(Moby* moby, int killedByPlayerId, enum MobDamageSource sourc
 
   ammodropOnMobKilled(moby, killedByPlayerId);
   skillsOnMobKilled(moby, killedByPlayerId);
+  announcersOnMobKilled(killedByPlayerId, source);
 
   if (killedByPlayerId >= 0 && killedByPlayerId < GAME_MAX_PLAYERS) {
     Player* killedByPlayer = playerGetAll()[killedByPlayerId];
@@ -170,6 +172,7 @@ void mapOnPlayerUpdate(Player* player)
 void mapOnPlayerDied(Player* player)
 {
   skillsResetPlayer(player);
+  announcersOnPlayerDied(player);
 }
 
 //--------------------------------------------------------------------------

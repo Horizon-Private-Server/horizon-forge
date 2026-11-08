@@ -46,6 +46,7 @@
 #include "utils.h"
 #include "npc.h"
 #include "dialogsequence.h"
+#include "announcers.h"
 #include "spawner.h"
 #endif
 
@@ -1054,6 +1055,9 @@ int controllerControlPlayDialog(Moby* moby, struct ControllerTarget* target)
   if (target->Dialog.BypassHelpSettings) {
     playDialog(target->Dialog.Id, 1);
   } else {
+#if RAIDS
+    announcersBeforeDialog();
+#endif
     dialogPlaySound(target->Dialog.Id, 1);
   }
   

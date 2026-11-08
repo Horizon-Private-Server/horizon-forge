@@ -38,6 +38,7 @@
 
 #if RAIDS
 #include "utils.h"
+#include "announcers.h"
 #endif
 
 char LocalPlayerStrBuffer[2][64];
@@ -281,6 +282,14 @@ int dialogIsPlaying(int handle)
 }
 
 //--------------------------------------------------------------------------
+int dialogIsBusy(void)
+{
+  // help speech has its own queue and stream alongside menu speech
+  return *(s16*)0x00245aec > 0 || dialogIsPlaying(*(int*)0x00245adc)
+    || dialogIsPlaying(dialogGetPlaybackHandle());
+}
+
+//--------------------------------------------------------------------------
 int dialogStop(int handle, float fade)
 {
   if (handle == -1) return 0;
@@ -292,6 +301,10 @@ int dialogStop(int handle, float fade)
 //--------------------------------------------------------------------------
 int playDialog(short dialogId, int force)
 {
+#if RAIDS
+  announcersBeforeDialog();
+#endif
+
   const int flag = 1;
   u32 lastPlayedFrame = *(u32*)0x002226a0;
 

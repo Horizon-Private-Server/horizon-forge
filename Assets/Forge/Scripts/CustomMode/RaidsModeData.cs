@@ -211,6 +211,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobs/mob.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/npc.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dialogsequence.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/announcers.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/map.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/pathfind.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/utils.o");
@@ -249,6 +250,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"gate.h\"");
         state.Includes.Add("#include \"npc.h\"");
         state.Includes.Add("#include \"dialogsequence.h\"");
+        state.Includes.Add("#include \"announcers.h\"");
         state.Includes.Add("#include \"messager.h\"");
         state.Includes.Add("#include \"spawner.h\"");
         state.Includes.Add("#include \"checkpoint.h\"");
@@ -302,6 +304,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add("boltsInit();");
             state.InitBody.Add($"npcInit();");
             state.InitBody.Add("dialogSequenceInit();");
+            state.InitBody.Add("announcersInit();");
             state.InitBody.Add($"classesInit();");
             state.InitBody.Add("interopInit();");
             state.InitBody.Add("skillfieldInit();");
@@ -313,6 +316,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         // cleanup
         {
+            state.CleanupBody.Add("announcersCleanup();");
             if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
             state.CleanupBody.Add("settingsCleanup();");
@@ -376,6 +380,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MainBody.Add("settingsTick();");
             state.MainBody.Add("contractsTick();");
             state.MainBody.Add("mobTick();");
+            state.MainBody.Add("announcersTick();");
 
             state.MainBody.Add("int i;");
             state.MainBody.Add("for (i = 0; i < PathsCount; ++i) pathTick(&Paths[i]);");

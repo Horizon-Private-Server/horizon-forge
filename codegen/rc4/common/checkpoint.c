@@ -40,6 +40,10 @@
 #include "config.h"
 #endif
 
+#if RAIDS
+#include "announcers.h"
+#endif
+
 #if DEBUG
 #define DLOG_CHPT(moby, format, ...) if (((struct CheckpointPVar*)moby->PVar)->Log) { DPRINTF("uid:%d " format, (moby)->UID, ##__VA_ARGS__); }
 #define DLOG_MNGR(moby, format, ...) if (((struct CheckpointManagerPVar*)moby->PVar)->Log) { DPRINTF("uid:%d " format, (moby)->UID, ##__VA_ARGS__); }
@@ -166,14 +170,20 @@ void checkpointManagerUpdate(Moby* moby)
 
   // detect when state was changed
   if ((moby->Triggers & 1) == 0) {
+    if (moby->State < 0 || moby->State >= CHECKPOINT_MAX_CHECKPOINTS) return;
     Moby* selectedCheckpoint = pvars->CheckpointMobys[(int)moby->State];
-    Moby* lastCheckpoint = pvars->CheckpointMobys[(int)pvars->LastCheckpoint];
+    Moby* lastCheckpoint = pvars->LastCheckpoint >= 0 && pvars->LastCheckpoint < CHECKPOINT_MAX_CHECKPOINTS
+      ? pvars->CheckpointMobys[(int)pvars->LastCheckpoint] : NULL;
     if (selectedCheckpoint) {
       if (pvars->LastCheckpoint >= 0 && lastCheckpoint) {
         mobySetState(lastCheckpoint, 0, -1);
       }
 
       mobySetState(selectedCheckpoint, 1, -1);
+#if RAIDS
+      if (pvars->LastCheckpoint != moby->State)
+        announcersOnCheckpoint(moby->State, pvars->LastCheckpoint < 0);
+#endif
       pvars->LastCheckpoint = moby->State;
     }
     moby->Triggers |= 1;
