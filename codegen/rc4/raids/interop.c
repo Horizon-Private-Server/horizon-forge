@@ -14,6 +14,7 @@
 #include "contracts.h"
 #include "powerups.h"
 #include "mobs/mob.h"
+#include "bolts.h"
 
 #define WEAPON_MOD_LIGHTFOOT_FACTOR (0.25)
 
@@ -223,6 +224,8 @@ void interopInit(void)
   MapConfig.Functions.MobAfterDamageFunc = &mapMobAfterDamage;
   MapConfig.Functions.MobBlowCornFunc = &mobBlowCorn;
   MapConfig.Functions.OnTrackerDrawHudFunc = &mapOnTrackerDrawHud;
+  MapConfig.Functions.SpawnBoltRewardFunc = &boltsSpawnReward;
+  MapConfig.Functions.PayoutBoltRewardsForWorldHopFunc = &boltsPayoutForWorldHop;
 }
 
 //--------------------------------------------------------------------------

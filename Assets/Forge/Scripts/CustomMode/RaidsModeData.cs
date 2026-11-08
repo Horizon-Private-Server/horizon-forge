@@ -207,6 +207,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/interop.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/collectible.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bolts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobs/mob.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/npc.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/dialogsequence.o");
@@ -266,6 +267,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"blip.h\"");
         state.Includes.Add("#include \"dummy.h\"");
         state.Includes.Add("#include \"collectible.h\"");
+        state.Includes.Add("#include \"bolts.h\"");
         state.Includes.Add("#include \"levelselect.h\"");
         state.Includes.Add("#include \"contracts.h\"");
         state.Includes.Add("#include \"classes.h\"");
@@ -297,6 +299,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"ammodropInit();");
             state.InitBody.Add($"badgesInit();");
             state.InitBody.Add($"collectibleInit();");
+            state.InitBody.Add("boltsInit();");
             state.InitBody.Add($"npcInit();");
             state.InitBody.Add("dialogSequenceInit();");
             state.InitBody.Add($"classesInit();");
@@ -396,7 +399,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.MobyOClasses.Add(8309); // node base (for capture sound)
         state.MobyOClasses.Add(6898); // health box (for health sound; nanoleech)
         state.MobyOClasses.Add(9278); // weapon pickup (for loot drops)
-        state.MobyOClasses.Add(13);   // bolt (for gold bolt)
+        // bolt rewards, including the model used by gold bolt collectibles
+        state.MobyOClasses.AddRange(new[] { 0x000D, 0x000E, 0x000F, 0x0010, 0x0011, 0x0012, 0x0013, 0x1D5C, 0x1D5D, 0x1BA5 });
         state.MobyOClasses.Add(SKILLFIELD_OCLASS);
         if (GetMobs().Any(x => x.isActiveAndEnabled && x.Mob == RaidsMob.Reactor))
             state.MobyOClasses.Add(0x01F8); // Reactor trailshot
