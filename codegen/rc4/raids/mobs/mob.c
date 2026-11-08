@@ -110,7 +110,33 @@ int mobAmIOwner(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void mobBlowCorn(Moby* moby, int bangles)
+void mobBlowLiveBangle(Moby* moby, int bit)
+{
+  // use the native armor path: type 1 gets bangle bounds and sphere collision
+  float angle = randRadian();
+  float speed = randRange(2.0, 4.0) * MATH_DT;
+  VECTOR velocity = { cosf(angle) * speed, sinf(angle) * speed, randRange(5.0, 8.0) * MATH_DT, 0 };
+
+  mobySpawnChunk(
+    moby
+  , 1 // live bangle chunk
+  , moby->OClass
+  , bit // bangle index, not mask
+  , vector_read(moby->Position)
+  , moby->Rotation
+  , vector_read(velocity)
+  , -1 // sound
+  , 0.0 // no initial spin
+  , randRange(10.0, 20.0) // engine default gravity range
+  , TPS // singleplayer armor lifetime
+  , 0 // ignoreCpu
+  , 0x80 // chunk pvar size used by the native armor path
+  , 0 // flags
+  );
+}
+
+//--------------------------------------------------------------------------
+void mobBlowCornWithLiveBangles(Moby* moby, int bangles, int liveBangles)
 {
   static int alt = 0;
   static u32 lastCornTime = 0;
@@ -129,24 +155,24 @@ void mobBlowCorn(Moby* moby, int bangles)
   u8* pclass = (u8*)moby->PClass;
   int bangleOffset = pclass[0x2c];
   int cornOffset = *(short*)(pclass + 0x2e);
-  if (!bangleOffset || !cornOffset) return;
+  if (!bangleOffset) return;
 
   // the bangle table's u16 at +2 marks which pieces have drawable geometry
   int supportedBangles = *(u16*)(pclass + bangleOffset * 0x10 + 2);
-  u8* corn = pclass + cornOffset * 0x10;
-  int cornCob = 0;
+  u8* corn = cornOffset ? pclass + cornOffset * 0x10 : NULL;
+  int cornCob = liveBangles;
   int i;
 
   // bangle bit i uses corn entry i + 1; 0xff means no corn data for that piece
   // bit 15 hides the base body, so only bits 0 through 14 can emit debris
   for (i = 0; i < 15; ++i) {
-    if (corn[i + 1] != 0xff)
+    if (corn && corn[i + 1] != 0xff)
       cornCob |= (1 << i);
   }
 
-  // require corn data, drawable geometry, and inclusion in the caller's mask
+  // live bangles need drawable geometry; corn-only pieces also need corn data
   // do not filter by moby->Bangles: death may request limbs hidden while alive
-  cornCob &= supportedBangles & bangles;
+  cornCob &= supportedBangles & bangles & 0x7fff;
   if (!cornCob) return;
 
   // lod 0 disables corn; lod 1 emits every other eligible request across all mobs
@@ -187,28 +213,44 @@ void mobBlowCorn(Moby* moby, int bangles)
   // charge attempts even if the engine cannot allocate a chunk
   cornBudget -= pieceCount * TIME_SECOND;
 
-  mobyBlowCorn(
-    moby
-  , cornCob // filtered piece mask
-  , 0 // base velocity
-  , 3.0 // minimum horizontal emission speed
-  , 6.0 // maximum horizontal emission speed
-  , 3.0 // minimum vertical emission speed
-  , 6.0 // maximum vertical emission speed
-  , -1 // sound
-  , -1.0 // use engine default gravity
-  , -1.0 // use engine default rotational velocity
-  , 3 * TPS // three-second lifetime
-  , 0 // ignoreCpu
-  , 0 // flame mode
-  , 0x23 // flame percent (unused while flame mode is disabled)
-  , 1.0 // flame scale
-  , 0 // lightning mode
-  , 3 // lightning strands (unused while lightning mode is disabled)
-  , 1.0 // lightning strand width scale
-  , NULL // parent override
-  , 1 // no collision physics
-  );
+  // live bangles use sphere collision instead of the corn vertex collision path
+  for (i = 0; i < 15; ++i) {
+    if (cornCob & liveBangles & (1 << i))
+      mobBlowLiveBangle(moby, i);
+  }
+
+  int pieceMask = cornCob & ~liveBangles;
+  if (pieceMask) {
+    mobyBlowCorn(
+      moby
+    , pieceMask // filtered piece mask
+    , 0 // base velocity
+    , 3.0 // minimum horizontal emission speed
+    , 6.0 // maximum horizontal emission speed
+    , 3.0 // minimum vertical emission speed
+    , 6.0 // maximum vertical emission speed
+    , -1 // sound
+    , -1.0 // use engine default gravity
+    , -1.0 // use engine default rotational velocity
+    , 3 * TPS // three-second lifetime
+    , 0 // ignoreCpu
+    , 0 // flame mode
+    , 0x23 // flame percent (unused while flame mode is disabled)
+    , 1.0 // flame scale
+    , 0 // lightning mode
+    , 3 // lightning strands (unused while lightning mode is disabled)
+    , 1.0 // lightning strand width scale
+    , NULL // parent override
+    , 1 // no collision physics
+    );
+  }
+}
+
+//--------------------------------------------------------------------------
+void mobBlowCorn(Moby* moby, int bangles)
+{
+  // explicit armor drops are live bangles
+  mobBlowCornWithLiveBangles(moby, bangles, bangles);
 }
 
 //--------------------------------------------------------------------------
@@ -218,7 +260,7 @@ void mobBlowCornOnDeath(Moby* moby, int liveBangles)
 
   // keep visible variants and remaining armor, and add corn-only limbs
   // liveBangles includes every live variant, including ones not selected
-  mobBlowCorn(moby, moby->Bangles | (0x7fff & ~liveBangles));
+  mobBlowCornWithLiveBangles(moby, moby->Bangles | (0x7fff & ~liveBangles), liveBangles);
 }
 
 //--------------------------------------------------------------------------
