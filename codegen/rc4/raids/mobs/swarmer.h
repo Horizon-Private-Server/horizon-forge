@@ -88,6 +88,11 @@ enum SwarmerSoundId
 	SWARMER_SOUND_GRUNT_QUIET = 5,
 };
 
+enum SwarmerBangles {
+  SWARMER_BANGLE_HIDE_BODY = (1 << 15),
+  SWARMER_BANGLE_LIVE = 0
+};
+
 enum SwarmerAction
 {
 	SWARMER_ACTION_SPAWN,

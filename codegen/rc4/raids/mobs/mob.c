@@ -113,6 +113,10 @@ int mobAmIOwner(Moby* moby)
 void mobBlowCorn(Moby* moby, int bangles)
 {
   static int alt = 0;
+  static u32 lastCornTime = 0;
+  static int cornBudget = MOB_CORN_MAX_BURST * TIME_SECOND;
+  static int nextCornBit = 0;
+
   int lod = 2;
   if (!MapConfig.State) return;
   if (!moby || !moby->PClass) return;
@@ -120,35 +124,101 @@ void mobBlowCorn(Moby* moby, int bangles)
   if (MapConfig.State->Settings)
     lod = MapConfig.State->Settings->MobLod;
   
-  int cornCob = *(short*)(moby->PClass + 0x2e) & bangles;
+  // locate the model's bangle geometry and corn tables
+  // these class fields store offsets from pclass in 16-byte quadwords, not masks
+  u8* pclass = (u8*)moby->PClass;
+  int bangleOffset = pclass[0x2c];
+  int cornOffset = *(short*)(pclass + 0x2e);
+  if (!bangleOffset || !cornOffset) return;
+
+  // the bangle table's u16 at +2 marks which pieces have drawable geometry
+  int supportedBangles = *(u16*)(pclass + bangleOffset * 0x10 + 2);
+  u8* corn = pclass + cornOffset * 0x10;
+  int cornCob = 0;
+  int i;
+
+  // bangle bit i uses corn entry i + 1; 0xff means no corn data for that piece
+  // bit 15 hides the base body, so only bits 0 through 14 can emit debris
+  for (i = 0; i < 15; ++i) {
+    if (corn[i + 1] != 0xff)
+      cornCob |= (1 << i);
+  }
+
+  // require corn data, drawable geometry, and inclusion in the caller's mask
+  // do not filter by moby->Bangles: death may request limbs hidden while alive
+  cornCob &= supportedBangles & bangles;
   if (!cornCob) return;
 
+  // lod 0 disables corn; lod 1 emits every other eligible request across all mobs
   alt = !alt;
   if (!lod) return;
   if (lod == 1 && !alt) return;
 
+  // share a token budget across armor drops and deaths, with no queued backlog
+  // one piece costs TIME_SECOND units; cap stored credit to limit same-frame bursts
+  u32 now = (u32)gameGetTime();
+  u32 elapsed = now - lastCornTime;
+  lastCornTime = now;
+  if (elapsed > TIME_SECOND) elapsed = TIME_SECOND;
+  cornBudget += elapsed * MOB_CORN_PIECES_PER_SECOND;
+  if (cornBudget > MOB_CORN_MAX_BURST * TIME_SECOND)
+    cornBudget = MOB_CORN_MAX_BURST * TIME_SECOND;
+
+  // keep slots available for enemies, projectiles, and pickups
+  int available = mobyGetNumSpawnableMobys() - MOB_CORN_MIN_FREE_MOBYS;
+  int maxPieces = cornBudget / TIME_SECOND;
+  if (available < maxPieces) maxPieces = available;
+  if (maxPieces <= 0) return;
+
+  // rotate through valid bits so high-index limbs also survive throttling
+  int limitedCornCob = 0;
+  int pieceCount = 0;
+  int lastCornBit = nextCornBit;
+  for (i = 0; i < 15 && pieceCount < maxPieces; ++i) {
+    int bit = (nextCornBit + i) % 15;
+    if (!(cornCob & (1 << bit))) continue;
+    limitedCornCob |= (1 << bit);
+    lastCornBit = bit;
+    ++pieceCount;
+  }
+  nextCornBit = (lastCornBit + 1) % 15;
+  cornCob = limitedCornCob;
+
+  // charge attempts even if the engine cannot allocate a chunk
+  cornBudget -= pieceCount * TIME_SECOND;
+
   mobyBlowCorn(
     moby
-  , cornCob
-  , 0
-  , 3.0
-  , 6.0
-  , 7.0
-  , 10.0
-  , -1
-  , -1.0
-  , 0
-  , TPS
-  , 0
-  , 0
-  , 0
-  , 1.0
-  , 0x23
-  , 0
-  , 1.0
-  , NULL
+  , cornCob // filtered piece mask
+  , 0 // base velocity
+  , 3.0 // minimum horizontal emission speed
+  , 6.0 // maximum horizontal emission speed
+  , 3.0 // minimum vertical emission speed
+  , 6.0 // maximum vertical emission speed
+  , -1 // sound
+  , -1.0 // use engine default gravity
+  , -1.0 // use engine default rotational velocity
+  , 3 * TPS // three-second lifetime
+  , 0 // ignoreCpu
+  , 0 // flame mode
+  , 0x23 // flame percent (unused while flame mode is disabled)
+  , 1.0 // flame scale
+  , 0 // lightning mode
+  , 3 // lightning strands (unused while lightning mode is disabled)
+  , 1.0 // lightning strand width scale
+  , NULL // parent override
   , 1 // no collision physics
   );
+}
+
+//--------------------------------------------------------------------------
+void mobBlowCornOnDeath(Moby* moby, int liveBangles)
+{
+  if (!moby) return;
+
+  // keep visible variants and remaining armor, and add corn-only limbs
+  // liveBangles includes every live variant, including ones not selected
+  mobBlowCorn(moby, moby->Bangles | (0x7fff & ~liveBangles));
 }
 
 //--------------------------------------------------------------------------

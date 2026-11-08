@@ -289,7 +289,7 @@ void leviathanOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, LEVIATHAN_BANGLE_LIVE);
 }
 
 //--------------------------------------------------------------------------

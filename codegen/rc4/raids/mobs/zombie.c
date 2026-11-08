@@ -243,7 +243,7 @@ void zombieOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, ZOMBIE_BANGLE_LIVE);
 }
 
 //--------------------------------------------------------------------------

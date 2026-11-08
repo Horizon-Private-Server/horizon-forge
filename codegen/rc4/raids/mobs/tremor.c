@@ -238,7 +238,7 @@ void tremorOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, TREMOR_BANGLE_LIVE);
 }
 
 //--------------------------------------------------------------------------

@@ -279,11 +279,11 @@ void dzstrikerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, DZSTRIKER_LEGS_BANGLE_LIVE);
 
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
   if (dzstrikerVars->TorsoMoby && !mobyIsDestroyed(dzstrikerVars->TorsoMoby)) {
-    mobBlowCorn(dzstrikerVars->TorsoMoby, dzstrikerVars->TorsoMoby->Bangles);
+    mobBlowCornOnDeath(dzstrikerVars->TorsoMoby, DZSTRIKER_TORSO_BANGLE_LIVE);
     mobyDestroy(dzstrikerVars->TorsoMoby);
     dzstrikerVars->TorsoMoby = NULL;
   }
