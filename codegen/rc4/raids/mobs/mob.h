@@ -31,6 +31,7 @@
 #define MOB_CORN_PIECES_PER_SECOND (60)
 #define MOB_CORN_MAX_BURST (4)
 #define MOB_CORN_MIN_FREE_MOBYS (128)
+#define MOB_HIT_SOUND_COOLDOWN_TICKS (10)
 
 enum MobEvent
 {
@@ -279,6 +280,9 @@ struct MobVars {
   char Behavior;
   u8 DifficultyStars;
   u16 LocalPlayerDamageHitInvTimer[GAME_MAX_LOCALS];
+  u16 HitSoundCooldownTicks;
+  u8 HitSoundId;
+  u8 HitSoundId2;
 };
 
 // warning: multiple differing types with the same name, only one recovered

@@ -242,11 +242,20 @@ void tremorOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 }
 
 //--------------------------------------------------------------------------
+void tremorPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, TREMOR_SOUND_GETHIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void tremorOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    tremorPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != TREMOR_ACTION_FLINCH 
             && pvars->MobVars.Action != TREMOR_ACTION_BIG_FLINCH

@@ -84,6 +84,11 @@ enum DZStrikerLegsAnimId
 	DZSTRIKER_LEGS_ANIM_KNEELING,
 };
 
+enum DZStrikerLegsSoundId
+{
+  DZSTRIKER_LEGS_SOUND_GET_HIT = 8,
+};
+
 enum DZStrikerLegsBangles {
   DZSTRIKER_LEGS_BANGLE_HIDE_BODY = (1 << 15),
   DZSTRIKER_LEGS_BANGLE_LIVE = 0

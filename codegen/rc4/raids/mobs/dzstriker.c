@@ -290,11 +290,20 @@ void dzstrikerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
 }
 
 //--------------------------------------------------------------------------
+void dzstrikerPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, DZSTRIKER_LEGS_SOUND_GET_HIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void dzstrikerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    dzstrikerPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != DZSTRIKER_ACTION_FLINCH 
             && pvars->MobVars.Action != DZSTRIKER_ACTION_BIG_FLINCH

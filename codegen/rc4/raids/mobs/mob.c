@@ -116,6 +116,14 @@ void mobBlowLiveBangle(Moby* moby, int bit)
   float angle = randRadian();
   float speed = randRange(2.0, 4.0) * MATH_DT;
   VECTOR velocity = { cosf(angle) * speed, sinf(angle) * speed, randRange(5.0, 8.0) * MATH_DT, 0 };
+  int mapLod = 2, mobLod = 2;
+  if (MapConfig.State->Settings) {
+    mapLod = MapConfig.State->Settings->MapLod;
+    mobLod = MapConfig.State->Settings->MobLod;
+  }
+
+  // don't spawn in potato/low lod
+  if (mapLod <= 1 || mobLod <= 1) return;
 
   mobySpawnChunk(
     moby
@@ -128,7 +136,7 @@ void mobBlowLiveBangle(Moby* moby, int bit)
   , -1 // sound
   , 0.0 // no initial spin
   , randRange(10.0, 20.0) // engine default gravity range
-  , TPS // singleplayer armor lifetime
+  , TPS * 0.25 // singleplayer armor lifetime
   , 0 // ignoreCpu
   , 0x80 // chunk pvar size used by the native armor path
   , 0 // flags
@@ -268,6 +276,29 @@ void mobResetSoundTrigger(Moby* moby)
 {
   moby->SoundTrigger = 0;
   moby->SoundDesired = -1;
+}
+
+//--------------------------------------------------------------------------
+void mobPlayHitSound(Moby* moby, int soundId, int soundId2)
+{
+  if (!moby || !moby->PVar || !moby->PClass || mobyIsDestroyed(moby)) return;
+
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  if (pvars->MobVars.Destroyed || pvars->MobVars.Health <= 0) return;
+  if (pvars->MobVars.HitSoundCooldownTicks) return;
+
+  // sound ids belong to this model's bank; -1 disables a layer
+  int soundCount = ((u8*)moby->PClass)[0x0d];
+  if (soundId < 0 || soundId >= soundCount) soundId = -1;
+  if (soundId2 < 0 || soundId2 >= soundCount || soundId2 == soundId) soundId2 = -1;
+  if (soundId < 0 && soundId2 < 0) return;
+
+  // share one cooldown for both layers and matching animation sounds
+  pvars->MobVars.HitSoundCooldownTicks = MOB_HIT_SOUND_COOLDOWN_TICKS;
+  pvars->MobVars.HitSoundId = (u8)soundId;
+  pvars->MobVars.HitSoundId2 = (u8)soundId2;
+  if (soundId >= 0) mobyPlaySound(soundId, 0, moby);
+  if (soundId2 >= 0) mobyPlaySound(soundId2, 0, moby);
 }
 
 //--------------------------------------------------------------------------
@@ -1689,6 +1720,7 @@ void mobPreUpdate(Moby* moby)
 {
 	struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   decTimerU8(&pvars->MobVars.TargetOutOfSightCheckTicks);
+  decTimerU16(&pvars->MobVars.HitSoundCooldownTicks);
   pvars->MobVars.MoveVars.IsOwner = mobAmIOwner(moby);
 
   // update react vars

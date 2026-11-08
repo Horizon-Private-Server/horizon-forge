@@ -293,6 +293,12 @@ void leviathanOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
 }
 
 //--------------------------------------------------------------------------
+void leviathanPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, LEVIATHAN_SOUND_GET_HIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void leviathanOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
@@ -307,6 +313,10 @@ void leviathanOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 	}
 
 	float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    leviathanPlayHitSound(moby);
+
 	int canFlinch = pvars->MobVars.Action != LEVIATHAN_ACTION_FLINCH && pvars->MobVars.Action != LEVIATHAN_ACTION_BIG_FLINCH && pvars->MobVars.FlinchCooldownTicks == 0;
 
   // Reset the laser cooldown when damage crosses a configured max-health band.

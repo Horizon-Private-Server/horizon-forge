@@ -247,11 +247,20 @@ void zombieOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 }
 
 //--------------------------------------------------------------------------
+void zombiePlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, ZOMBIE_SOUND_GET_HIT_1, -1);
+}
+
+//--------------------------------------------------------------------------
 void zombieOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    zombiePlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != ZOMBIE_ACTION_FLINCH 
             && pvars->MobVars.Action != ZOMBIE_ACTION_BIG_FLINCH

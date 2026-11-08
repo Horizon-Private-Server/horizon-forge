@@ -215,12 +215,20 @@ int mapOnMobyPlayDesiredSound(int sound, int a1, Moby* moby)
 {
   // catch mobs
   if (mobyIsMob(moby) && moby->PVar) {
-    int midx = ((struct MobPVar*)moby->PVar)->MobVars.SpawnParamsIdx;
-    if (midx >= 0) {
-      int sidx = sound % MOBS_PLAY_SOUND_COOLDOWN_MAX_SOUNDIDS;
-      if (mobPlaySoundCooldownTicks[midx][sidx]) return -1;
-      mobPlaySoundCooldownTicks[midx][sidx] = MOBS_PLAY_SOUND_COOLDOWN;
-    }
+    struct MobVars* vars = &((struct MobPVar*)moby->PVar)->MobVars;
+    // don't replay the hit layer from the flinch animation
+    if (vars->HitSoundCooldownTicks && sound >= 0
+        && (sound == vars->HitSoundId || sound == vars->HitSoundId2))
+      return -1;
+
+    // cooldown per sound id per mob
+    // disabled because we want to hear mob sounds
+    // int midx = vars->SpawnParamsIdx;
+    // if (midx >= 0) {
+    //   int sidx = sound % MOBS_PLAY_SOUND_COOLDOWN_MAX_SOUNDIDS;
+    //   if (mobPlaySoundCooldownTicks[midx][sidx]) return -1;
+    //   mobPlaySoundCooldownTicks[midx][sidx] = MOBS_PLAY_SOUND_COOLDOWN;
+    // }
   }
 
   // pass to mobyPlaySound

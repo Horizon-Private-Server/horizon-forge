@@ -41,6 +41,7 @@ void mapInit(void);
 
 int mobAmIOwner(Moby* moby);
 void mobResetSoundTrigger(Moby* moby);
+void mobPlayHitSound(Moby* moby, int soundId, int soundId2);
 void mobBlowCorn(Moby* moby, int bangles);
 void mobBlowCornOnDeath(Moby* moby, int liveBangles);
 int mobDoDamage(Moby* mobMoby, Moby* sourceMoby, float radius, float amount, int damageFlags, int friendlyFire, int jointId, int reactToThorns, int isAoE);

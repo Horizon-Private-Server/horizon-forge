@@ -91,6 +91,12 @@ enum ExecutionerGsAnimId
   EXECUTIONER_GS_ANIM_SPAWN
 };
 
+enum ExecutionerSoundId
+{
+  EXECUTIONER_SOUND_GET_HIT_1 = 25,
+  EXECUTIONER_SOUND_GET_HIT_2 = 35,
+};
+
 enum ExecutionerBangles {
   EXECUTIONER_BANGLE_LEFT_CHEST_PLATE =  	  (1 << 0),
   EXECUTIONER_BANGLE_RIGHT_CHEST_PLATE =  	(1 << 1),

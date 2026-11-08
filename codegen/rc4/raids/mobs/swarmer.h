@@ -86,6 +86,7 @@ enum SwarmerSoundId
 	SWARMER_SOUND_GRUNT = 3,
 	SWARMER_SOUND_GRUNT_LOW = 4,
 	SWARMER_SOUND_GRUNT_QUIET = 5,
+  SWARMER_SOUND_GET_HIT = 6,
 };
 
 enum SwarmerBangles {

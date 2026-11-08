@@ -36,6 +36,12 @@ enum StalkerTurretAnimId
 	STALKERTURRET_ANIM_0
 };
 
+enum StalkerTurretSoundId
+{
+  // no hit sound selected for the custom turret yet
+  STALKERTURRET_SOUND_GET_HIT = -1,
+};
+
 // enum StalkerTurretBangles {
   
 // };

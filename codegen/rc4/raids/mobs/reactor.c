@@ -355,6 +355,12 @@ void reactorOnDestroy(Moby *moby, int killedByPlayerId, enum MobDamageSource sou
 }
 
 //--------------------------------------------------------------------------
+void reactorPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, REACTOR_SOUND_GETHIT_1, -1);
+}
+
+//--------------------------------------------------------------------------
 void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
@@ -376,8 +382,12 @@ void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 		damage *= 2;
 	}
 
-	// destroy
 	float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    reactorPlayHitSound(moby);
+
+	// destroy
 	if (newHp <= 0)
 	{
 		reactorForceLocalAction(moby, REACTOR_ACTION_DIE);

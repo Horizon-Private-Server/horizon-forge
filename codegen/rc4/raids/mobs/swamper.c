@@ -214,11 +214,20 @@ void swamperOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sou
 }
 
 //--------------------------------------------------------------------------
+void swamperPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, SWAMPER_SOUND_GET_HIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void swamperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    swamperPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != SWAMPER_ACTION_FLINCH 
             && pvars->MobVars.Action != SWAMPER_ACTION_BIG_FLINCH

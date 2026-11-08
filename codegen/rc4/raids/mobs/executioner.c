@@ -210,11 +210,20 @@ void executionerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource
 }
 
 //--------------------------------------------------------------------------
+void executionerPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, EXECUTIONER_SOUND_GET_HIT_1, EXECUTIONER_SOUND_GET_HIT_2);
+}
+
+//--------------------------------------------------------------------------
 void executionerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    executionerPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != EXECUTIONER_ACTION_FLINCH 
             && pvars->MobVars.Action != EXECUTIONER_ACTION_BIG_FLINCH

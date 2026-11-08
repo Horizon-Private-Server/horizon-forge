@@ -276,11 +276,20 @@ void stalkerturretOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSour
 }
 
 //--------------------------------------------------------------------------
+void stalkerturretPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, STALKERTURRET_SOUND_GET_HIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void stalkerturretOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    stalkerturretPlayHitSound(moby);
 
   int isShock = e->DamageFlags & 0x40;
   int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;

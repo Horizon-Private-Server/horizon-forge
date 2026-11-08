@@ -201,12 +201,21 @@ void reaperOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 }
 
 //--------------------------------------------------------------------------
+void reaperPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, REAPER_SOUND_GETHIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void reaperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   ReaperMobVars_t* reaperVars = (ReaperMobVars_t*)pvars->AdditionalMobVarsPtr;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    reaperPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != REAPER_ACTION_FLINCH 
             && pvars->MobVars.Action != REAPER_ACTION_BIG_FLINCH

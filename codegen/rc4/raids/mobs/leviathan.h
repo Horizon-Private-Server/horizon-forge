@@ -106,6 +106,11 @@ enum LeviathanAnimId
 	LEVIATHAN_ANIM_TAIL_BIG_FLINCH,
 };
 
+enum LeviathanSoundId
+{
+  LEVIATHAN_SOUND_GET_HIT = 8,
+};
+
 enum LeviathanBangles {
   LEVIATHAN_BANGLE_FRONT_LEFT_LEG = (1 << 0),
   LEVIATHAN_BANGLE_FRONT_RIGHT_LEG = (1 << 1),

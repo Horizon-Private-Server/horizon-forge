@@ -224,11 +224,20 @@ void swarmerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sou
 }
 
 //--------------------------------------------------------------------------
+void swarmerPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, SWARMER_SOUND_GET_HIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void swarmerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    swarmerPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != SWARMER_ACTION_FLINCH 
             && pvars->MobVars.Action != SWARMER_ACTION_BIG_FLINCH
