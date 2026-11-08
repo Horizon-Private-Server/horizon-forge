@@ -30,15 +30,12 @@
 
 struct ContractsState
 {
-  int SelectedIndex;
-  int FocusMaps;
   int SelectedMap;
   int* Maps;
   int MapCount;
-  int MapListOffset;
+  int MapTabOffset;
   int Difficulty;
   int MissionType;
-  int PendingOffset;
   u32 RewardPopupVersion;
   long RewardPopupStarted;
   int RewardPopupPending;
@@ -133,7 +130,6 @@ void contractsSelectMap(int direction)
 
   if (!def) contractsState.SelectedMap = -1;
   contractsState.MissionType = contractsGetMapMissionType(def);
-  contractsState.SelectedIndex = 0;
   contractsSaveBoard(def);
   bankSelectContractMap(def ? def->Filename : NULL, contractsState.Difficulty, 0);
 }
@@ -144,8 +140,6 @@ void contractsOpen(void)
   if (!MapConfig.State || shouldCloseMenu() || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE) return;
 
   MapConfig.State->MenuOpen = RAIDS_CUSTOM_MENU_CONTRACTS;
-  contractsState.FocusMaps = isOnHubWorld();
-  contractsState.SelectedIndex = 0;
 
   if (isOnHubWorld()) {
     contractsRefreshMaps();
@@ -193,52 +187,45 @@ void contractsClose(void)
 }
 
 //--------------------------------------------------------------------------
-void contractsDrawMapList(Window_t* window)
+void contractsDrawMapTabs(Window_t* window)
 {
-  menuDrawShadowedBox(window, 4, 4, window->Width - 8 - RAIDS_MENU_SHADOW_OFFSET, 20, RAIDS_MENU_OPTION_COLOR);
-  menuDrawFittedText(window, 8, 8, 50, 0.65, RAIDS_MENU_TEXT_COLOR, "Maps", TEXT_ALIGN_TOPLEFT);
-
   int selected = -1;
   int i;
   for (i = 0; i < contractsState.MapCount; ++i) {
     if (contractsState.Maps[i] == contractsState.SelectedMap) selected = i;
   }
 
-  // keep the selected map visible
-  const int listY = 32;
-  int visibleRows;
-  float rowStride = menuGetListRowStride(window->Height - listY, 26, &visibleRows);
-  float lineHeight = rowStride - RAIDS_MENU_LIST_SPACING;
-  if (selected < contractsState.MapListOffset) contractsState.MapListOffset = selected;
-  if (selected >= contractsState.MapListOffset + visibleRows) contractsState.MapListOffset = selected - visibleRows + 1;
-  int maxOffset = contractsState.MapCount - visibleRows;
-  if (contractsState.MapListOffset > maxOffset) contractsState.MapListOffset = maxOffset;
-  if (contractsState.MapListOffset < 0) contractsState.MapListOffset = 0;
+  // scroll whole tabs to keep the selected map visible
+  int visibleTabs = contractsState.MapCount < 3 ? contractsState.MapCount : 3;
+  if (!visibleTabs) return;
+  if (selected < contractsState.MapTabOffset) contractsState.MapTabOffset = selected;
+  if (selected >= contractsState.MapTabOffset + visibleTabs) contractsState.MapTabOffset = selected - visibleTabs + 1;
+  int maxOffset = contractsState.MapCount - visibleTabs;
+  if (contractsState.MapTabOffset > maxOffset) contractsState.MapTabOffset = maxOffset;
+  if (contractsState.MapTabOffset < 0) contractsState.MapTabOffset = 0;
 
-  char text[32];
-  snprintf(text, sizeof(text), "%d/%d", selected + 1, contractsState.MapCount);
-  menuDrawFittedText(window, window->Width - 8, 8, window->Width - 60, 0.55, RAIDS_MENU_SECONDARY_COLOR, text, TEXT_ALIGN_TOPRIGHT);
-  menuDrawListRows(window, 4, listY, window->Width - 8 - RAIDS_MENU_SHADOW_OFFSET,
-    lineHeight - RAIDS_MENU_SHADOW_OFFSET, rowStride, visibleRows);
-
-  for (i = contractsState.MapListOffset; i < contractsState.MapCount && i < contractsState.MapListOffset + visibleRows; ++i) {
+  const float arrowWidth = 12;
+  const float spacing = RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING + 2;
+  float tabWidth = (window->Width - 2*arrowWidth - (visibleTabs - 1)*spacing - RAIDS_MENU_SHADOW_OFFSET) / visibleTabs;
+  for (i = contractsState.MapTabOffset; i < contractsState.MapTabOffset + visibleTabs; ++i) {
     CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.Maps[i]);
     if (!def) continue;
 
-    Window_t row;
-    windowCreateFrom(&row, window, 4, listY + (i - contractsState.MapListOffset)*rowStride, window->Width - 8, lineHeight, TEXT_ALIGN_TOPLEFT);
-    float rowWidth = row.Width - RAIDS_MENU_SHADOW_OFFSET;
-    float rowHeight = row.Height - RAIDS_MENU_SHADOW_OFFSET;
-    if (i == selected) {
-      if (contractsState.FocusMaps)
-        menuDrawSelection(&row, 0, 0, rowWidth, rowHeight, 1);
-      else
-        windowDrawBox(&row, TEXT_ALIGN_TOPLEFT, 0, 0, rowWidth, rowHeight, RAIDS_MENU_INACTIVE_SELECTION_COLOR, TEXT_ALIGN_TOPLEFT);
-    }
-    menuDrawFittedText(&row, 4, 2, row.Width - 8, 0.7, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
-    menuDrawFittedText(&row, 4, 15, row.Width - 8, 0.55, RAIDS_MENU_SECONDARY_COLOR,
+    Window_t tab;
+    windowCreateFrom(&tab, window, arrowWidth + (i - contractsState.MapTabOffset)*(tabWidth + spacing), 0,
+      tabWidth, window->Height - RAIDS_MENU_SHADOW_OFFSET, TEXT_ALIGN_TOPLEFT);
+    menuDrawShadowedBox(&tab, 0, 0, tab.Width, tab.Height, RAIDS_MENU_OPTION_COLOR);
+    if (i == selected)
+      menuDrawSelection(&tab, 0, 0, tab.Width, tab.Height, 1);
+    menuDrawFittedText(&tab, 6, 4, tab.Width - 12, 0.7, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
+    menuDrawFittedText(&tab, 6, 18, tab.Width - 12, 0.5, RAIDS_MENU_SECONDARY_COLOR,
       def->Subsort / 10000 == RAIDS_MISSION_RAID ? "Raid" : "Planet", TEXT_ALIGN_TOPLEFT);
   }
+
+  if (contractsState.MapTabOffset > 0)
+    menuDrawFittedText(window, 2, window->Height/2, arrowWidth - 4, 0.7, RAIDS_MENU_TEXT_COLOR, "<", TEXT_ALIGN_MIDDLELEFT);
+  if (contractsState.MapTabOffset < maxOffset)
+    menuDrawFittedText(window, window->Width - 2, window->Height/2, arrowWidth - 4, 0.7, RAIDS_MENU_TEXT_COLOR, ">", TEXT_ALIGN_MIDDLERIGHT);
 }
 
 //--------------------------------------------------------------------------
@@ -266,45 +253,32 @@ void contractsDrawReward(Window_t* window, float x, float rewardY, float width, 
 {
   char text[32];
   if (includeBonus) amount = bonus > (u32)-1 - amount ? (u32)-1 : amount + bonus;
-  contractsDrawText(window, x + width/2, rewardY - 14, width - 8, 0.6, 0x80989898, label, TEXT_ALIGN_TOPCENTER);
+  contractsDrawText(window, x + width/2, rewardY - 14, width - 8, 0.55, 0x80989898, label, TEXT_ALIGN_TOPCENTER);
   snprintf(text, sizeof(text), "%'u", amount);
-  contractsDrawText(window, x + width/2, rewardY, width - 8, 0.9, RAIDS_MENU_TEXT_COLOR, text, TEXT_ALIGN_TOPCENTER);
+  contractsDrawText(window, x + width/2, rewardY, width - 8, 0.8, RAIDS_MENU_TEXT_COLOR, text, TEXT_ALIGN_TOPCENTER);
 }
 
 //--------------------------------------------------------------------------
 void contractsDrawRewardDifficulty(Window_t* window, int difficulty, int completed)
 {
-  const float starSize = 11;
-  const float badgeHeight = 14;
-  const float textScale = 0.5;
-  char* label = completed ? "Completed at" : "Rewards shown for";
-  float textWidth = gfxGetFontWidth(label, -1, textScale);
+  const float starSize = 9;
   float starsWidth = RAIDS_DIFFICULTY_COUNT * (starSize + 2) - 2;
-  float badgeWidth = textWidth + starsWidth + 24;
-  float badgeX = (window->Width - badgeWidth)/2;
-  float badgeY = window->Height/2 - 30;
-
-  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, badgeX, badgeY, badgeWidth, badgeHeight,
+  float badgeY = window->Height * 0.55 - 44;
+  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 8, badgeY, window->Width - 16, 28,
     RAIDS_MENU_TRACK_COLOR, TEXT_ALIGN_TOPLEFT);
-  contractsDrawText(window, badgeX + 8, badgeY + badgeHeight/2, textWidth, textScale,
-    RAIDS_MENU_TEXT_COLOR, label, TEXT_ALIGN_MIDDLELEFT);
-  contractsDrawStars(window, badgeX + textWidth + 16, badgeY + (badgeHeight - starSize)/2, starSize, difficulty);
+  contractsDrawText(window, window->Width/2, badgeY + 3, window->Width - 24, 0.5,
+    RAIDS_MENU_SECONDARY_COLOR, completed ? "Completed at" : "Rewards shown for", TEXT_ALIGN_TOPCENTER);
+  contractsDrawStars(window, (window->Width - starsWidth)/2, badgeY + 15, starSize, difficulty);
 }
 
 //--------------------------------------------------------------------------
-void contractsDrawCard(Window_t* window, RaidsContract_t* contract, int index)
+void contractsDrawCard(Window_t* window, RaidsContract_t* contract)
 {
   char text[96];
   float width = window->Width - 16;
-  float progressY = window->Height - 22;
+  float progressY = window->Height - 24;
   menuDrawShadowedBox(window, 0, 0, window->Width, window->Height, RAIDS_MENU_OPTION_COLOR);
-  if (index == contractsState.SelectedIndex && !contractsState.FocusMaps)
-    menuDrawSelection(window, 0, 0, window->Width, window->Height, 1);
-  else {
-    if (index == contractsState.SelectedIndex)
-      windowFill(window, RAIDS_MENU_INACTIVE_SELECTION_COLOR);
-    windowBorder(window, contractsIsContractExpired(contract) ? RAIDS_MENU_WARNING_COLOR : RAIDS_MENU_TRACK_COLOR, 1, 1, 1, 1);
-  }
+  windowBorder(window, contractsIsContractExpired(contract) ? RAIDS_MENU_WARNING_COLOR : RAIDS_MENU_TRACK_COLOR, 1, 1, 1, 1);
 
   if (!contract->Uid) {
     menuDrawFittedText(window, window->Width/2, window->Height/2, width, 0.65, RAIDS_MENU_SECONDARY_COLOR, "No contract", TEXT_ALIGN_MIDDLECENTER);
@@ -312,144 +286,112 @@ void contractsDrawCard(Window_t* window, RaidsContract_t* contract, int index)
   }
 
   int completed = contractsIsContractCompleted(contract);
+  int expired = contractsIsContractExpired(contract);
   int isClear = contract->Type == RAIDS_CONTRACT_CLEAR;
   int awaitingConfirmation = contract->Type == RAIDS_CONTRACT_KILL && contract->Kill.RequiredKills
-    && contract->Kill.Kills >= contract->Kill.RequiredKills && !completed && !contractsIsContractExpired(contract);
+    && contract->Kill.Kills >= contract->Kill.RequiredKills && !completed && !expired;
   char* status = (contract->Flags & RAIDS_CONTRACT_CLAIMED) ? "Claimed"
     : (contract->Flags & RAIDS_CONTRACT_CLAIMABLE) ? "Ready to claim"
-    : completed ? "Completed before joining" : contractsIsContractExpired(contract) ? "Expired"
+    : completed ? "Completed before joining" : expired ? "Expired"
     : awaitingConfirmation ? "Awaiting confirmation" : "ACTIVE";
-  int active = !completed && !contractsIsContractExpired(contract) && !awaitingConfirmation
+  int active = !completed && !expired && !awaitingConfirmation
     && !(contract->Flags & (RAIDS_CONTRACT_CLAIMED | RAIDS_CONTRACT_CLAIMABLE));
   int readyToClaim = (contract->Flags & RAIDS_CONTRACT_CLAIMABLE) && !(contract->Flags & RAIDS_CONTRACT_CLAIMED);
-  float statusWidth = gfxGetFontWidth(status, -1, 0.75) + 12;
-  if (statusWidth > window->Width * 0.45) statusWidth = window->Width * 0.45;
+
+  // stack the objective, status and timer above the rewards
+  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 1, 1, window->Width - 2, 41, 0x78202020, TEXT_ALIGN_TOPLEFT);
+  if (isClear)
+    snprintf(text, sizeof(text), "Complete Raid");
+  else
+    snprintf(text, sizeof(text), "Kill %u", contract->Kill.RequiredKills);
+  contractsDrawText(window, window->Width/2, 7, width, 0.8, RAIDS_MENU_TEXT_COLOR, text, TEXT_ALIGN_TOPCENTER);
+  contractsDrawText(window, window->Width/2, 25, width, 0.65, RAIDS_MENU_TEXT_COLOR,
+    isClear ? "Any difficulty" : contract->Name, TEXT_ALIGN_TOPCENTER);
+
+  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 8, 49, width, 16,
+    readyToClaim ? 0x60203810 : active ? 0x60382010 : RAIDS_MENU_TRACK_COLOR, TEXT_ALIGN_TOPLEFT);
+  contractsDrawText(window, window->Width/2, 57, width - 8, 0.6,
+    readyToClaim ? 0x8060E080 : active ? 0x80FFB060 : RAIDS_MENU_SECONDARY_COLOR, status, TEXT_ALIGN_MIDDLECENTER);
 
   char statusTime[32];
   char* timeLabel = NULL;
-  float timeWidth = 0;
   if (completed && isClear && contract->Completion.CompletedTimeMs) {
     timeLabel = "Clear time";
     formatDuration(statusTime, sizeof(statusTime), contract->Completion.CompletedTimeMs / 1000);
-  } else if (!completed && !awaitingConfirmation && !contractsIsContractExpired(contract)) {
+  } else if (!completed && !awaitingConfirmation && !expired) {
     timeLabel = "Expires in";
     formatDuration(statusTime, sizeof(statusTime), contract->RemainingSeconds);
   }
-
   if (timeLabel) {
-    timeWidth = gfxGetFontWidth(timeLabel, -1, 0.5);
-    float durationWidth = gfxGetFontWidth(statusTime, -1, 0.5);
-    if (durationWidth > timeWidth) timeWidth = durationWidth;
-    timeWidth += 8;
-  }
-
-  // keep the objective and status together in the header
-  int showAnyDifficulty = isClear && !bankContractsIsPendingPage();
-  if (isClear)
-    snprintf(text, sizeof(text), "%s", showAnyDifficulty ? "Complete Raid (Any " : contract->Name);
-  else
-    snprintf(text, sizeof(text), "Kill %u %s", contract->Kill.RequiredKills, contract->Name);
-
-  float titleWidth = gfxGetFontWidth(text, -1, 0.65);
-  if (showAnyDifficulty) titleWidth += 10 + gfxGetFontWidth(")", -1, 0.65);
-  float typeWidth = titleWidth + 8;
-  float maxTypeWidth = window->Width - statusWidth - timeWidth - 20;
-  if (typeWidth > maxTypeWidth) typeWidth = maxTypeWidth;
-  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 1, 1, window->Width - 2, 23, 0x78202020, TEXT_ALIGN_TOPLEFT);
-
-  if (showAnyDifficulty) {
-    // fit the title and inline star together
-    float scale = titleWidth > typeWidth - 8 ? (typeWidth - 9) / titleWidth : 1;
-    float textWidth = gfxGetFontWidth(text, -1, 0.65 * scale);
-    float starSize = 8 * scale;
-    windowDrawText(window, TEXT_ALIGN_TOPLEFT, 8, 6, 0.65 * scale, RAIDS_MENU_TEXT_COLOR, text, -1, TEXT_ALIGN_TOPLEFT);
-    gfxSetupGifPaging(0);
-    windowDrawSprite(window, TEXT_ALIGN_TOPLEFT, 8 + textWidth, 6 + (9 - starSize)/2, starSize, starSize,
-      LEVELSELECT_STAR_SPRITE_ID, 0x8000C0C0, TEXT_ALIGN_TOPLEFT);
-    gfxDoGifPaging();
-    windowDrawText(window, TEXT_ALIGN_TOPLEFT, 8 + textWidth + 10 * scale, 6, 0.65 * scale,
-      RAIDS_MENU_TEXT_COLOR, ")", -1, TEXT_ALIGN_TOPLEFT);
-  } else {
-    contractsDrawText(window, 8, 6, typeWidth - 8, 0.65, RAIDS_MENU_TEXT_COLOR, text, TEXT_ALIGN_TOPLEFT);
-  }
-
-  windowDrawBox(window, TEXT_ALIGN_TOPLEFT, window->Width - statusWidth - 4, 3, statusWidth, 19,
-    readyToClaim ? 0x60203810 : active ? 0x60382010 : RAIDS_MENU_TRACK_COLOR, TEXT_ALIGN_TOPLEFT);
-  contractsDrawText(window, window->Width - 10, 5, statusWidth - 12, 0.75,
-    readyToClaim ? 0x8060E080 : active ? 0x80FFB060 : RAIDS_MENU_SECONDARY_COLOR, status, TEXT_ALIGN_TOPRIGHT);
-
-  if (timeWidth > 0) {
-    float timeX = window->Width - statusWidth - 12;
-    contractsDrawText(window, timeX, 4, timeWidth - 8, 0.5, RAIDS_MENU_SECONDARY_COLOR, timeLabel, TEXT_ALIGN_TOPRIGHT);
-    contractsDrawText(window, timeX, 14, timeWidth - 8, 0.5, RAIDS_MENU_SECONDARY_COLOR, statusTime, TEXT_ALIGN_TOPRIGHT);
+    contractsDrawText(window, window->Width/2, 71, width, 0.5, RAIDS_MENU_SECONDARY_COLOR, timeLabel, TEXT_ALIGN_TOPCENTER);
+    contractsDrawText(window, window->Width/2, 83, width, 0.65, RAIDS_MENU_TEXT_COLOR, statusTime, TEXT_ALIGN_TOPCENTER);
   }
 
   float progress = completed ? 1 : 0;
   int includeBonus = 0;
   float completionPercent = 100;
   int speedEarned = 0;
+  int hasSpeedRequirement = 0;
   RaidsContractReward_t bonus = {};
-
   if (isClear) {
     bonus = contract->Completion.SpeedBonus;
-    int hasSpeedRequirement = contract->Completion.SpeedTargetMs && contract->Completion.BonusRewardFactor > 0;
+    hasSpeedRequirement = contract->Completion.SpeedTargetMs && contract->Completion.BonusRewardFactor > 0;
     if (hasSpeedRequirement) {
       completionPercent = (1 - contract->Completion.BonusRewardFactor) * 100;
-      char targetTime[32];
-      formatDuration(targetTime, sizeof(targetTime), contract->Completion.SpeedTargetMs / 1000);
-      snprintf(text, sizeof(text), "%.0f%% on completion / 100%% in %s or less", completionPercent, targetTime);
       speedEarned = completed && ((contract->Flags & RAIDS_CONTRACT_SPEED_BONUS)
         || (contract->Completion.CompletedTimeMs && contract->Completion.CompletedTimeMs <= contract->Completion.SpeedTargetMs));
-    } else
-      snprintf(text, sizeof(text), "100%% on completion / No time limit");
+    }
 
     // active previews show full rewards; completed snapshots already contain the payout
     includeBonus = !completed || !hasSpeedRequirement || speedEarned;
-  } else {
-    if (contract->Kill.RequiredKills) progress = contract->Kill.Kills/(float)contract->Kill.RequiredKills;
+  } else if (contract->Kill.RequiredKills) {
+    progress = contract->Kill.Kills/(float)contract->Kill.RequiredKills;
   }
 
-  // show the full offer while active and the actual payout after completion
-  float rewardX = 8;
-  float rewardY = window->Height/2 + (isClear ? 6 : 0);
-  float rewardWidth = (window->Width - rewardX - 8) / 4;
+  // use two reward rows so amounts stay readable on portrait cards
+  float rewardY = window->Height * 0.55 + 4;
+  float rewardWidth = width / 2;
   int rewardDifficulty = completed ? contract->CompletedDifficulty : bankGetLocalBank()->ContractPage.Difficulty;
   if (isClear && rewardDifficulty >= 0 && rewardDifficulty < RAIDS_DIFFICULTY_COUNT)
     contractsDrawRewardDifficulty(window, rewardDifficulty, completed);
-  else if (completed)
-    contractsDrawText(window, window->Width/2, window->Height/2 - 24, width, 0.5,
-      RAIDS_MENU_SECONDARY_COLOR, "Earned", TEXT_ALIGN_TOPCENTER);
+  else
+    contractsDrawText(window, window->Width/2, rewardY - 38, width, 0.55,
+      RAIDS_MENU_SECONDARY_COLOR, completed ? "Earned" : "Rewards", TEXT_ALIGN_TOPCENTER);
 
-  contractsDrawReward(window, rewardX, rewardY, rewardWidth, "Bolts", contract->Reward.Bolts, bonus.Bolts, includeBonus);
-  contractsDrawReward(window, rewardX + rewardWidth, rewardY, rewardWidth, "Hero XP", contract->Reward.PlayerXp, bonus.PlayerXp, includeBonus);
-  contractsDrawReward(window, rewardX + 2*rewardWidth, rewardY, rewardWidth, "Weapon XP", contract->Reward.WeaponXp, bonus.WeaponXp, includeBonus);
-  contractsDrawReward(window, rewardX + 3*rewardWidth, rewardY, rewardWidth, "Dread Points", contract->Reward.ClassXp, bonus.ClassXp, includeBonus);
+  contractsDrawReward(window, 8, rewardY, rewardWidth, "Bolts", contract->Reward.Bolts, bonus.Bolts, includeBonus);
+  contractsDrawReward(window, 8 + rewardWidth, rewardY, rewardWidth, "Dread Points", contract->Reward.ClassXp, bonus.ClassXp, includeBonus);
+  contractsDrawReward(window, 8, rewardY + 34, rewardWidth, "Hero XP", contract->Reward.PlayerXp, bonus.PlayerXp, includeBonus);
+  contractsDrawReward(window, 8 + rewardWidth, rewardY + 34, rewardWidth, "Weapon XP", contract->Reward.WeaponXp, bonus.WeaponXp, includeBonus);
 
   if (isClear) {
     if (completed) {
-      if (completionPercent >= 100)
-        snprintf(text, sizeof(text), "100%% reward earned (no time requirement)");
-      else if (speedEarned)
-        snprintf(text, sizeof(text), "Target time met, 100%% reward earned");
-      else
-        snprintf(text, sizeof(text), "Target time not met, %.0f%% reward earned", completionPercent);
+      snprintf(text, sizeof(text), "%s", !hasSpeedRequirement ? "No time requirement"
+        : speedEarned ? "Target time met" : "Target time not met");
+    } else {
+      snprintf(text, sizeof(text), "%.0f%% on completion", completionPercent);
     }
-
-    contractsDrawText(window, window->Width/2, progressY - 11, width, 0.6, completed && speedEarned ? RAIDS_MENU_HIGHLIGHT_COLOR : RAIDS_MENU_SECONDARY_COLOR,
-      text, TEXT_ALIGN_TOPCENTER);
+    u32 color = completed && speedEarned ? RAIDS_MENU_HIGHLIGHT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
+    contractsDrawText(window, window->Width/2, progressY - 36, width, 0.55, color, text, TEXT_ALIGN_TOPCENTER);
+    if (completed) {
+      snprintf(text, sizeof(text), "%.0f%% reward earned", speedEarned ? 100 : completionPercent);
+    } else if (hasSpeedRequirement) {
+      char targetTime[32];
+      formatDuration(targetTime, sizeof(targetTime), contract->Completion.SpeedTargetMs / 1000);
+      snprintf(text, sizeof(text), "100%% in %s or less", targetTime);
+    } else {
+      snprintf(text, sizeof(text), "No time limit");
+    }
+    contractsDrawText(window, window->Width/2, progressY - 24, width, 0.55, color, text, TEXT_ALIGN_TOPCENTER);
   }
 
-  if (contractsIsContractExpired(contract) || readyToClaim)
-    contractsDrawText(window, window->Width - 8, 23, width, 0.45, RAIDS_MENU_SECONDARY_COLOR,
-      readyToClaim ? "Talk to Clank to collect" : "Talk to Clank to refresh", TEXT_ALIGN_TOPRIGHT);
+  if (expired || readyToClaim)
+    contractsDrawText(window, window->Width/2, progressY - 12, width, 0.45, RAIDS_MENU_SECONDARY_COLOR,
+      readyToClaim ? "Talk to Clank to collect" : "Talk to Clank to refresh", TEXT_ALIGN_TOPCENTER);
 
-  // leave enough room for centered progress text
-  float progressHeight = 18;
-  int expired = contractsIsContractExpired(contract);
+  float progressHeight = 16;
   u32 progressColor = readyToClaim ? 0x8060C080 : expired ? RAIDS_MENU_WARNING_COLOR : RAIDS_MENU_PROGRESS_COLOR;
   menuDrawProgressBarEx(window, 8, progressY, width, progressHeight, progress,
     expired ? progressColor : RAIDS_MENU_TRACK_COLOR, progressColor);
-
   if (isClear)
     snprintf(text, sizeof(text), "%s", completed ? "Completed" : "Awaiting completion");
   else
@@ -657,154 +599,78 @@ void contractsFrameTick(void)
   if (!MapConfig.State || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_CONTRACTS) return;
 
   RaidsContractPage_t* page = &bankGetLocalBank()->ContractPage;
-  Window_t window, body, card, mapList;
-  windowCreate(&window, SCREEN_WIDTH/2, SCREEN_HEIGHT/2, 0, 0, 480, SCREEN_HEIGHT - 8, TEXT_ALIGN_MIDDLECENTER);
+  Window_t window, body, card, mapTabs;
+  windowCreate(&window, SCREEN_WIDTH/2, SCREEN_HEIGHT/2, 0, 0, 440, 352, TEXT_ALIGN_MIDDLECENTER);
+  menuDrawFrame(&window, "DreadZone Contracts", RAIDS_MENU_TITLE_HEIGHT);
 
-  // draw the title and unclaimed reward count
-  int pending = bankContractsIsPendingPage();
-  char text[128];
-  snprintf(text, sizeof(text), "DreadZone Contracts");
-  if (pending && bankGetHasContracts()) {
-    int pages = (page->PendingCount + 2)/3;
-    if (pages > 1)
-      snprintf(text, sizeof(text), "Unclaimed Rewards (%u) - Page %d/%d",
-        page->PendingCount, contractsState.PendingOffset/3 + 1, pages);
-    else
-      snprintf(text, sizeof(text), "Unclaimed Rewards (%u)", page->PendingCount);
-  } else if (pending)
-    snprintf(text, sizeof(text), "Unclaimed Rewards");
-
-  menuDrawFrame(&window, text, RAIDS_MENU_TITLE_HEIGHT);
-
-  int showMapList = isOnHubWorld() && !pending;
-  int noMaps = showMapList && contractsState.SelectedMap < 0;
-  CustomMapDef_t* def = showMapList
+  int onHub = isOnHubWorld();
+  CustomMapDef_t* def = onHub
     ? (contractsState.SelectedMap >= 0 && PATCH_INTEROP && PATCH_INTEROP->GetCustomMapDef
       ? PATCH_INTEROP->GetCustomMapDef(contractsState.SelectedMap) : NULL)
-    : pending ? NULL : MapConfig.State->CurrentMapDef;
-  int showDifficulty = def && contractsState.MissionType == RAIDS_MISSION_RAID;
-  float bodyX = 8;
-  float bodyY = RAIDS_MENU_TITLE_HEIGHT + 4;
+    : MapConfig.State->CurrentMapDef;
+  int noMaps = !def;
+  int showDifficulty = onHub && def && contractsState.MissionType == RAIDS_MISSION_RAID;
+  const float spacing = RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING + 2;
+  const float tabsY = RAIDS_MENU_TITLE_HEIGHT + 4;
+  const float tabsHeight = 32;
+  float bodyY = tabsY + tabsHeight + spacing;
   float bodyHeight = window.Height - RAIDS_MENU_FOOTER_HEIGHT - 8 - bodyY;
 
-  // draw the map list beside the selected board
-  if (showMapList) {
-    windowCreateFrom(&mapList, &window, 8, bodyY, 120, bodyHeight, TEXT_ALIGN_TOPLEFT);
-    contractsDrawMapList(&mapList);
-    bodyX = 136;
+  windowCreateFrom(&mapTabs, &window, 8, tabsY, window.Width - 16, tabsHeight, TEXT_ALIGN_TOPLEFT);
+  if (onHub) {
+    contractsDrawMapTabs(&mapTabs);
+  } else if (def) {
+    // missions show only the loaded map without a selectable tab
+    menuDrawShadowedBox(&mapTabs, 0, 0, mapTabs.Width - RAIDS_MENU_SHADOW_OFFSET,
+      mapTabs.Height - RAIDS_MENU_SHADOW_OFFSET, RAIDS_MENU_OPTION_COLOR);
+    menuDrawFittedText(&mapTabs, 8, 4, mapTabs.Width - 16, 0.8, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
+    menuDrawFittedText(&mapTabs, 8, 18, mapTabs.Width - 16, 0.5, RAIDS_MENU_SECONDARY_COLOR,
+      contractsState.MissionType == RAIDS_MISSION_RAID ? "Raid" : "Planet", TEXT_ALIGN_TOPLEFT);
   }
 
-  windowCreateFrom(&body, &window, bodyX, bodyY, 472 - bodyX, bodyHeight, TEXT_ALIGN_TOPLEFT);
+  windowCreateFrom(&body, &window, 8, bodyY, window.Width - 16, bodyHeight, TEXT_ALIGN_TOPLEFT);
   char* bodyStatus = noMaps ? "No compatible maps"
-    : !bankGetHasAccount() || !bankGetHasContracts() ? "Loading contracts..."
-    : pending && !page->Count ? "No unclaimed rewards on this page" : NULL;
+    : !bankGetHasAccount() || !bankGetHasContracts() ? "Loading contracts..." : NULL;
   if (bodyStatus) {
-    menuDrawShadowedBox(&body, 0, body.Height/2 - 14, body.Width, 28, RAIDS_MENU_OPTION_COLOR);
+    menuDrawShadowedBox(&body, 0, body.Height/2 - 14, body.Width - RAIDS_MENU_SHADOW_OFFSET, 28, RAIDS_MENU_OPTION_COLOR);
     menuDrawFittedText(&body, body.Width/2, body.Height/2, body.Width - 16, 0.75,
       RAIDS_MENU_SECONDARY_COLOR, bodyStatus, TEXT_ALIGN_MIDDLECENTER);
   } else {
-    const float rowSpacing = RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING;
-    float rowHeight = (body.Height - (BANK_MAX_CONTRACTS - 1)*rowSpacing) / BANK_MAX_CONTRACTS;
+    float cardWidth = (body.Width - (BANK_MAX_CONTRACTS - 1)*spacing - RAIDS_MENU_SHADOW_OFFSET) / BANK_MAX_CONTRACTS;
     int i;
     for (i = 0; i < BANK_MAX_CONTRACTS; ++i) {
-      windowCreateFrom(&card, &body, 0, i*(rowHeight + rowSpacing), body.Width, rowHeight, TEXT_ALIGN_TOPLEFT);
-      contractsDrawCard(&card, &page->Contracts[i], i);
+      windowCreateFrom(&card, &body, i*(cardWidth + spacing), 0,
+        cardWidth, body.Height - RAIDS_MENU_SHADOW_OFFSET, TEXT_ALIGN_TOPLEFT);
+      contractsDrawCard(&card, &page->Contracts[i]);
     }
   }
 
-  if (showMapList)
-    menuDrawPanelDivider(&window, bodyX - RAIDS_MENU_PADDING, bodyY, bodyHeight - 4);
-
-  // draw available actions
   Window_t footer;
-  windowCreateFrom(&footer, &window, 0, 0, 480, RAIDS_MENU_FOOTER_HEIGHT, TEXT_ALIGN_BOTTOMCENTER);
-  snprintf(text, sizeof(text), "%s", pending ? "\x1D \x1C CONTRACT   \x14 \x15 PAGE   " : noMaps ? "" : showMapList
-    ? (contractsState.FocusMaps ? "\x1D \x1C MAP   \x1A \x1B SWITCH PANEL   "
-      : "\x1D \x1C CONTRACT   \x1A \x1B SWITCH PANEL   ")
-    : "\x1D \x1C CONTRACT   ");
-
-  if (isOnHubWorld() && !pending) strcat(text, "\x11 REWARDS   ");
-  strcat(text, pending ? "\x12 MAPS" : "\x12 CLOSE");
-
-  // reserve space for raid difficulty controls
-  char* difficultyButtons = "\x14 \x15 DIFFICULTY";
-  float buttonsWidth = showDifficulty && showMapList
-    ? gfxGetFontWidth(difficultyButtons, -1, RAIDS_MENU_FOOTER_TEXT_SCALE) : 0;
-  float difficultyWidth = buttonsWidth > 0 ? buttonsWidth + 16 : 0;
-  Window_t footerControls;
-  windowCreateFrom(&footerControls, &footer, 0, 0, footer.Width - difficultyWidth, footer.Height, TEXT_ALIGN_TOPLEFT);
-  menuDrawFooter(&footerControls, text);
-
-  if (buttonsWidth > 0) {
-    menuDrawShadowedBox(&footer, footer.Width - difficultyWidth + 4, 1, difficultyWidth - 8, footer.Height - 3, RAIDS_MENU_FOOTER_COLOR);
-    contractsDrawText(&footer, footer.Width - 8, footer.Height/2, buttonsWidth,
-      RAIDS_MENU_FOOTER_TEXT_SCALE, RAIDS_MENU_TEXT_COLOR, difficultyButtons, TEXT_ALIGN_MIDDLERIGHT);
-  }
+  windowCreateFrom(&footer, &window, 0, 0, window.Width, RAIDS_MENU_FOOTER_HEIGHT, TEXT_ALIGN_BOTTOMCENTER);
+  char text[96];
+  snprintf(text, sizeof(text), "%s%s\x12 CLOSE", onHub && contractsState.MapCount > 1 ? "\x1A \x1B MAP   " : "",
+    showDifficulty ? "\x14 \x15 DIFFICULTY   " : "");
+  menuDrawFooter(&footer, text);
   menuDrawFrameBorder(&window);
 }
 
 //--------------------------------------------------------------------------
 void contractsHandleInput(void)
 {
-  RaidsContractPage_t* page = &bankGetLocalBank()->ContractPage;
-  int onHub = isOnHubWorld();
-  int pending = bankContractsIsPendingPage();
-
-  // switch between maps and saved rewards
-  if (onHub && (padGetButtonDown(0, PAD_CIRCLE) > 0
-      || (pending && padGetButtonDown(0, PAD_TRIANGLE) > 0))) {
-    contractsState.SelectedIndex = 0;
-    contractsState.PendingOffset = 0;
-    contractsState.FocusMaps = pending;
-    if (pending) contractsSelectMap(0);
-    else bankSelectPendingContracts(0);
-    return;
-  }
-
   if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
     contractsClose();
     return;
   }
 
-  if (onHub && !pending && padGetButtonDown(0, PAD_LEFT) > 0) {
-    contractsState.FocusMaps = 1;
+  if (!isOnHubWorld()) return;
+
+  int direction = padGetButtonDown(0, PAD_LEFT) > 0 ? -1 : padGetButtonDown(0, PAD_RIGHT) > 0 ? 1 : 0;
+  if (direction && contractsState.MapCount > 1) {
+    contractsSelectMap(direction);
     return;
   }
 
-  if (onHub && !pending && padGetButtonDown(0, PAD_RIGHT) > 0) {
-    contractsState.FocusMaps = 0;
-    return;
-  }
-
-  int direction = padGetButtonDown(0, PAD_UP) > 0 ? -1 : padGetButtonDown(0, PAD_DOWN) > 0 ? 1 : 0;
-  if (direction) {
-    if (onHub && contractsState.FocusMaps) contractsSelectMap(direction);
-    else contractsState.SelectedIndex = (contractsState.SelectedIndex + (direction < 0 ? 2 : 1)) % 3;
-    return;
-  }
-
-  if (!onHub) return;
-
-  // keep the reward page in range after party collection
-  if (pending && bankGetHasContracts() && contractsState.PendingOffset > 0
-      && contractsState.PendingOffset >= page->PendingCount) {
-    contractsState.PendingOffset = page->PendingCount ? ((page->PendingCount - 1) / 3) * 3 : 0;
-    contractsState.SelectedIndex = 0;
-    bankSelectPendingContracts(contractsState.PendingOffset);
-    return;
-  }
-
-  if (pending && bankGetHasContracts() && (padGetButtonDown(0, PAD_L1) > 0 || padGetButtonDown(0, PAD_R1) > 0)) {
-    int offset = contractsState.PendingOffset + (padGetButtonDown(0, PAD_L1) > 0 ? -3 : 3);
-    if (offset >= 0 && (offset < page->PendingCount || offset == 0)) {
-      contractsState.PendingOffset = offset;
-      contractsState.SelectedIndex = 0;
-      bankSelectPendingContracts(offset);
-    }
-    return;
-  }
-
-  if (!pending && contractsState.SelectedMap >= 0 && contractsState.MissionType == RAIDS_MISSION_RAID
+  if (contractsState.SelectedMap >= 0 && contractsState.MissionType == RAIDS_MISSION_RAID
       && (padGetButtonDown(0, PAD_L1) > 0 || padGetButtonDown(0, PAD_R1) > 0)) {
     contractsState.Difficulty = (contractsState.Difficulty + (padGetButtonDown(0, PAD_L1) > 0 ? 4 : 1)) % 5;
     CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.SelectedMap);
