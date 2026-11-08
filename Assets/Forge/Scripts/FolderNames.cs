@@ -54,7 +54,7 @@ public static class FolderNames
     public static readonly string BinaryTieFolder = $"{BinaryAssetsFolder}/tie";
     public static readonly string BinaryShrubFolder = $"{BinaryAssetsFolder}/shrub";
     public static readonly string BinaryMobyFolder = $"{BinaryAssetsFolder}/moby";
-    public static readonly string PvarOverlayFile = "pvar_overlay.json";
+    public static readonly string PvarOverlayFolder = "pvars";
 
     public static readonly string AssetsFolder = "Assets";
     public static readonly string MapsFolder = $"{AssetsFolder}/Maps";

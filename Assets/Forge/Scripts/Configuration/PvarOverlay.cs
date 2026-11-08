@@ -366,9 +366,15 @@ public class PvarOverlay
     {
         if (s_PvarOverlays == null || reload)
         {
-            var pvarOverlayFilePath = FolderNames.PvarOverlayFile;
-            var json = File.ReadAllText(pvarOverlayFilePath);
-            s_PvarOverlays = JsonConvert.DeserializeObject<List<PvarOverlay>>(json);
+            var pvarOverlays = new List<PvarOverlay>();
+            var paths = Directory.GetFiles(FolderNames.PvarOverlayFolder, "*.json")
+                .OrderBy(path => path, StringComparer.Ordinal);
+            foreach (var path in paths)
+            {
+                var json = File.ReadAllText(path);
+                pvarOverlays.AddRange(JsonConvert.DeserializeObject<List<PvarOverlay>>(json));
+            }
+            s_PvarOverlays = pvarOverlays;
         }
 
         return s_PvarOverlays;

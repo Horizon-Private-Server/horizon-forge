@@ -1,0 +1,1008 @@
+[
+  {
+    "Name": "Raids Spawner",
+    "RCVersion": 4,
+    "MobyOClass": 16385,
+    "Length": 628,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "Paused": 1,
+      "On": 2,
+      "Complete": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 4,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 5
+      },
+      {
+        "Name": "Path Graph",
+        "DataType": "PathGraphRef",
+        "Offset": 72
+      },
+      {
+        "Name": "Despawn Radius",
+        "DataType": "Float",
+        "Tooltip": "Distance from the nearest player beyond which another spawner can despawn this spawner's mobs to make room.\n0 = default controlled by Raids Mode.",
+        "Offset": 76,
+        "Min": 0,
+        "Default": 50
+      },
+      {
+        "Name": "Self Despawn Radius",
+        "DataType": "Float",
+        "Tooltip": "Distance from the nearest player beyond which this spawner can despawn its own mobs to make room.\n0 = disabled. Spawn and saved-state restore proximity use 80% of the smaller enabled despawn radius.",
+        "Offset": 80,
+        "Min": 0,
+        "Default": 0
+      },
+      {
+        "Name": "Emission",
+        "DataType": "Struct",
+        "DataSize": 16,
+        "Offset": 84,
+        "Fields": [
+          {
+            "Name": "Random Rotation Min",
+            "DataType": "Float",
+            "Offset": 0,
+            "Min": -1,
+            "Max": 1,
+            "Default": -1
+          },
+          {
+            "Name": "Random Rotation Max",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": -1,
+            "Max": 1,
+            "Default": 1
+          },
+          {
+            "Name": "Rotation Face Cuboid",
+            "DataType": "CuboidRef",
+            "Offset": 8
+          },
+          {
+            "Name": "Rotation Invert",
+            "DataType": "Bool",
+            "Offset": 12,
+            "Default": 0
+          }
+        ]
+      },
+      {
+        "DataType": "Space"
+      },
+      {
+        "Name": "Party Scaling",
+        "DataType": "Struct",
+        "Offset": 596,
+        "DataSize": 32,
+        "Fields": [
+          {
+            "Name": "Mode",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "Offset": 0,
+            "Default": 0,
+            "Options": {
+              "Map Default": 0,
+              "Custom": 1,
+              "Disabled": 2
+            },
+            "Tooltip": "Use the map party profile, custom factors, or no party scaling. Party size is captured at mission start."
+          },
+          {
+            "Name": "Ramp",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "One curve for all factors: 0 disables scaling, 1 is linear, 2 reduces intermediate adjustments.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Count at 5 Players",
+            "DataType": "Float",
+            "Offset": 8,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the per-difficulty total count at five players. Total counts are capped by the combined finite per-mob spawn limits.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Rate at 5 Players",
+            "DataType": "Float",
+            "Offset": 12,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the per-difficulty spawn rate at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Alive Limit at 5 Players",
+            "DataType": "Float",
+            "Offset": 16,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the per-difficulty concurrent limit at five players. A base limit of 0 stays unlimited; positive limits stay at least one. Per-mob limits and the global mob budget remain in effect.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Health at 5 Players",
+            "DataType": "Float",
+            "Offset": 20,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the existing mob-type health multiplier at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Damage at 5 Players",
+            "DataType": "Float",
+            "Offset": 24,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the existing mob-type damage multiplier at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Speed at 5 Players",
+            "DataType": "Float",
+            "Offset": 28,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the existing mob-type speed multiplier at five players. Solo uses x1.",
+            "DisplayIf": [
+              {
+                "Field": "Mode",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "DataType": "Space"
+      },
+      {
+        "Name": "Spawn Config (Per Difficulty)",
+        "DataType": "Struct",
+        "DataSize": 12,
+        "Offset": 100,
+        "Count": 5,
+        "Labels": [
+          "1 Star",
+          "2 Stars",
+          "3 Stars",
+          "4 Stars",
+          "5 Stars"
+        ],
+        "Fields": [
+          {
+            "Name": "Number of Mobs to Spawn",
+            "Tooltip": "If you want the spawner to run forever, set this to a very large number.",
+            "DataType": "Integer",
+            "Offset": 0,
+            "Min": 0
+          },
+          {
+            "Name": "Spawn Rate Multiplier",
+            "Tooltip": "Adjusts the cooldown of the configured mobs.",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": 0,
+            "Default": 1.0
+          },
+          {
+            "Name": "Max Alive At Once (0=MAX)",
+            "DataType": "Integer",
+            "Offset": 8,
+            "DataSize": 1,
+            "Min": 0,
+            "Max": 50,
+            "Default": 0
+          }
+        ]
+      },
+      {
+        "Name": "Spawn Zones",
+        "DataType": "CuboidRef",
+        "Offset": 8,
+        "Count": 4
+      },
+      {
+        "Name": "Habitable Zones",
+        "DataType": "CuboidRef",
+        "Offset": 24,
+        "Count": 4
+      },
+      {
+        "Name": "Aggro Zones",
+        "DataType": "CuboidRef",
+        "Offset": 40,
+        "Count": 4
+      },
+      {
+        "Name": "Roam Zones",
+        "DataType": "CuboidRef",
+        "Offset": 56,
+        "Count": 4
+      },
+      {
+        "Name": "Mob Parameters",
+        "DataType": "Struct",
+        "Offset": 160,
+        "DataSize": 36,
+        "Count": 8,
+        "Fields": [
+          {
+            "Name": "Mob Param Id",
+            "DataType": "RaidsMobId",
+            "DataSize": 4,
+            "Default": -1,
+            "Offset": 0
+          },
+          {
+            "Name": "Mob Behavior",
+            "DataType": "RaidsMobBehavior",
+            "DataSize": 1,
+            "Default": 0,
+            "Offset": 33,
+            "Ref": "Mob Param Id"
+          },
+          {
+            "Name": "Probability",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": 0,
+            "Max": 1
+          },
+          {
+            "Name": "Health Multiplier",
+            "DataType": "Float",
+            "Offset": 8,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the selected star-level health."
+          },
+          {
+            "Name": "Damage Multiplier",
+            "DataType": "Float",
+            "Offset": 12,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the selected star-level damage."
+          },
+          {
+            "Name": "Speed Multiplier",
+            "DataType": "Float",
+            "Offset": 16,
+            "Min": 0,
+            "Default": 1,
+            "Tooltip": "Multiplies the selected star-level speed."
+          },
+          {
+            "Name": "Max Can Spawn (0=Unlimited)",
+            "DataType": "Integer",
+            "Offset": 20,
+            "Min": 0
+          },
+          {
+            "Name": "Max Alive At Once (0=MAX)",
+            "DataType": "Integer",
+            "Offset": 24,
+            "Min": 0
+          },
+          {
+            "Name": "Spawn Cooldown (Ticks)",
+            "DataType": "Integer",
+            "Offset": 28,
+            "Min": 0,
+            "Default": 60
+          },
+          {
+            "Name": "Stars",
+            "DataType": "Mask",
+            "OptionsLookupKey": "RaidsDifficultyMask",
+            "DataSize": 1,
+            "Default": 63,
+            "Offset": 32
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "Name": "Raids NPC Controller",
+    "RCVersion": 4,
+    "MobyOClass": 16390,
+    "Length": 1152,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "Idle": 1,
+      "Roam": 2,
+      "Walk To Target": 3,
+      "Look At Target": 4,
+      "Cycle Animations": 5
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 96,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "Idle": 1,
+          "Roam": 2,
+          "Walk To Target": 3,
+          "Look At Target": 4,
+          "Cycle Animations": 5
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 97
+      },
+      {
+        "Name": "Mobys & Cuboids",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Puppet Moby",
+        "DataType": "MobyRef",
+        "Offset": 100
+      },
+      {
+        "Name": "Target Moby",
+        "DataType": "MobyRef",
+        "Offset": 104
+      },
+      {
+        "Name": "Attached Moby",
+        "DataType": "MobyRef",
+        "Offset": 160
+      },
+      {
+        "Name": "Attached Cuboid",
+        "DataType": "CuboidRef",
+        "Offset": 108
+      },
+      {
+        "Name": "Idle Facing Cuboid",
+        "DataType": "CuboidRef",
+        "Offset": 112,
+        "Tooltip": "Optional cuboid to face while idle. The NPC turns toward its center using Turn Speed. Leave unassigned to keep the current facing direction."
+      },
+      {
+        "Name": "Voicebox",
+        "DataType": "MobyRef",
+        "Offset": 164,
+        "Tooltip": "Optional voicebox that drives the Talking animation while its state is Playing. The NPC keeps facing its target and resumes its normal behavior when playback ends."
+      },
+      {
+        "Name": "Movement",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Path Graph",
+        "DataType": "PathGraphRef",
+        "Offset": 116
+      },
+      {
+        "Name": "Interact Range",
+        "DataType": "Float",
+        "Offset": 124
+      },
+      {
+        "Name": "Speed",
+        "DataType": "Float",
+        "Offset": 128
+      },
+      {
+        "Name": "Turn Speed",
+        "DataType": "Float",
+        "Offset": 132
+      },
+      {
+        "Name": "Acceleration",
+        "DataType": "Float",
+        "Offset": 136
+      },
+      {
+        "Name": "Jump Speed",
+        "DataType": "Float",
+        "Offset": 140
+      },
+      {
+        "Name": "Collision Radius",
+        "DataType": "Float",
+        "Offset": 144
+      },
+      {
+        "Name": "Radar Team",
+        "DataType": "Enum",
+        "OptionsLookupKey": "Teams",
+        "DataSize": 1,
+        "Offset": 152
+      },
+      {
+        "Name": "Radar Blip Type",
+        "DataType": "Enum",
+        "OptionsLookupKey": "BlipTypes",
+        "Offset": 156
+      },
+      {
+        "Name": "Bangles",
+        "DataType": "Mask",
+        "DataSize": 4,
+        "Offset": 168,
+        "Options": {
+          "0001": 1,
+          "0002": 2,
+          "0004": 4,
+          "0008": 8,
+          "0010": 16,
+          "0020": 32,
+          "0040": 64,
+          "0080": 128,
+          "0100": 256,
+          "0200": 512,
+          "0400": 1024,
+          "0800": 2048,
+          "1000": 4096,
+          "2000": 8192,
+          "4000": 16384
+        }
+      },
+      {
+        "Name": "Targeting",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Team",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 98,
+        "Options": {
+          "Friendly": 0,
+          "Enemy": 1
+        }
+      },
+      {
+        "Name": "Mob Aggro Type",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 200,
+        "Options": {
+          "Ignore": 0,
+          "When In Range": 1,
+          "Always Aggro": 2
+        },
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "0" }
+        ]
+      },
+      {
+        "Name": "Mob Aggro Distance",
+        "DataType": "Float",
+        "Offset": 192,
+        "Default": 15,
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "0" },
+          { "Field": "Mob Aggro Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Targetable",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 202,
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Targeting Height",
+        "DataType": "Float",
+        "Offset": 180,
+        "Default": 1,
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "1" },
+          { "Field": "Targetable", "Op": "==", "Value": "True" }
+        ]
+      },
+      {
+        "Name": "Targeting Radius",
+        "DataType": "Float",
+        "Offset": 184,
+        "Default": 1,
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "1" },
+          { "Field": "Targetable", "Op": "==", "Value": "True" }
+        ]
+      },
+      {
+        "Name": "Health",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Base Health",
+        "DataType": "Float",
+        "Offset": 120,
+        "Default": 100
+      },
+      {
+        "Name": "Healthbar",
+        "DataType": "Bool",
+        "Offset": 99
+      },
+      {
+        "Name": "Healthbar Offset",
+        "DataType": "Float",
+        "Offset": 196,
+        "Default": 1,
+        "DisplayIf": [
+          { "Field": "Healthbar", "Op": "==", "Value": "True" }
+        ]
+      },
+      {
+        "Name": "Damage",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Damage Cooldown (Seconds)",
+        "DataType": "Float",
+        "Offset": 188,
+        "Min": 0
+      },
+      {
+        "Name": "Death Type",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 170,
+        "Options": {
+          "None": 0,
+          "Delete": 1,
+          "Delete and Blow Corn": 2
+        }
+      },
+      {
+        "Name": "Death Targets",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 171,
+        "Options": {
+          "Puppet Moby": 0,
+          "Puppet and Attached Moby": 1
+        }
+      },
+      {
+        "Name": "On Hit (Controller)",
+        "DataType": "MobyRef",
+        "Offset": 172
+      },
+      {
+        "Name": "On Dead (Controller)",
+        "DataType": "MobyRef",
+        "Offset": 176
+      },
+      {
+        "DataType": "Space"
+      },
+      {
+        "Name": "Per Difficulty Scalars",
+        "DataType": "Struct",
+        "Offset": 204,
+        "DataSize": 8,
+        "Count": 5,
+        "Labels": [
+          "1 Star",
+          "2 Stars",
+          "3 Stars",
+          "4 Stars",
+          "5 Stars"
+        ],
+        "Fields": [
+          {
+            "Name": "Health Multiplier",
+            "DataType": "Float",
+            "Offset": 0,
+            "Min": 0,
+            "Default": 1
+          },
+          {
+            "Name": "Speed Multiplier",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": 0,
+            "Default": 1
+          }
+        ]
+      },
+      {
+        "Name": "Animation",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Base Animation Speed",
+        "DataType": "Float",
+        "Offset": 148,
+        "Default": 1
+      },
+      {
+        "Name": "Animations",
+        "DataType": "Struct",
+        "Offset": 0,
+        "DataSize": 12,
+        "Labels": [
+          "Idle",
+          "Walk",
+          "Jump",
+          "Look At Player",
+          "Death",
+          "Talking"
+        ],
+        "Count": 6,
+        "Fields": [
+          {
+            "Name": "Animation Id",
+            "DataType": "Integer",
+            "Offset": 0
+          },
+          {
+            "Name": "Speed",
+            "DataType": "Float",
+            "Offset": 4,
+            "Default": 1
+          },
+          {
+            "Name": "Duration",
+            "DataType": "Float",
+            "Offset": 8
+          }
+        ]
+      },
+      {
+        "Name": "Dialog",
+        "DataType": "Label",
+        "Offset": 1120
+      },
+      {
+        "Name": "Default Dialog Sequence",
+        "DataType": "MobyRef",
+        "Offset": 1120,
+        "Tooltip": "Sequence used when this NPC is initialized, unless an Active Dialog Sequence override is assigned. The sequence must reference this NPC controller."
+      },
+      {
+        "Name": "Active Dialog Sequence",
+        "DataType": "MobyRef",
+        "Offset": 1124,
+        "Tooltip": "Optional initial override for Default Dialog Sequence, and the NPC's current selection at runtime. Use an NPC/Set Dialog Sequence controller target to change it. Selecting a different sequence starts its first item; clearing the selection hides dialog."
+      },
+      {
+        "Name": "Dialog Mode",
+        "DataType": "Enum",
+        "Offset": 1128,
+        "DataSize": 1,
+        "Default": "0",
+        "Options": {
+          "Local": 0,
+          "Synced - Host": 1,
+          "Synced - First Interactor": 2
+        },
+        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they look away or leave. The host commits all shared changes."
+      }
+    ]
+  },
+  {
+    "Name": "Raids Gold Bolt",
+    "RCVersion": 4,
+    "MobyOClass": 16398,
+    "Length": 4,
+    "States": {
+      "Destroyed": -1,
+      "Active": 0,
+      "Collected": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Index",
+        "DataType": "byte",
+        "Offset": 0,
+        "Hidden": true
+      },
+      {
+        "Name": "Difficulty",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 1,
+        "Options": {
+          "Easy": 0,
+          "Medium": 1,
+          "Hard": 2,
+          "Very Hard": 3
+        }
+      },
+      {
+        "Name": "Blip",
+        "DataType": "Bool",
+        "Offset": 2
+      }
+    ]
+  },
+  {
+    "Name": "Raids Dialog Sequence",
+    "RCVersion": 4,
+    "MobyOClass": 16405,
+    "Length": 64,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Drawing": 2
+    },
+    "Overlay": [
+      {
+        "Name": "General",
+        "DataType": "Label"
+      },
+      {
+        "Name": "NPC Controller",
+        "DataType": "MobyRef",
+        "Offset": 0,
+        "Tooltip": "NPC Controller that owns this sequence. Multiple sequences can share one NPC; its Active Dialog Sequence determines which one players see."
+      },
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 4,
+        "Default": "1",
+        "Options": {
+          "Off": 0,
+          "On": 1
+        },
+        "Tooltip": "Initial availability of this sequence. Off hides the dialog and disables interaction; On allows it to appear when selected by its NPC. Use Moby/Set State targets to turn it Off or On at runtime. Drawing (2) is set automatically while the panel is visible or a shared conversation is active, and returns to On when idle. Moby state conditions can test all three states."
+      },
+      {
+        "Name": "Interaction",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Interact Range",
+        "DataType": "Float",
+        "Offset": 8,
+        "Default": "5",
+        "Min": 0.1,
+        "Tooltip": "Maximum distance in world units between the hero and the NPC controller for this dialog to appear and accept interaction."
+      },
+      {
+        "Name": "Look Angle",
+        "DataType": "Float",
+        "Offset": 12,
+        "Default": "60",
+        "Min": 1,
+        "Max": 89,
+        "Tooltip": "Maximum angle in degrees between the camera's view direction and the dialog anchor. Smaller values require looking more directly at the NPC; larger values allow more room to look around."
+      },
+      {
+        "Name": "Appearance",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Title",
+        "DataType": "VarString",
+        "Offset": 48,
+        "DataSize": 4,
+        "Tooltip": "Speaker name or heading shown in the panel's title bar, such as Clank. Supports the standard text formatting codes. Maximum 63 characters after codes are converted.",
+        "MaxLength": 63
+      },
+      {
+        "Name": "Panel Width",
+        "DataType": "Float",
+        "Offset": 20,
+        "Default": "220",
+        "Min": 120,
+        "Max": 300,
+        "Tooltip": "Panel width in HUD pixels at the reference distance. Height adjusts to fit the current text and button hints. The whole panel scales with camera distance."
+      },
+      {
+        "Name": "Anchor Offset",
+        "DataType": "Vector3",
+        "Offset": 32,
+        "Default": "0|0|1",
+        "Tooltip": "Offset from the NPC controller's position in game-world axes (Z is up). Place the anchor near the character's head; the dialog panel extends above and to its left."
+      },
+      {
+        "Name": "Distance Scaling",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Reference Distance",
+        "DataType": "Float",
+        "Offset": 16,
+        "Default": "8",
+        "Min": 0.1,
+        "Tooltip": "Camera distance from the dialog anchor at which the panel reaches normal size (scale 1), subject to Minimum Scale and Maximum Scale. The panel grows as the camera approaches and shrinks as it moves away until it reaches those limits."
+      },
+      {
+        "Name": "Minimum Scale",
+        "DataType": "Float",
+        "Offset": 24,
+        "Default": "0.4",
+        "Min": 0.1,
+        "Tooltip": "Smallest panel scale as the camera moves away. 1 is normal size; 0.4 is 40% size. Set equal to Maximum Scale for a fixed-size panel."
+      },
+      {
+        "Name": "Maximum Scale",
+        "DataType": "Float",
+        "Offset": 28,
+        "Default": "1.4",
+        "Min": 0.1,
+        "Tooltip": "Largest panel scale as the camera approaches. 1 is normal size; 1.4 is 140% size. Values below Minimum Scale use Minimum Scale instead."
+      },
+      {
+        "Name": "Dialog",
+        "DataType": "Label"
+      },
+      {
+        "Name": "Item Count",
+        "DataType": "Byte",
+        "Offset": 5,
+        "Default": "1",
+        "Min": 1,
+        "Max": 16,
+        "Tooltip": "Number of items to play, starting with the first entry (1-16). Entries beyond this count are ignored."
+      },
+      {
+        "Name": "Items",
+        "DataType": "Struct",
+        "Offset": 64,
+        "DataSize": 28,
+        "Count": 16,
+        "Fields": [
+          {
+            "Name": "Content",
+            "DataType": "Label"
+          },
+          {
+            "Name": "Text",
+            "DataType": "VarString",
+            "Offset": 0,
+            "DataSize": 4,
+            "Tooltip": "Dialog text shown in the body of the panel. Wraps automatically and supports newlines and the standard text formatting codes. Maximum 255 characters after codes are converted.",
+            "MaxLength": 255
+          },
+          {
+            "Name": "Action",
+            "DataType": "Label"
+          },
+          {
+            "Name": "Action Button",
+            "DataType": "Enum",
+            "Offset": 20,
+            "DataSize": 2,
+            "Default": "16384",
+            "Options": {
+              "None": 0,
+              "Cross": 16384,
+              "Square": 32768,
+              "Triangle": 4096,
+              "Circle": 8192
+            },
+            "Tooltip": "Button that submits this item: activates its controller, selects its Next Sequence, and advances or closes the dialog. None disables the submit action for this item."
+          },
+          {
+            "Name": "Action Label",
+            "DataType": "VarString",
+            "Offset": 4,
+            "DataSize": 4,
+            "Tooltip": "Text beside the action button, such as Open Shop or Claim Rewards. Leave blank for Continue, or Close on the final item. Maximum 63 characters after formatting codes are converted.",
+            "MaxLength": 63
+          },
+          {
+            "Name": "Activate Controller",
+            "DataType": "MobyRef",
+            "Offset": 12,
+            "Tooltip": "Optional controller to set to On when the action button is pressed. Can be combined with Next Sequence. The controller follows its own Sync setting: local controllers run on the triggering client, while synced controllers require the host. Shared dialog actions are committed on the host."
+          },
+          {
+            "Name": "Next Sequence",
+            "DataType": "MobyRef",
+            "Offset": 16,
+            "Tooltip": "Optional dialog sequence to select when the action button is pressed. It must belong to the same NPC. Selecting a different sequence starts its first item; leaving empty or selecting this sequence continues to the next item, or closes after the final item."
+          },
+          {
+            "Name": "Quit After Action",
+            "DataType": "Bool",
+            "Offset": 24,
+            "Tooltip": "Close the conversation after the action button runs this item's actions, even when Next Sequence is assigned. Otherwise, continue to the next item or selected sequence. Final items close automatically when no new sequence is selected."
+          },
+          {
+            "Name": "Close",
+            "DataType": "Label"
+          },
+          {
+            "Name": "Close Button",
+            "DataType": "Enum",
+            "Offset": 22,
+            "DataSize": 2,
+            "Default": "0",
+            "Options": {
+              "None": 0,
+              "Cross": 16384,
+              "Square": 32768,
+              "Triangle": 4096,
+              "Circle": 8192
+            },
+            "Tooltip": "Optional button that closes the conversation without running this item's actions. None hides the close hint. Choose a different button from Action Button; if both match, the close button is disabled."
+          },
+          {
+            "Name": "Close Label",
+            "DataType": "VarString",
+            "Offset": 8,
+            "DataSize": 4,
+            "Tooltip": "Text beside the optional close button. Leave blank to show Close. Maximum 63 characters after formatting codes are converted.",
+            "MaxLength": 63
+          }
+        ],
+        "Tooltip": "Dialog items played in order. Only Item Count entries and their actual text are stored in the exported PVars; unused entries remain in the scene for later reuse.",
+        "CountRef": "Item Count"
+      }
+    ]
+  }
+]
