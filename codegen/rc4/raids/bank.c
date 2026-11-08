@@ -53,7 +53,7 @@ struct BankVTable bankVTable = {
   .GetWeaponXP = &bankGetWeaponXP,
   .AddWeaponXP = &bankAddWeaponXP,
   .GetClassXP = &bankGetClassXP,
-  .AddClassXP = &bankAddClassXP,
+  .AddDreadpoints = &bankAddDreadpoints,
   .GetClassLevel = &bankGetClassLevel,
   .GetClassDefinition = &classesGetDefinition,
 };

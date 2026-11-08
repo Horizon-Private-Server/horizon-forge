@@ -93,7 +93,7 @@ void debugmenuAction(int action)
   } else if (action == DEBUGMENU_CLASS_LEVEL) {
     RaidsPlayerClassProgress_t* playerClass = &bank->EquippedClassProgress;
     int level = bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType));
-    bankAddClassXP(bankGetClassXpForLevel(playerClass, level + 1) - bankGetClassXP(playerClass->ClassType), playerClass->ClassType);
+    bankAddDreadpoints(bankGetClassXpForLevel(playerClass, level + 1) - bankGetClassXP(playerClass->ClassType), playerClass->ClassType);
     safe_strcpy(debugmenuState.Message, "Dread Points awarded.", sizeof(debugmenuState.Message));
   } else if (action == DEBUGMENU_BOLTS) {
     u32 amount = 500000;

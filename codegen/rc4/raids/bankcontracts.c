@@ -427,11 +427,6 @@ int bankOnContractActionRemote(void* connection, void* data)
     // summarize only the confirmed payout before merging local changes
     if (processAll) {
       RaidsPlayerAccount_t* account = &bankLocalBank.Account;
-      u64 classXp = 0;
-      int i;
-      for (i = 0; i < BANK_MAX_CLASSES; ++i) {
-        if (account->ClassXp[i] > before->ClassXp[i]) classXp += account->ClassXp[i] - before->ClassXp[i];
-      }
       if (header[2] & RAIDS_CONTRACT_RESULT_SUCCESS) {
         if (header[2] & RAIDS_CONTRACT_RESULT_CLAIMED) {
           snprintf(bankContracts.Summary, sizeof(bankContracts.Summary),
@@ -440,7 +435,7 @@ int bankOnContractActionRemote(void* connection, void* data)
             "Hero XP: +%'llu\x01"
             "Weapon XP: +%.0f",
             account->Bolts > before->Bolts ? account->Bolts - before->Bolts : 0,
-            (unsigned long long)classXp,
+            (unsigned long long)(account->Dreadpoints > before->Dreadpoints ? account->Dreadpoints - before->Dreadpoints : 0),
             (unsigned long long)(account->Experience > before->Experience ? account->Experience - before->Experience : 0),
             account->WeaponExperience > before->WeaponExperience ? account->WeaponExperience - before->WeaponExperience : 0);
           ++bankContracts.SummaryVersion;
@@ -453,15 +448,24 @@ int bankOnContractActionRemote(void* connection, void* data)
     }
 
     // retain combat rewards and spending while the claim was in flight
+    u64 dreadpoints = bankLocalBank.Account.Dreadpoints;
     if (local.Experience > before->Experience) bankAddXP(local.Experience - before->Experience);
     if (local.WeaponExperience > before->WeaponExperience) bankAddWeaponXP(local.WeaponExperience - before->WeaponExperience);
     int i;
     for (i = 0; i < BANK_MAX_CLASSES; ++i) {
-      if (local.ClassXp[i] > before->ClassXp[i]) bankAddClassXP(local.ClassXp[i] - before->ClassXp[i], i);
+      if (local.ClassXp[i] > before->ClassXp[i]) bankAddDreadpoints(local.ClassXp[i] - before->ClassXp[i], i);
     }
+
+    // merge the full dreadpoints delta independently of capped class xp
+    u64 earned = local.Dreadpoints > before->Dreadpoints ? local.Dreadpoints - before->Dreadpoints : 0;
+    u64 remaining = (u64)-1 - dreadpoints;
+    bankLocalBank.Account.Dreadpoints = dreadpoints + (earned > remaining ? remaining : earned);
+    
     s64 bolts = (s64)bankLocalBank.Account.Bolts + (s64)local.Bolts - (s64)before->Bolts;
     bankLocalBank.Account.Bolts = bolts < 0 ? 0 : bolts > (u32)-1 ? (u32)-1 : (u32)bolts;
+    
     bankLocalBank.Account.EquippedClass = local.EquippedClass;
+    
     bankUpdateLocalState(playerGetFromSlot(0));
     bankRequestEquippedClassProgressFromServer();
     bankRequestAllClassProgressFromServer();

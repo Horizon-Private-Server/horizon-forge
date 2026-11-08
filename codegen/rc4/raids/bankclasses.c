@@ -278,20 +278,24 @@ int bankGetClassSkillPoints(RaidsPlayerClassProgress_t* playerClass)
 }
 
 //--------------------------------------------------------------------------
-u64 bankAddClassXP(u64 amount, int classType)
+u64 bankAddDreadpoints(u64 amount, int classType)
 {
   if (!bankHasAccount || classType < 0 || classType >= BANK_MAX_CLASSES || !classesGetDefinition(classType)) return 0;
+  // count the full award before applying the class xp cap
+  u64 remaining = (u64)-1 - bankLocalBank.Account.Dreadpoints;
+  bankLocalBank.Account.Dreadpoints += amount > remaining ? remaining : amount;
+
   RaidsPlayerClassProgress_t playerClass = { .ClassType = classType };
   u64 xp = bankGetClassXP(classType);
   u64 maxXp = bankGetClassXpForLevel(&playerClass, RAIDS_CLASS_MAX_LEVEL);
-  if (!amount || xp >= maxXp) return xp;
+  if (!amount || xp >= maxXp) return bankLocalBank.Account.Dreadpoints;
   int level = bankGetClassLevel(&playerClass, xp);
   if (amount > maxXp - xp) amount = maxXp - xp;
   bankLocalBank.Account.ClassXp[classType] = xp + amount;
 
   int nextLevel = bankGetClassLevel(&playerClass, bankLocalBank.Account.ClassXp[classType]);
   if (nextLevel > level) bankSendAccountToServer();
-  return bankGetClassXP(classType);
+  return bankLocalBank.Account.Dreadpoints;
 }
 
 //--------------------------------------------------------------------------
