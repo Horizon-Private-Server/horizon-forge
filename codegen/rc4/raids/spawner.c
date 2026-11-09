@@ -118,7 +118,7 @@ void spawnerSaveStateUnlink(int idx)
 //--------------------------------------------------------------------------
 void spawnerSaveStateAddMob(Moby* moby, Moby* mobMoby)
 {
-  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED) return;
+  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED || moby->State == SPAWNER_STATE_RESETTING) return;
 
   int idx = spawnerSaveStateFreeHead;
 
@@ -443,6 +443,7 @@ int spawnerGetRandomSpawnPoint(Moby* moby, int mobParamsIdx, VECTOR outPos, floa
 //--------------------------------------------------------------------------
 int spawnerSpawn(Moby* moby, int mobParamsIdx, int fromUid)
 {
+  if (moby->State == SPAWNER_STATE_RESETTING) return 0;
   if (!MapConfig.Functions.ModeTryCreateMobFunc) return 0;
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
   struct SpawnerMobParams* mobParams = &pvars->SpawnableMobParam[mobParamsIdx];
@@ -594,6 +595,19 @@ void spawnerOnStateChanged(Moby* moby)
 
   switch (moby->State)
   {
+    case SPAWNER_STATE_RESETTING:
+    {
+      // cancel queued spawns and saved mobs, keeping counts until destruction finishes
+      int i, count = 0;
+      for (i = 0; i < spawnerSpawnRequestsCount; ++i) {
+        if (spawnerSpawnRequests[i].Spawner != moby) {
+          spawnerSpawnRequests[count++] = spawnerSpawnRequests[i];
+        }
+      }
+      spawnerSpawnRequestsCount = count;
+      spawnerSaveStateClear(moby);
+      break;
+    }
     case SPAWNER_STATE_COMPLETED:
     case SPAWNER_STATE_DEACTIVATED:
     {
@@ -652,12 +666,26 @@ void spawnerUpdate(Moby* moby)
 
   if (!gameAmIHost()) return;
 
+  // wait for existing mobs and in-flight spawn events before returning to off
+  if (moby->State == SPAWNER_STATE_RESETTING) {
+    if (pvars->State.NumTotalAlive > 0) return;
+
+    Moby* child = mobyListGetStart();
+    Moby* end = mobyListGetEnd();
+    for (; child < end; ++child) {
+      if (child->PParent == moby && !mobyIsDestroyed(child) && mobyIsMob(child)) return;
+    }
+
+    spawnerBroadcastNewState(moby, SPAWNER_STATE_DEACTIVATED);
+    return;
+  }
+
   // add delay after game loads before spawners start spawning
   // to try and mitigate lag/crashing at the start
   if (spawnerInitializedTicks) return;
 
   // check if completed
-  if (moby->State != SPAWNER_STATE_COMPLETED && spawnerIsCompleted(moby)) {
+  if (moby->State != SPAWNER_STATE_DEACTIVATED && moby->State != SPAWNER_STATE_COMPLETED && spawnerIsCompleted(moby)) {
     DLOG(moby, "spawner %08X completed\n", (u32)moby);
     spawnerBroadcastNewState(moby, SPAWNER_STATE_COMPLETED);
     return;
@@ -711,8 +739,8 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
   // force path graph
   childPVars->MobVars.MoveVars.PathGraphIdx = pvars->PathGraphIdx;
 
-  // destroy if spawner has completed
-  if (moby->State == SPAWNER_STATE_COMPLETED) {
+  // destroy if spawner has completed or is resetting
+  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_RESETTING) {
     spawnerDestroyMob(moby, childMoby, userdata, 1, 0);
     return;
   }
@@ -1120,6 +1148,8 @@ void spawnerStart(void)
     struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
     struct MobCreateArgs mobCreateArgs;
     memcpy(&mobCreateArgs, &request->SpawnArgs, sizeof(struct MobCreateArgs));
+
+    if (moby->State == SPAWNER_STATE_RESETTING) continue;
 
     // respawn mob bypasses spawn logic
     int isRespawn = mobCreateArgs.SpawnFromUID > 0;

@@ -9,6 +9,7 @@
       "Off": 0,
       "Paused": 1,
       "On": 2,
+      "Reset": 3,
       "Complete": 127
     },
     "Overlay": [
