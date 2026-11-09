@@ -185,6 +185,7 @@ int dialogSequenceInRange(Moby* npc, Player* player)
   struct NpcDialogState* state = dialogSequenceGetNpc(npc);
   struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
 
+  // proximity follows the hero independently of the camera
   return sequence && sequence->Npc == npc && player && !playerIsDead(player)
     && state->ActiveSequence->State != DIALOGSEQUENCE_STATE_OFF && sequence->Count
     && vector_distance(player->PlayerPosition, npc->Position) <= sequence->Range;
@@ -371,6 +372,35 @@ int dialogSequenceIsActive(Moby* sequence)
 }
 
 //--------------------------------------------------------------------------
+Moby* dialogSequenceGetTarget(Moby* sequence)
+{
+  struct DialogSequencePVar* pvars = dialogSequenceGet(sequence);
+  struct NpcDialogState* state = pvars ? dialogSequenceGetNpc(pvars->Npc) : NULL;
+  if (!state || state->ActiveSequence != sequence || state->Closed || !dialogSequenceIsActive(sequence))
+    return NULL;
+
+  Player* player = NULL;
+  if (state->Mode == NPC_DIALOG_SYNC_HOST) {
+    // resolve the host even before the first button press
+    int i;
+    for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+      Player* candidate = playerGetFromIndex(i);
+      if (playerIsValid(candidate) && dialogSequenceCanDrive(state, candidate)) {
+        player = candidate;
+        break;
+      }
+    }
+  } else if (state->Mode == NPC_DIALOG_SYNC_FIRST_INTERACTOR && state->PlayerId >= 0) {
+    player = playerGetFromIndex(state->PlayerId);
+  } else {
+    // unclaimed conversations face the local player viewing the panel
+    player = playerGetFromSlot(0);
+  }
+
+  return playerIsValid(player) && !playerIsDead(player) ? playerGetTargetMoby(player) : NULL;
+}
+
+//--------------------------------------------------------------------------
 int dialogSequenceShouldDraw(Moby* sequence)
 {
   struct DialogSequencePVar* pvars = dialogSequenceGet(sequence);
@@ -433,10 +463,13 @@ Moby* dialogSequenceFindFocus(void)
       float score = facing - vector_distance(player->PlayerPosition, npc->Position) * 0.002f;
       int x, y;
 
-      // require the look angle, screen projection, and clear line of sight
+      // keep the look angle and line of sight relative to the camera
       if (facing >= cosf(sequence->LookAngle * MATH_DEG2RAD)
           && score > bestScore && gfxWorldSpaceToScreenSpace(anchor, &x, &y)) {
-        if (!CollLine_Fix(camera->pos, anchor, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, npc, NULL)) {
+        // ignore the hero when the camera passes through them during aiming
+        int blocked = CollLine_Fix(camera->pos, anchor, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, player->PlayerMoby, NULL);
+        Moby* hit = blocked ? CollLine_Fix_GetHitMoby() : NULL;
+        if (!blocked || (hit && (hit == npc || hit == npcGetPVars(npc)->Parameters.NpcMoby))) {
           best = npc;
           bestScore = score;
         }
@@ -468,7 +501,7 @@ void dialogSequenceTick(void)
 
       // suppress hero actions while the dialog has interactions
       if (item->ActionButton || item->CloseButton)
-        player->timers.noInput = 1;
+        player->timers.noInput = 3;
 
       if (item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
         dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_CLOSE);
@@ -535,34 +568,12 @@ char dialogSequenceButtonGlyph(u16 button)
 }
 
 //--------------------------------------------------------------------------
-int dialogSequenceTextLines(char* text, float width, float scale)
+float dialogSequenceTextHeight(char* text, float width, float scale)
 {
-  int lines = 1;
-  int lineStart = 0;
-  int lastSpace = -1;
-  int i;
-
-  for (i = 0; text[i]; ++i) {
-    // preserve explicit line breaks
-    if (text[i] == '\x01') {
-      ++lines;
-      lineStart = i + 1;
-      lastSpace = -1;
-      continue;
-    }
-
-    // wrap at the last space when the line exceeds the available width
-    if (text[i] == ' ')
-      lastSpace = i;
-
-    if (gfxGetFontWidth(text + lineStart, i - lineStart + 1, scale) > width) {
-      ++lines;
-      lineStart = lastSpace >= lineStart ? lastSpace + 1 : i;
-      lastSpace = -1;
-    }
-  }
-
-  return lines;
+  // use the renderer's wrapping, line spacing, and formatting without drawing
+  return gfxHelperDrawTextWindow(0, 0, 0, 0, width, SCREEN_HEIGHT, 0, 0, scale, 0,
+    text, -1, TEXT_ALIGN_TOPLEFT, FONT_WINDOW_FLAGS_NO_DRAW | FONT_WINDOW_FLAGS_NO_SCISSOR,
+    COMMON_DZO_DRAW_NONE);
 }
 
 //--------------------------------------------------------------------------
@@ -588,22 +599,36 @@ void dialogSequenceDraw(void)
   if (!gfxWorldSpaceToScreenSpace(anchor, &x, &y))
     return;
 
+  // reserve interaction hints for the player driving the dialog
+  int interactive = dialogSequenceCanDrive(state, playerGetFromSlot(0));
+  int footer = interactive && (item->ActionButton || item->CloseButton);
+  float footerSize = footer ? (item->ActionButton && item->CloseButton ? 28 : 16) : 0;
+
   // scale the panel by distance and measure the wrapped text
   float minScale = sequence->MinScale > 0 ? sequence->MinScale : 0.4f;
   float maxScale = maxf(minScale, sequence->MaxScale > 0 ? sequence->MaxScale : 1.4f);
   float scale = clamp(sequence->ReferenceDistance / maxf(0.1f, vector_distance(camera->pos, anchor)), minScale, maxScale);
-  float width = clamp(sequence->Width, 120, 300) * scale;
+  float baseWidth = clamp(sequence->Width, 120, 300);
+  // leave room for the frame, margins, and at least one line at large scales
+  scale = minf(scale, minf((SCREEN_WIDTH - 16) / baseWidth, (SCREEN_HEIGHT - 16) / (52 + footerSize)));
+  float width = baseWidth * scale;
   float padding = 6 * scale;
+  float textPadding = 4 * scale;
   float titleHeight = 16 * scale;
   float textScale = 0.65f * scale;
-  int lines = dialogSequenceTextLines(item->Text, width - 2*padding, textScale);
+  float bodyTextScale = textScale;
+  float textWidth = floorf(width - 2*padding - 2*textPadding);
+  float textHeight = dialogSequenceTextHeight(item->Text, textWidth, bodyTextScale);
+  float footerHeight = footerSize * scale;
+  float maxTextHeight = SCREEN_HEIGHT - 16 - titleHeight - footerHeight - 2*padding - 2*textPadding;
 
-  // reserve interaction hints for the player driving the dialog
-  int interactive = dialogSequenceCanDrive(state, playerGetFromSlot(0));
-  int footer = interactive && (item->ActionButton || item->CloseButton);
-  float bodyHeight = lines*12*scale + 2*padding;
-  float footerHeight = footer ? (item->ActionButton && item->CloseButton ? 28 : 16)*scale : 0;
-  float height = minf(titleHeight + bodyHeight + footerHeight, SCREEN_HEIGHT - 16);
+  // fit tall paragraphs before sizing the panel so the bottom margin survives
+  while (textHeight > maxTextHeight) {
+    bodyTextScale *= 0.9f;
+    textHeight = dialogSequenceTextHeight(item->Text, textWidth, bodyTextScale);
+  }
+  float bodyHeight = textHeight + 2*textPadding;
+  float height = titleHeight + bodyHeight + footerHeight + 2*padding;
 
   // place above and to the left of the npc, keeping the panel on screen
   float left = clamp(x - width - 8*scale, 8, SCREEN_WIDTH - width - 8);
@@ -620,10 +645,12 @@ void dialogSequenceDraw(void)
   // draw the shadowed text background and wrapped dialog text
   Window_t body;
   windowCreateFrom(&body, &window, padding, titleHeight + padding, width - 2*padding,
-    height - titleHeight - footerHeight - 2*padding, TEXT_ALIGN_TOPLEFT);
-  menuDrawShadowedBoxEx(&body, -2*scale, -2*scale, body.Width + 4*scale, body.Height + 4*scale,
+    bodyHeight, TEXT_ALIGN_TOPLEFT);
+  menuDrawShadowedBoxEx(&body, 0, 0, body.Width, body.Height,
     RAIDS_MENU_OPTION_COLOR, 2*scale, scale);
-  windowDrawTextWindow(&body, TEXT_ALIGN_TOPLEFT, 2, 2, textScale,
+  Window_t text;
+  windowCreateFrom(&text, &body, textPadding, textPadding, textWidth, textHeight, TEXT_ALIGN_TOPLEFT);
+  windowDrawTextWindow(&text, TEXT_ALIGN_TOPLEFT, 0, 0, bodyTextScale,
     RAIDS_MENU_TEXT_COLOR, item->Text, -1, TEXT_ALIGN_TOPLEFT);
 
   // draw interaction hints

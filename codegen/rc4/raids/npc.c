@@ -451,11 +451,19 @@ void npcOnStateUpdate(Moby* moby, struct MobStateUpdateEventArgs* e)
 //--------------------------------------------------------------------------
 Moby* npcGetNextTarget(Moby* moby)
 {
+  struct NpcPVar* pvars = npcGetPVars(moby);
+
+  if (moby->State == NPC_STATE_OFF || moby->State == NPC_STATE_DIE)
+    return NULL;
+
+  // conversations override the configured target and normal movement state
+  if (dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
+    return dialogSequenceGetTarget(pvars->Dialog.ActiveSequence);
+
   // check state if we should have a target
   if (moby->State != NPC_STATE_LOOK_AT_TARGET && moby->State != NPC_STATE_WALK_TO_TARGET)
     return NULL;
 
-  struct NpcPVar* pvars = npcGetPVars(moby);
   if (pvars->Parameters.TargetMoby) return pvars->Parameters.TargetMoby;
 
   return NULL;
@@ -622,6 +630,10 @@ void npcDoAction(Moby* moby)
 		case NPC_ACTION_LOOK_AT_TARGET:
     case NPC_ACTION_TALK:
     {
+      // resolve locally each frame for independent conversations and driver changes
+      if (dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
+        target = dialogSequenceGetTarget(pvars->Dialog.ActiveSequence);
+        
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);

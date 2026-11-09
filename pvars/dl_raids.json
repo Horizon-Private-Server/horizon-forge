@@ -435,6 +435,36 @@
         "Tooltip": "Optional voicebox that drives the Talking animation while its state is Playing. The NPC keeps facing its target and resumes its normal behavior when playback ends."
       },
       {
+        "Name": "Dialogue",
+        "DataType": "Label",
+        "Offset": 1120
+      },
+      {
+        "Name": "Default Dialogue Sequence",
+        "DataType": "MobyRef",
+        "Offset": 1120,
+        "Tooltip": "Sequence used when this NPC is initialized, unless an Active Dialogue Sequence override is assigned. The sequence must reference this NPC controller."
+      },
+      {
+        "Name": "Active Dialogue Sequence",
+        "DataType": "MobyRef",
+        "Offset": 1124,
+        "Tooltip": "Optional initial override for Default Dialogue Sequence, and the NPC's current selection at runtime. Use an NPC/Set Dialogue Sequence controller target to change it. Selecting a different sequence starts its first item; clearing the selection hides dialogue."
+      },
+      {
+        "Name": "Dialogue Mode",
+        "DataType": "Enum",
+        "Offset": 1128,
+        "DataSize": 1,
+        "Default": "0",
+        "Options": {
+          "Local": 0,
+          "Synced - Host": 1,
+          "Synced - First Interactor": 2
+        },
+        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they look away or leave. The host commits all shared changes. While a dialogue sequence is active, the NPC faces the local player, host, or first interactor according to this mode."
+      },
+      {
         "Name": "Movement",
         "DataType": "Label"
       },
@@ -716,36 +746,6 @@
             "Offset": 8
           }
         ]
-      },
-      {
-        "Name": "Dialog",
-        "DataType": "Label",
-        "Offset": 1120
-      },
-      {
-        "Name": "Default Dialog Sequence",
-        "DataType": "MobyRef",
-        "Offset": 1120,
-        "Tooltip": "Sequence used when this NPC is initialized, unless an Active Dialog Sequence override is assigned. The sequence must reference this NPC controller."
-      },
-      {
-        "Name": "Active Dialog Sequence",
-        "DataType": "MobyRef",
-        "Offset": 1124,
-        "Tooltip": "Optional initial override for Default Dialog Sequence, and the NPC's current selection at runtime. Use an NPC/Set Dialog Sequence controller target to change it. Selecting a different sequence starts its first item; clearing the selection hides dialog."
-      },
-      {
-        "Name": "Dialog Mode",
-        "DataType": "Enum",
-        "Offset": 1128,
-        "DataSize": 1,
-        "Default": "0",
-        "Options": {
-          "Local": 0,
-          "Synced - Host": 1,
-          "Synced - First Interactor": 2
-        },
-        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they look away or leave. The host commits all shared changes."
       }
     ]
   },
@@ -786,7 +786,7 @@
     ]
   },
   {
-    "Name": "Raids Dialog Sequence",
+    "Name": "Dialogue Sequence",
     "RCVersion": 4,
     "MobyOClass": 16405,
     "Length": 64,
@@ -805,7 +805,7 @@
         "Name": "NPC Controller",
         "DataType": "MobyRef",
         "Offset": 0,
-        "Tooltip": "NPC Controller that owns this sequence. Multiple sequences can share one NPC; its Active Dialog Sequence determines which one players see."
+        "Tooltip": "NPC Controller that owns this sequence. Multiple sequences can share one NPC; its Active Dialogue Sequence determines which one players see."
       },
       {
         "Name": "Default State",
@@ -817,7 +817,7 @@
           "Off": 0,
           "On": 1
         },
-        "Tooltip": "Initial availability of this sequence. Off hides the dialog and disables interaction; On allows it to appear when selected by its NPC. Use Moby/Set State targets to turn it Off or On at runtime. Drawing (2) is set automatically while the panel is visible or a shared conversation is active, and returns to On when idle. Moby state conditions can test all three states."
+        "Tooltip": "Initial availability of this sequence. Off hides the dialogue and disables interaction; On allows it to appear when selected by its NPC. Use Moby/Set State targets to turn it Off or On at runtime. Drawing (2) is set automatically while the panel is visible or a shared conversation is active, and returns to On when idle. Moby state conditions can test all three states."
       },
       {
         "Name": "Interaction",
@@ -829,7 +829,7 @@
         "Offset": 8,
         "Default": "5",
         "Min": 0.1,
-        "Tooltip": "Maximum distance in world units between the hero and the NPC controller for this dialog to appear and accept interaction."
+        "Tooltip": "Maximum distance in world units between the hero and the NPC controller for this dialogue to appear and accept interaction."
       },
       {
         "Name": "Look Angle",
@@ -838,7 +838,7 @@
         "Default": "60",
         "Min": 1,
         "Max": 89,
-        "Tooltip": "Maximum angle in degrees between the camera's view direction and the dialog anchor. Smaller values require looking more directly at the NPC; larger values allow more room to look around."
+        "Tooltip": "Maximum angle in degrees between the camera's view direction and the dialogue anchor. Smaller values require looking more directly at the NPC; larger values allow more room to look around."
       },
       {
         "Name": "Appearance",
@@ -866,7 +866,7 @@
         "DataType": "Vector3",
         "Offset": 32,
         "Default": "0|0|1",
-        "Tooltip": "Offset from the NPC controller's position in game-world axes (Z is up). Place the anchor near the character's head; the dialog panel extends above and to its left."
+        "Tooltip": "Offset from the NPC controller's position in game-world axes (Z is up). Place the anchor near the character's head; the dialogue panel extends above and to its left."
       },
       {
         "Name": "Distance Scaling",
@@ -878,7 +878,7 @@
         "Offset": 16,
         "Default": "8",
         "Min": 0.1,
-        "Tooltip": "Camera distance from the dialog anchor at which the panel reaches normal size (scale 1), subject to Minimum Scale and Maximum Scale. The panel grows as the camera approaches and shrinks as it moves away until it reaches those limits."
+        "Tooltip": "Camera distance from the dialogue anchor at which the panel reaches normal size (scale 1), subject to Minimum Scale and Maximum Scale. The panel grows as the camera approaches and shrinks as it moves away until it reaches those limits."
       },
       {
         "Name": "Minimum Scale",
@@ -897,7 +897,7 @@
         "Tooltip": "Largest panel scale as the camera approaches. 1 is normal size; 1.4 is 140% size. Values below Minimum Scale use Minimum Scale instead."
       },
       {
-        "Name": "Dialog",
+        "Name": "Dialogue",
         "DataType": "Label"
       },
       {
@@ -925,7 +925,7 @@
             "DataType": "VarString",
             "Offset": 0,
             "DataSize": 4,
-            "Tooltip": "Dialog text shown in the body of the panel. Wraps automatically and supports newlines and the standard text formatting codes. Maximum 255 characters after codes are converted.",
+            "Tooltip": "Dialogue text shown in the body of the panel. Wraps automatically and supports newlines and the standard text formatting codes. Maximum 255 characters after codes are converted.",
             "MaxLength": 255
           },
           {
@@ -945,7 +945,7 @@
               "Triangle": 4096,
               "Circle": 8192
             },
-            "Tooltip": "Button that submits this item: activates its controller, selects its Next Sequence, and advances or closes the dialog. None disables the submit action for this item."
+            "Tooltip": "Button that submits this item: activates its controller, selects its Next Sequence, and advances or closes the dialogue. None disables the submit action for this item."
           },
           {
             "Name": "Action Label",
@@ -959,13 +959,13 @@
             "Name": "Activate Controller",
             "DataType": "MobyRef",
             "Offset": 12,
-            "Tooltip": "Optional controller to set to On when the action button is pressed. Can be combined with Next Sequence. The controller follows its own Sync setting: local controllers run on the triggering client, while synced controllers require the host. Shared dialog actions are committed on the host."
+            "Tooltip": "Optional controller to set to On when the action button is pressed. Can be combined with Next Sequence. The controller follows its own Sync setting: local controllers run on the triggering client, while synced controllers require the host. Shared dialogue actions are committed on the host."
           },
           {
             "Name": "Next Sequence",
             "DataType": "MobyRef",
             "Offset": 16,
-            "Tooltip": "Optional dialog sequence to select when the action button is pressed. It must belong to the same NPC. Selecting a different sequence starts its first item; leaving empty or selecting this sequence continues to the next item, or closes after the final item."
+            "Tooltip": "Optional dialogue sequence to select when the action button is pressed. It must belong to the same NPC. Selecting a different sequence starts its first item; leaving empty or selecting this sequence continues to the next item, or closes after the final item."
           },
           {
             "Name": "Quit After Action",
@@ -1001,7 +1001,7 @@
             "MaxLength": 63
           }
         ],
-        "Tooltip": "Dialog items played in order. Only Item Count entries and their actual text are stored in the exported PVars; unused entries remain in the scene for later reuse.",
+        "Tooltip": "Dialogue items played in order. Only Item Count entries and their actual text are stored in the exported PVars; unused entries remain in the scene for later reuse.",
         "CountRef": "Item Count"
       }
     ]
