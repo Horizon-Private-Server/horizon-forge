@@ -1133,6 +1133,26 @@ int controllerControlUpdateChallenge(Moby* moby, struct ControllerTarget* target
 }
 
 //--------------------------------------------------------------------------
+int controllerControlSetZoneDifficulty(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  if (!MapConfig.State) return 0;
+
+  int zoneIdx = target->Zone.ZoneIdx;
+  int difficulty = target->Zone.Difficulty;
+  if (zoneIdx < 0 || zoneIdx >= mapDifficultyZonesCount) return 0;
+  if (difficulty < 0 || difficulty >= RAIDS_DIFFICULTY_COUNT) return 0;
+  if (mapDifficultyZones[zoneIdx].Difficulty == difficulty) return 0;
+
+  mapDifficultyZones[zoneIdx].Difficulty = difficulty;
+  DLOG(moby, "set zone %d difficulty to %d\n", zoneIdx, difficulty);
+  return 1;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateCounter(Moby* moby, struct ControllerTarget* target)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -1195,6 +1215,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_MUSIC_TRACK: changed += controllerControlSetMusicTrack(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY: changed += controllerControlSetZoneDifficulty(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO: changed += controllerControlVoiceboxStopAfterCurrentAudio(moby, &pvars->Targets[i]); break;
     }

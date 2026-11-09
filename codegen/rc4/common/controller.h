@@ -121,6 +121,7 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO,
   CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION,
   CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE,
+  CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY,
 };
 
 struct ControllerRuntimeState
@@ -332,6 +333,12 @@ struct ControllerTarget
     struct {
       int ChallengeIdx;
     } Challenge;
+
+    // difficulty zone
+    struct {
+      int ZoneIdx;
+      int Difficulty;
+    } Zone;
 
     // counter moby
     struct {

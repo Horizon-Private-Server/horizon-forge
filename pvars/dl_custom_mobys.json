@@ -943,6 +943,7 @@
               "Player/Respawn": 10,
               "Player/Teleport": 19,
               "Update Counter": 18,
+              "Zone/Set Difficulty": 24,
               "Custom Function": 22
             }
           },
@@ -953,6 +954,28 @@
             "Offset": 1,
             "DataSize": 1,
             "Default": 63
+          },
+          {
+            "Name": "Zone",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "OptionsLookupKey": "RaidsZones",
+            "Tooltip": "Active zone to update. Uses the same zone order as map export.",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "24" }
+            ]
+          },
+          {
+            "Name": "Zone Difficulty",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "OptionsLookupKey": "RaidsDifficulty",
+            "Tooltip": "New difficulty for this zone, from 1 to 5 stars.",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "24" }
+            ]
           },
           {
             "Name": "Moby",

@@ -130,6 +130,11 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         return GetDefinitionOptions(GetChallenges().Select(x => x.Name).ToList());
     }
 
+    public Dictionary<string, long> GetZoneOptions()
+    {
+        return GetDefinitionOptions(GetZones().Select(x => x.Name).ToList());
+    }
+
     private static Dictionary<string, long> GetDefinitionOptions(List<string> names, bool asMask = false, bool includeNone = false)
     {
         var options = new Dictionary<string, long>();

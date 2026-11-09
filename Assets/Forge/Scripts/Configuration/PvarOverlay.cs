@@ -978,6 +978,11 @@ public class PvarOverlayDef
 
             return options;
         }
+        else if (key == "raidszones")
+        {
+            var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
+            return raidsData ? raidsData.GetZoneOptions() : new Dictionary<string, long>();
+        }
         else if (key == "raidsmobs")
         {
             var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
