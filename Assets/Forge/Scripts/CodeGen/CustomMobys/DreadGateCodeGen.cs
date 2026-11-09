@@ -27,8 +27,8 @@ public static class DreadGateCodeGen
             using var writer = new BinaryWriter(new MemoryStream(gate.PVars, true));
             writer.BaseStream.Position = 1;
             writer.Write(new byte[3]);
-            writer.BaseStream.Position = 8;
-            writer.Write(new byte[8]);
+            writer.BaseStream.Position = 12;
+            writer.Write(new byte[4]);
             writer.Write(center.x);
             writer.Write(center.y);
             writer.Write(center.z);
@@ -50,9 +50,12 @@ public static class DreadGateCodeGen
 
     private static void Validate(Moby gate)
     {
-        var seconds = gate.GetPVarValue<float>(".Transition Seconds");
-        if (seconds < 0 || float.IsNaN(seconds) || float.IsInfinity(seconds))
-            throw new InvalidOperationException($"Dread Gate '{gate.name}' needs finite, nonnegative Transition Seconds.");
+        foreach (var path in new[] { ".Opening Seconds", ".Closing Seconds" })
+        {
+            var seconds = gate.GetPVarValue<float>(path);
+            if (seconds < 0 || float.IsNaN(seconds) || float.IsInfinity(seconds))
+                throw new InvalidOperationException($"Dread Gate '{gate.name}' needs finite, nonnegative {path.Substring(1)}.");
+        }
     }
 
     private static Bounds GetClosedBounds()

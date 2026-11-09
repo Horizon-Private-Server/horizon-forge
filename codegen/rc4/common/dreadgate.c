@@ -63,7 +63,8 @@ float dreadGateGetProgress(struct DreadGateRuntime* runtime, int time)
     return runtime->StartProgress;
 
   float target = runtime->AppliedState == DREAD_GATE_OPEN ? 1 : 0;
-  if (pvars->TransitionSeconds <= 0)
+  float seconds = runtime->AppliedState == DREAD_GATE_OPEN ? pvars->OpeningSeconds : pvars->ClosingSeconds;
+  if (seconds <= 0)
     return target;
 
   // continue from the last state change so reversals preserve the current pose
@@ -71,7 +72,7 @@ float dreadGateGetProgress(struct DreadGateRuntime* runtime, int time)
   if (elapsed < 0)
     elapsed = 0;
 
-  float step = elapsed / pvars->TransitionSeconds;
+  float step = elapsed / seconds;
   return target > runtime->StartProgress
     ? minf(target, runtime->StartProgress + step)
     : maxf(target, runtime->StartProgress - step);

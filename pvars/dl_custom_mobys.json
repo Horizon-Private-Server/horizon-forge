@@ -22,12 +22,20 @@
         "Tooltip": "Initial state. Set this moby's state with a Controller/Moby Set State target. Open and Closed animate the gate while retaining solid collision on the remaining panel. Disabled hides the model and disables collision; enabling it resumes from its previous pose. Enable Dread Gate in Common Code Gen."
       },
       {
-        "Name": "Transition Seconds",
+        "Name": "Opening Seconds",
         "DataType": "Float",
         "Offset": 4,
         "Default": 1,
         "Min": 0,
-        "Tooltip": "Time for a complete opening or closing. Closing plays the transition animation backwards. Reversing mid-transition continues smoothly from the current pose. Zero snaps directly to the requested pose."
+        "Tooltip": "Time to open fully from closed. Reversing mid-transition continues smoothly from the current pose. Zero opens instantly."
+      },
+      {
+        "Name": "Closing Seconds",
+        "DataType": "Float",
+        "Offset": 8,
+        "Default": 1,
+        "Min": 0,
+        "Tooltip": "Time to close fully from open. Closing plays the transition animation backwards. Reversing mid-transition continues smoothly from the current pose. Zero closes instantly."
       }
     ]
   },

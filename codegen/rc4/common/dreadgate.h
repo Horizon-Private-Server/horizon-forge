@@ -45,8 +45,9 @@ struct DreadGatePVar
 {
   u8 DefaultState;
   u8 Reserved0[3];
-  float TransitionSeconds;
-  u8 Reserved1[8];
+  float OpeningSeconds;
+  float ClosingSeconds;
+  u8 Reserved1[4];
   // internal closed geometry bounds populated by codegen
   VECTOR ClosedCenter;
   VECTOR ClosedSize;
