@@ -745,6 +745,15 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
   Moby* targetMoby = target->Moby.Moby;
   if (!targetMoby || mobyIsDestroyed(targetMoby)) return 0;
 
+  if (target->TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER) {
+    Moby* counterMoby = target->Moby.CounterMoby;
+    if (!counterMoby || !counterMoby->PVar || mobyIsDestroyed(counterMoby) || counterMoby->OClass != COUNTER_MOBY_OCLASS) return 0;
+
+    float value = *(float*)counterMoby->PVar;
+    if (!(value >= -1 && value <= 127)) return 0;
+    state = (int)value;
+  }
+
   if (target->TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE)
     state += targetMoby->State;
 
@@ -1230,6 +1239,7 @@ int controllerIterate(Moby* moby)
     switch (pvars->Targets[i].TargetUpdateType) {
       case CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION: changed += controllerCustomTarget(moby, i); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ANIMATION: changed += controllerControlMobyAnimation(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ENABLED: changed += controllerControlMobyEnabled(moby, &pvars->Targets[i]); break;
@@ -1431,6 +1441,12 @@ void controllerOnGuberCreated(Moby* moby)
       {
         pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
         pvars->Targets[i].Moby.TargetSequenceMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.TargetSequenceMoby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER:
+      {
+        pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
+        pvars->Targets[i].Moby.CounterMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.CounterMoby);
         break;
       }
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET:

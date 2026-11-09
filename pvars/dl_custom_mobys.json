@@ -940,6 +940,7 @@
               "Mission/Set Completed": 11,
               "Mission/Set Failed": 16,
               "Moby/Set State": 1,
+              "Moby/Set State From Counter": 26,
               "Moby/Add to State": 5,
               "Moby/Set Animation": 2,
               "Moby/Set Enabled": 3,
@@ -993,7 +994,16 @@
             "DataType": "MobyRef",
             "Offset": 4,
             "DisplayIf": [
-              { "Field": "Type", "Op": "in", "Values": [ "1", "2", "3", "5", "18" ] }
+              { "Field": "Type", "Op": "in", "Values": [ "1", "2", "3", "5", "18", "26" ] }
+            ]
+          },
+          {
+            "Name": "Counter Moby",
+            "DataType": "MobyRef",
+            "Offset": 8,
+            "Tooltip": "Counter whose value sets the target moby's state. Fractional values are truncated. Values outside -1 to 127 are ignored; -1 destroys the target.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "26" }
             ]
           },
           {

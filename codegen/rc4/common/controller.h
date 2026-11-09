@@ -123,6 +123,7 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE,
   CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY,
   CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED,
+  CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER,
 };
 
 struct ControllerRuntimeState
@@ -278,6 +279,9 @@ struct ControllerTarget
         };
         struct {
           Moby* TargetSequenceMoby;
+        };
+        struct {
+          Moby* CounterMoby;
         };
       };
     } Moby;
