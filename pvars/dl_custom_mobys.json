@@ -836,6 +836,7 @@
           {
             "Name": "Include Where",
             "DataType": "Mask",
+            "DataSize": 1,
             "Offset": 10,
             "Default": 3,
             "Options": {
@@ -849,6 +850,7 @@
           {
             "Name": "Match",
             "DataType": "Mask",
+            "DataSize": 2,
             "Offset": 8,
             "Default": 0,
             "Options": {
