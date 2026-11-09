@@ -27,6 +27,7 @@
 #include <libdl/ui.h>
 #include <libdl/graphics.h>
 #include <libdl/spawnpoint.h>
+#include <libdl/collision.h>
 #include <libdl/color.h>
 #include <libdl/utils.h>
 #include <libdl/random.h>
@@ -984,6 +985,58 @@ int controllerControlRespawnPlayer(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
+int controllerControlTeleportPlayer(Moby* moby, struct ControllerTarget* target)
+{
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  int mask = target->TeleportPlayer.PlayerMask;
+  int cuboidIdx = target->TeleportPlayer.CuboidIdx;
+  if (!mask || cuboidIdx < 0 || cuboidIdx >= spawnPointGetCount()) return 0;
+
+  SpawnPoint* cuboid = spawnPointGet(cuboidIdx);
+  if (!cuboid) return 0;
+
+  Player* triggeredPlayer = mobyGetPlayer(pvars->State.TriggeredByMoby);
+  int i, count = 0;
+  int acceptsHost = (mask & CONTROLLER_PLAYER_MASK_HOST) && controllerAmIOwner(moby);
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (!playerIsValid(player) || playerIsDead(player)) continue;
+    if (target->TeleportPlayer.TriggeredOnly && player != triggeredPlayer) continue;
+
+    int bit = 1 << i;
+    if ((mask & bit) || (acceptsHost && player->IsLocal)) {
+      ++count;
+      
+      // local teleports send the normal warp update to other clients
+      if (player->IsLocal) {
+        VECTOR position = {randRange(-1, 1), randRange(-1, 1), randRange(-1, 1), 0};
+        vector_apply(position, position, cuboid->M0);
+
+        if (target->TeleportPlayer.SnapToGround) {
+          VECTOR from, to;
+          vector_copy(from, position);
+          vector_copy(to, position);
+
+          // cover the cuboid's full vertical bounds, including tilted cuboids
+          float height = fabsf(cuboid->M0[2]) + fabsf(cuboid->M0[6]) + fabsf(cuboid->M0[10]);
+          from[2] = cuboid->M0[14] + height + 0.1f;
+          to[2] = cuboid->M0[14] - height - 0.1f;
+          if (CollLine_Fix(from, to, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, player->PlayerMoby, NULL)) {
+            float* hit = CollLine_Fix_GetHitPosition();
+            if (spawnPointIsPointInside(cuboid, hit, NULL))
+              position[2] = hit[2] + 0.1f;
+          }
+        }
+
+        playerSetPosRot(player, position, &cuboid->M1[12]);
+      }
+    }
+  }
+
+  return count;
+}
+
+//--------------------------------------------------------------------------
 int controllerControlSetPlayerRespawningAllowed(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1252,6 +1305,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_AMMO: changed += controllerControlGivePlayerAmmo(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_HEALTH: changed += controllerControlGivePlayerHealth(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_RESPAWN: changed += controllerControlRespawnPlayer(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_TELEPORT_PLAYER: changed += controllerControlTeleportPlayer(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED: changed += controllerControlSetPlayerRespawningAllowed(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_COMPLETE_MISSION: changed += controllerControlCompleteMission(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_FAIL_MISSION: changed += controllerControlFailMission(moby, &pvars->Targets[i]); break;

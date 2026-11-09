@@ -116,8 +116,8 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_FAIL_MISSION,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER,
-  // 19 is reserved for player teleport in the pvar overlay
-  CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG = 20,
+  CONTROLLER_TARGET_UPDATE_TYPE_TELEPORT_PLAYER,
+  CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG,
   CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO,
   CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION,
   CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE,
@@ -309,6 +309,14 @@ struct ControllerTarget
       char TriggeredOnly;
       char DeadOnly;
     } RespawnPlayer;
+
+    // teleport player
+    struct {
+      int PlayerMask;
+      char TriggeredOnly;
+      char SnapToGround;
+      int CuboidIdx;
+    } TeleportPlayer;
 
     // allow player respawning
     struct {

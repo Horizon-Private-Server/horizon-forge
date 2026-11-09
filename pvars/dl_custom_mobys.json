@@ -1158,6 +1158,18 @@
             "Name": "Teleport To",
             "DataType": "CuboidRef",
             "Offset": 12,
+            "Tooltip": "Teleport each target player to a random point inside this cuboid, using its facing direction.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "19" }
+            ]
+          },
+          {
+            "Name": "Snap To Ground",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 9,
+            "Default": false,
+            "Tooltip": "Raycast straight down from the top of the destination cuboid to its bottom. Place the player just above the first surface hit inside the cuboid. If no surface is found inside it, use the original random position's height.",
             "DisplayIf": [
               { "Field": "Type", "Op": "==", "Value": "19" }
             ]
