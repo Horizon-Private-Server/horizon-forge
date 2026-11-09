@@ -16,6 +16,7 @@
 #include <libdl/string.h>
 #include <libdl/stdio.h>
 #include <libdl/math.h>
+#include <libdl/utils.h>
 #include "common.h"
 #include "maputils.h"
 #include "game.h"
@@ -54,6 +55,7 @@ struct DialogSequenceState
   Moby* Focus;
   Moby* PreviousFocus;
   int Initialized;
+  int BlockFaceButtons;
 } dialogSequenceState;
 
 void dialogSequenceUpdateStates(void);
@@ -482,9 +484,26 @@ Moby* dialogSequenceFindFocus(void)
 }
 
 //--------------------------------------------------------------------------
+int dialogSequencePadMappedPad(int bits, int playerId, int mappedBits)
+{
+  Player* player = playerGetFromSlot(0);
+  int faceBits = DIALOGSEQUENCE_FACE_BUTTONS >> 8;
+  if (!dialogSequenceState.BlockFaceButtons || !dialogSequenceAvailable()
+      || !player || player->PlayerId != playerId || !(bits & faceBits))
+    return mappedBits;
+
+  // suppress face actions including their alternate control scheme bindings
+  if (!(bits & ~faceBits))
+    return 0;
+
+  return mappedBits & ~faceBits;
+}
+
+//--------------------------------------------------------------------------
 void dialogSequenceTick(void)
 {
   Player* player = playerGetFromSlot(0);
+  dialogSequenceState.BlockFaceButtons = 0;
 
   // find the focused npc
   dialogSequenceState.Focus = dialogSequenceFindFocus();
@@ -499,9 +518,8 @@ void dialogSequenceTick(void)
     if (sequence && focused->Item < sequence->Count && focused->Item < DIALOGSEQUENCE_MAX_ITEMS) {
       struct DialogSequenceItem* item = &sequence->Items[focused->Item];
 
-      // suppress hero actions while the dialog has interactions
-      if (item->ActionButton || item->CloseButton)
-        player->timers.noInput = 3;
+      // keep movement and camera input while reserving face buttons for dialog
+      dialogSequenceState.BlockFaceButtons = item->ActionButton || item->CloseButton;
 
       if (item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
         dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_CLOSE);
@@ -684,6 +702,14 @@ void dialogSequenceDraw(void)
 void dialogSequenceInit(void)
 {
   memset(&dialogSequenceState, 0, sizeof(dialogSequenceState));
+
+  // filter every Pad_MappedPad return after the game's control scheme remapping
+  // tail jumps pass the mapped result in a2 and preserve the caller's ra
+  HOOK_J_OP(0x005282F4, &dialogSequencePadMappedPad, 0x24060003); // li a2, 3
+  HOOK_J_OP(0x00528344, &dialogSequencePadMappedPad, 0x24060044); // li a2, 0x44
+  HOOK_J_OP(0x0052834C, &dialogSequencePadMappedPad, 0x24060001); // li a2, 1
+  HOOK_J_OP(0x00528354, &dialogSequencePadMappedPad, 0x24060012); // li a2, 0x12
+  HOOK_J_OP(0x00528360, &dialogSequencePadMappedPad, 0x0040302D); // move a2, v0
 
   // resolve sequence references
   Moby* sequence = mobyListGetStart();
