@@ -951,6 +951,7 @@
               "Player/Give Ammo": 8,
               "Player/Give Health": 9,
               "Player/Respawn": 10,
+              "Player/Set Respawning Allowed": 25,
               "Player/Teleport": 19,
               "Update Counter": 18,
               "Zone/Set Difficulty": 24,
@@ -1086,7 +1087,18 @@
               "Host (Local if No Sync)": 1024
             },
             "DisplayIf": [
-              { "Field": "Type", "Op": "in", "Values": [ "8", "9", "10", "19" ] }
+              { "Field": "Type", "Op": "in", "Values": [ "8", "9", "10", "19", "25" ] }
+            ]
+          },
+          {
+            "Name": "Respawning Allowed",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 8,
+            "Default": true,
+            "Tooltip": "Toggle Survivor and automatic respawning on clients with a target local player. Has no effect on Raid missions in Raids mode.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "25" }
             ]
           },
           {

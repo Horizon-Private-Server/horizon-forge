@@ -122,6 +122,7 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION,
   CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE,
   CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY,
+  CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED,
 };
 
 struct ControllerRuntimeState
@@ -304,6 +305,12 @@ struct ControllerTarget
       char TriggeredOnly;
       char DeadOnly;
     } RespawnPlayer;
+
+    // allow player respawning
+    struct {
+      int PlayerMask;
+      char Allowed;
+    } PlayerRespawning;
 
     // respawn player
     struct {

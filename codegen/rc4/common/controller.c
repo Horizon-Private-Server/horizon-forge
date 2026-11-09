@@ -975,6 +975,41 @@ int controllerControlRespawnPlayer(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
+int controllerControlSetPlayerRespawningAllowed(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  if (!MapConfig.State || missionIsBossRaid()) return 0;
+#endif
+  int mask = target->PlayerRespawning.PlayerMask;
+  if (!mask) return 0;
+
+  GameOptions* options = gameGetOptions();
+  if (!options) return 0;
+
+  int i, count = 0;
+  int acceptsHost = (mask & CONTROLLER_PLAYER_MASK_HOST) && controllerAmIOwner(moby);
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (!player || !player->PlayerMoby) continue;
+
+    int bit = 1 << i;
+    if ((mask & bit) || (acceptsHost && player->IsLocal)) {
+      if (player->IsLocal) {
+        // retain the normal respawn delay when survivor is disabled again
+        static int respawnTime = 0;
+        if ((signed char)options->GameFlags.MultiplayerGameFlags.RespawnTime >= 0)
+          respawnTime = options->GameFlags.MultiplayerGameFlags.RespawnTime;
+        options->GameFlags.MultiplayerGameFlags.Survivor = !target->PlayerRespawning.Allowed;
+        options->GameFlags.MultiplayerGameFlags.RespawnTime = target->PlayerRespawning.Allowed ? respawnTime : -1;
+      }
+      ++count;
+    }
+  }
+
+  return count;
+}
+
+//--------------------------------------------------------------------------
 int controllerControlCompleteMission(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1207,6 +1242,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_AMMO: changed += controllerControlGivePlayerAmmo(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_HEALTH: changed += controllerControlGivePlayerHealth(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_RESPAWN: changed += controllerControlRespawnPlayer(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED: changed += controllerControlSetPlayerRespawningAllowed(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_COMPLETE_MISSION: changed += controllerControlCompleteMission(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_FAIL_MISSION: changed += controllerControlFailMission(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_SET_CHECKPOINT: changed += controllerControlMobySetCheckpoint(moby, &pvars->Targets[i]); break;
