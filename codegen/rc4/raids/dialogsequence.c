@@ -33,6 +33,7 @@
 #define DIALOG_ACTION_CLOSE (1)
 #define DIALOG_ACTION_RELEASE (2)
 #define DIALOG_ACTION_SNAPSHOT (3)
+#define DIALOGSEQUENCE_FAST_PLAYBACK_RATE (200.0f)
 
 struct DialogRequest
 {
@@ -531,8 +532,13 @@ int dialogSequenceGetTextLength(struct NpcDialogState* state)
     return strlen(text);
   }
 
+  float playbackRate = sequence->PlaybackRate;
+  if (MapConfig.State && MapConfig.State->Settings
+      && (MapConfig.State->Settings->Flags & RAIDS_USER_SETTINGS_FAST_DIALOGUE))
+    playbackRate = DIALOGSEQUENCE_FAST_PLAYBACK_RATE;
+
   float remaining = maxf(0, gameGetTime() - dialogSequenceState.PlaybackStartTime)
-    / (float)TIME_SECOND * sequence->PlaybackRate;
+    / (float)TIME_SECOND * playbackRate;
   int length = 0;
   while (text[length]) {
     u8 c = text[length];

@@ -10,7 +10,7 @@
 
 #define SETTINGS_RETRY_TIME ((long)5 * TIME_SECOND * SYSTEM_TIME_TICKS_PER_MS)
 #define SETTINGS_SAVE_DELAY ((long)500 * SYSTEM_TIME_TICKS_PER_MS)
-#define SETTINGS_ROW_COUNT (6)
+#define SETTINGS_ROW_COUNT (7)
 
 // the patch owns the live values so they survive map hops
 RaidsUserSettings_t* settingsUserSettings = NULL;
@@ -43,7 +43,8 @@ char* settingsLabels[] = {
   "Ammo Pickup Popups",
   "Contract Progress Bars",
   "Kill XP Popups",
-  "Dallas and Juanita Commentary"
+  "Dallas and Juanita Commentary",
+  "Dialogue Playback Speed"
 };
 
 char* settingsDescriptions[] = {
@@ -52,7 +53,8 @@ char* settingsDescriptions[] = {
   "Show the ammo gained when you collect an ammo pickup.",
   "Show contract bars above the tracker while the tracker is enabled.",
   "Show XP near the crosshair for your own kills.",
-  "Play Dallas and Juanita commentary during planets and raids."
+  "Play Dallas and Juanita commentary during planets and raids.",
+  "Choose Normal or Fast text playback. Instant dialogue stays instant."
 };
 
 //--------------------------------------------------------------------------
@@ -175,6 +177,8 @@ void settingsHandleInput(void)
       flag = RAIDS_USER_SETTINGS_KILL_XP_POPUPS;
     } else if (settingsSelectedRow == 5) {
       flag = RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED;
+    } else if (settingsSelectedRow == 6) {
+      flag = RAIDS_USER_SETTINGS_FAST_DIALOGUE;
     }
 
     if (flag)
@@ -204,7 +208,7 @@ void settingsTick(void)
     if (settingsHasResponse) {
       // copy the response once so late retries cannot overwrite local edits
       // validate values before using them to index menu labels
-      if (settingsResponse.MapLod <= 3 && settingsResponse.MobLod <= 3 && !(settingsResponse.Flags & ~(RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS | RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS | RAIDS_USER_SETTINGS_KILL_XP_POPUPS | RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED))) {
+      if (settingsResponse.MapLod <= 3 && settingsResponse.MobLod <= 3 && !(settingsResponse.Flags & ~(RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS | RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS | RAIDS_USER_SETTINGS_KILL_XP_POPUPS | RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED | RAIDS_USER_SETTINGS_FAST_DIALOGUE))) {
         *settingsUserSettings = settingsResponse;
         settingsLoaded = 1;
       } else {
@@ -248,7 +252,7 @@ void settingsFrameTick(void)
 
   Window_t window;
   Window_t footer;
-  windowCreate(&window, SCREEN_WIDTH * 0.5, SCREEN_HEIGHT * 0.5, 0, 0, 420, 216, TEXT_ALIGN_MIDDLECENTER);
+  windowCreate(&window, SCREEN_WIDTH * 0.5, SCREEN_HEIGHT * 0.5, 0, 0, 420, 240, TEXT_ALIGN_MIDDLECENTER);
   menuDrawFrame(&window, "Raids Settings", RAIDS_MENU_TITLE_HEIGHT);
   windowCreateFrom(&footer, &window, 0, 0, window.Width, RAIDS_MENU_FOOTER_HEIGHT, TEXT_ALIGN_BOTTOMCENTER);
   menuDrawFooter(&footer, "\x1D \x1C SETTING    \x1B \x1A CHANGE    \x12 BACK");
@@ -282,6 +286,8 @@ void settingsFrameTick(void)
       value = settingsLodNames[i == 0 ? current->MapLod : current->MobLod];
     } else if (i == 5) {
       value = current->Flags & RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED ? "Off" : "On";
+    } else if (i == 6) {
+      value = current->Flags & RAIDS_USER_SETTINGS_FAST_DIALOGUE ? "Fast" : "Normal";
     } else {
       int flag = i == 2 ? RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS
         : i == 3 ? RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS : RAIDS_USER_SETTINGS_KILL_XP_POPUPS;
