@@ -135,7 +135,7 @@ void mapInstallMobyFunctions(MobyFunctions* mobyFunctions)
 //--------------------------------------------------------------------------
 void mapDrawDebugWatermark(void)
 {
-  gfxHelperDrawText(5, 5, 0, 0, 1, 0x80FFFFFF, "DEBUG BUILD", -1, TEXT_ALIGN_TOPLEFT, COMMON_DZO_DRAW_NORMAL);
+  gfxHelperDrawText(5, 5, 0, 0, 1, 0x80FFFFFF, "DEBUG BUILD", -1, TEXT_ALIGN_TOPLEFT);
 }
 
 //--------------------------------------------------------------------------

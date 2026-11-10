@@ -89,7 +89,7 @@ void messagerDrawWorldSpaceMessage(Moby* moby)
     while (c < msg->Length) {
       while (c < msg->Length && msg->Message[c] != 0x01) c++;
 
-      gfxHelperDrawText(x, y, 0, 0, scale, pvars->Color, &msg->Message[start], c-start, pvars->Alignment, COMMON_DZO_DRAW_NORMAL);
+      gfxHelperDrawText(x, y, 0, 0, scale, pvars->Color, &msg->Message[start], c-start, pvars->Alignment);
       start = ++c;
       y += scale * 16;
     }
@@ -112,7 +112,7 @@ void messagerDrawScreenSpaceMessage(Moby* moby)
   while (c < msg->Length) {
     while (c < msg->Length && msg->Message[c] != 0x01) c++;
 
-    gfxHelperDrawText(x, y, 0, 0, pvars->Scale, pvars->Color, &msg->Message[start], c-start, pvars->Alignment, COMMON_DZO_DRAW_NORMAL);
+    gfxHelperDrawText(x, y, 0, 0, pvars->Scale, pvars->Color, &msg->Message[start], c-start, pvars->Alignment);
     start = ++c;
     y += pvars->Scale * 16;
   }

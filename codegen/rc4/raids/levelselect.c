@@ -177,7 +177,7 @@ void levelselectDrawSpinner(LevelselectDrawState_t* drawState, float x, float y)
   float t = (int)(4*fastmodf(gameGetTime() / 1000.0, 1.0));
   int i = 0;
   while (i < t) {
-    gfxHelperDrawSprite(LEVELSELECT_DRAW_CENTER_X, LEVELSELECT_DRAW_CENTER_Y, x, y, 16, 16, 64, 64, 80, 0x80FFFFFF, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
+    gfxHelperDrawSprite(LEVELSELECT_DRAW_CENTER_X, LEVELSELECT_DRAW_CENTER_Y, x, y, 16, 16, 64, 64, 80, 0x80FFFFFF, TEXT_ALIGN_MIDDLECENTER, 0);
     ++i;
     x += 16;
   }

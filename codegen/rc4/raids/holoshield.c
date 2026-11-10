@@ -202,9 +202,9 @@ void holoshieldDrawBar(Moby* moby)
   float health = clamp(pvars->Remaining / pvars->Capacity, 0, 1);
   u32 color = holoshieldGetBarColor(pvars, moby->GlowRGBA | 0x80000000);
   // gfxResetGsRegisters();
-  gfxHelperDrawBox_WS(position, 52, 7, 0x80101010, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
-  gfxHelperDrawBox_WS(position, 50, 5, 0x80000000, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
-  gfxHelperDrawBox_WS(position, 50 * health, 5, color, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
+  gfxHelperDrawBox_WS(position, 52, 7, 0x80101010, TEXT_ALIGN_MIDDLECENTER);
+  gfxHelperDrawBox_WS(position, 50, 5, 0x80000000, TEXT_ALIGN_MIDDLECENTER);
+  gfxHelperDrawBox_WS(position, 50 * health, 5, color, TEXT_ALIGN_MIDDLECENTER);
 }
 
 //--------------------------------------------------------------------------

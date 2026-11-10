@@ -685,8 +685,7 @@ float dialogSequenceTextHeight(char* text, float width, float scale)
 {
   // use the renderer's wrapping, line spacing, and formatting without drawing
   return gfxHelperDrawTextWindow(0, 0, 0, 0, width, SCREEN_HEIGHT, 0, 0, scale, 0,
-    text, -1, TEXT_ALIGN_TOPLEFT, FONT_WINDOW_FLAGS_NO_DRAW | FONT_WINDOW_FLAGS_NO_SCISSOR,
-    COMMON_DZO_DRAW_NONE);
+    text, -1, TEXT_ALIGN_TOPLEFT, FONT_WINDOW_FLAGS_NO_DRAW | FONT_WINDOW_FLAGS_NO_SCISSOR);
 }
 
 //--------------------------------------------------------------------------

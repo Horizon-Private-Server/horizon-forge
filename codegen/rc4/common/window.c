@@ -90,7 +90,7 @@ void windowDrawSprite(Window_t *window, enum TextAlign windowAnchor, float offse
   windowResolveScreen(&drawWindow, window);
 	windowResolve(&drawWindow, &x, &y, offsetX, offsetY, windowAnchor);
   windowGetScale(&drawWindow, &w, &h);
-	gfxHelperDrawSprite(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, width*w, height*h, spriteTexW, spriteTexH, spriteId, color, alignment, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawSprite(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, width*w, height*h, spriteTexW, spriteTexH, spriteId, color, alignment, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -104,7 +104,7 @@ void windowDrawBox(Window_t *window, enum TextAlign windowAnchor, float offsetX,
   windowResolveScreen(&drawWindow, window);
 	windowResolve(&drawWindow, &x, &y, 0, 0, windowAnchor);
   windowGetScale(&drawWindow, &w, &h);
-	gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x+offsetX, y+offsetY, width*w, height*h, color, alignment, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x+offsetX, y+offsetY, width*w, height*h, color, alignment, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -118,7 +118,7 @@ void windowFill(Window_t *window, u32 color)
   windowResolveScreen(&drawWindow, window);
 	windowResolve(&drawWindow, &x, &y, 0, 0, window->AnchorAlign);
   windowGetScale(&drawWindow, &w, &h);
-	gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], drawWindow.Height - drawWindow.Position[1], color, drawWindow.AnchorAlign, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], drawWindow.Height - drawWindow.Position[1], color, drawWindow.AnchorAlign, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -134,25 +134,25 @@ void windowBorder(Window_t *window, u32 color, float left, float top, float righ
 	if (left > 0)
 	{
 		windowResolve(&drawWindow, &x, &y, 0, 0, TEXT_ALIGN_MIDDLELEFT);
-		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, left, drawWindow.Height - drawWindow.Position[1], color, TEXT_ALIGN_MIDDLELEFT, COMMON_DZO_DRAW_NORMAL);
+		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, left, drawWindow.Height - drawWindow.Position[1], color, TEXT_ALIGN_MIDDLELEFT, 0);
 	}
 
 	if (right > 0)
 	{
 		windowResolve(&drawWindow, &x, &y, 0, 0, TEXT_ALIGN_MIDDLERIGHT);
-		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, right, drawWindow.Height - drawWindow.Position[1], color, TEXT_ALIGN_MIDDLERIGHT, COMMON_DZO_DRAW_NORMAL);
+		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, right, drawWindow.Height - drawWindow.Position[1], color, TEXT_ALIGN_MIDDLERIGHT, 0);
 	}
 
 	if (top > 0)
 	{
 		windowResolve(&drawWindow, &x, &y, 0, 0, TEXT_ALIGN_TOPCENTER);
-		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], top * SCREEN_RATIO_INV, color, TEXT_ALIGN_TOPCENTER, COMMON_DZO_DRAW_NORMAL);
+		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], top * SCREEN_RATIO_INV, color, TEXT_ALIGN_TOPCENTER, 0);
 	}
 
 	if (bottom > 0)
 	{
 		windowResolve(&drawWindow, &x, &y, 0, 0, TEXT_ALIGN_BOTTOMCENTER);
-		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], bottom * SCREEN_RATIO_INV, color, TEXT_ALIGN_BOTTOMCENTER, COMMON_DZO_DRAW_NORMAL);
+		gfxHelperDrawBox(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], bottom * SCREEN_RATIO_INV, color, TEXT_ALIGN_BOTTOMCENTER, 0);
 	}
 }
 
@@ -169,7 +169,7 @@ float windowDrawTextWindow(Window_t *window, enum TextAlign windowAnchor, float 
   windowGetScale(&drawWindow, &w, &h);
 
   float s = scale * minf(w, h);
-	return gfxHelperDrawTextWindow(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], drawWindow.Height - drawWindow.Position[1], offsetX, offsetY, s, color, str, length, alignment, FONT_WINDOW_FLAGS_NO_SCISSOR, COMMON_DZO_DRAW_NORMAL);
+	return gfxHelperDrawTextWindow(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], drawWindow.Height - drawWindow.Position[1], offsetX, offsetY, s, color, str, length, alignment, FONT_WINDOW_FLAGS_NO_SCISSOR);
 }
 
 //--------------------------------------------------------------------------
@@ -185,7 +185,7 @@ float windowDrawText(Window_t *window, enum TextAlign windowAnchor, float offset
   windowGetScale(&drawWindow, &w, &h);
   
   float s = scale * minf(w, h);
-	gfxHelperDrawText(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x+offsetX, y+offsetY, s, color, str, length, alignment, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawText(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x+offsetX, y+offsetY, s, color, str, length, alignment);
 	return gfxGetFontWidth(str, length, s);
 }
 
