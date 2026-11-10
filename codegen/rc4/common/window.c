@@ -169,7 +169,7 @@ float windowDrawTextWindow(Window_t *window, enum TextAlign windowAnchor, float 
   windowGetScale(&drawWindow, &w, &h);
 
   float s = scale * minf(w, h);
-	return gfxHelperDrawTextWindow(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], drawWindow.Height - drawWindow.Position[1], offsetX, offsetY, s, color, str, -1, alignment, FONT_WINDOW_FLAGS_NO_SCISSOR, COMMON_DZO_DRAW_NORMAL);
+	return gfxHelperDrawTextWindow(drawWindow.AnchorPoint[0], drawWindow.AnchorPoint[1], x, y, drawWindow.Width - drawWindow.Position[0], drawWindow.Height - drawWindow.Position[1], offsetX, offsetY, s, color, str, length, alignment, FONT_WINDOW_FLAGS_NO_SCISSOR, COMMON_DZO_DRAW_NORMAL);
 }
 
 //--------------------------------------------------------------------------

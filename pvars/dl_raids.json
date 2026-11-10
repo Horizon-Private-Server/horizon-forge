@@ -901,6 +901,13 @@
         "DataType": "Label"
       },
       {
+        "Name": "Playback Rate",
+        "DataType": "Float",
+        "Offset": 52,
+        "Default": "0",
+        "Tooltip": "Characters revealed per second for every item in this sequence. Zero or negative values show the full message instantly. Action and close buttons become available after the full message is revealed."
+      },
+      {
         "Name": "Item Count",
         "DataType": "Byte",
         "Offset": 5,

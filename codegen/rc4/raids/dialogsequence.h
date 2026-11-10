@@ -47,7 +47,8 @@ struct DialogSequencePVar {
   float MaxScale;
   VECTOR AnchorOffset;
   char* Title;
-  char _pad1[12];
+  float PlaybackRate;
+  char _pad1[8];
   struct DialogSequenceItem Items[0];
 };
 

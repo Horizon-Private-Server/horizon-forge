@@ -54,6 +54,11 @@ struct DialogSequenceState
 {
   Moby* Focus;
   Moby* PreviousFocus;
+  Moby* PlaybackSequence;
+  u32 PlaybackRevision;
+  int PlaybackItem;
+  int PlaybackStartTime;
+  int PlaybackComplete;
   int Initialized;
   int BlockFaceButtons;
 } dialogSequenceState;
@@ -500,6 +505,51 @@ int dialogSequencePadMappedPad(int bits, int playerId, int mappedBits)
 }
 
 //--------------------------------------------------------------------------
+int dialogSequenceGetTextLength(struct NpcDialogState* state)
+{
+  struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
+  if (!sequence || state->Closed || state->Item >= sequence->Count || state->Item >= DIALOGSEQUENCE_MAX_ITEMS) {
+    dialogSequenceState.PlaybackSequence = NULL;
+    dialogSequenceState.PlaybackComplete = 0;
+    return 0;
+  }
+
+  // restart when the visible sequence or item changes, ignoring repeated snapshots
+  if (dialogSequenceState.PlaybackSequence != state->ActiveSequence
+      || dialogSequenceState.PlaybackRevision != state->Revision
+      || dialogSequenceState.PlaybackItem != state->Item) {
+    dialogSequenceState.PlaybackSequence = state->ActiveSequence;
+    dialogSequenceState.PlaybackRevision = state->Revision;
+    dialogSequenceState.PlaybackItem = state->Item;
+    dialogSequenceState.PlaybackStartTime = gameGetTime();
+    dialogSequenceState.PlaybackComplete = 0;
+  }
+
+  char* text = sequence->Items[state->Item].Text;
+  if (!(sequence->PlaybackRate > 0)) {
+    dialogSequenceState.PlaybackComplete = 1;
+    return strlen(text);
+  }
+
+  float remaining = maxf(0, gameGetTime() - dialogSequenceState.PlaybackStartTime)
+    / (float)TIME_SECOND * sequence->PlaybackRate;
+  int length = 0;
+  while (text[length]) {
+    u8 c = text[length];
+
+    // formatting and line breaks do not consume playback time; button glyphs do
+    if (c != 0x01 && (c < 0x08 || c > 0x0F)) {
+      if (remaining < 1)
+        break;
+      --remaining;
+    }
+    ++length;
+  }
+
+  return length;
+}
+
+//--------------------------------------------------------------------------
 void dialogSequenceTick(void)
 {
   Player* player = playerGetFromSlot(0);
@@ -507,12 +557,16 @@ void dialogSequenceTick(void)
 
   // find the focused npc
   dialogSequenceState.Focus = dialogSequenceFindFocus();
-  if (dialogSequenceState.PreviousFocus && dialogSequenceState.PreviousFocus != dialogSequenceState.Focus)
-    dialogSequenceRequest(dialogSequenceState.PreviousFocus, DIALOG_ACTION_RELEASE);
+  if (dialogSequenceState.PreviousFocus != dialogSequenceState.Focus) {
+    dialogSequenceState.PlaybackSequence = NULL;
+    if (dialogSequenceState.PreviousFocus)
+      dialogSequenceRequest(dialogSequenceState.PreviousFocus, DIALOG_ACTION_RELEASE);
+  }
   dialogSequenceState.PreviousFocus = dialogSequenceState.Focus;
 
   // handle dialog buttons
   struct NpcDialogState* focused = dialogSequenceGetNpc(dialogSequenceState.Focus);
+  dialogSequenceGetTextLength(focused);
   if (focused && !focused->Closed && dialogSequenceCanDrive(focused, player)) {
     struct DialogSequencePVar* sequence = dialogSequenceGet(focused->ActiveSequence);
     if (sequence && focused->Item < sequence->Count && focused->Item < DIALOGSEQUENCE_MAX_ITEMS) {
@@ -521,10 +575,12 @@ void dialogSequenceTick(void)
       // keep movement and camera input while reserving face buttons for dialog
       dialogSequenceState.BlockFaceButtons = item->ActionButton || item->CloseButton;
 
-      if (item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
-        dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_CLOSE);
-      else if (item->ActionButton && padGetButtonUp(0, item->ActionButton) > 0)
-        dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_SUBMIT);
+      if (dialogSequenceState.PlaybackComplete) {
+        if (item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
+          dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_CLOSE);
+        else if (item->ActionButton && padGetButtonUp(0, item->ActionButton) > 0)
+          dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_SUBMIT);
+      }
     }
   }
 
@@ -610,6 +666,7 @@ void dialogSequenceDraw(void)
 
   // project the npc's dialog anchor onto the screen
   struct DialogSequenceItem* item = &sequence->Items[state->Item];
+  int textLength = dialogSequenceGetTextLength(state);
   VECTOR anchor;
   vector_add(anchor, npc->Position, sequence->AnchorOffset);
 
@@ -669,13 +726,17 @@ void dialogSequenceDraw(void)
   Window_t text;
   windowCreateFrom(&text, &body, textPadding, textPadding, textWidth, textHeight, TEXT_ALIGN_TOPLEFT);
   windowDrawTextWindow(&text, TEXT_ALIGN_TOPLEFT, 0, 0, bodyTextScale,
-    RAIDS_MENU_TEXT_COLOR, item->Text, -1, TEXT_ALIGN_TOPLEFT);
+    RAIDS_MENU_TEXT_COLOR, item->Text, textLength, TEXT_ALIGN_TOPLEFT);
+  dialogSequenceState.PlaybackComplete = textLength >= strlen(item->Text);
 
-  // draw interaction hints
+  // draw the footer background during playback
   if (footer) {
     windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 0, height - footerHeight, width, footerHeight,
       RAIDS_MENU_FOOTER_COLOR, TEXT_ALIGN_TOPLEFT);
+  }
 
+  // draw interaction hints after playback finishes
+  if (footer && dialogSequenceState.PlaybackComplete) {
     char label[68];
     float footerY = height - footerHeight + 3*scale;
     if (item->ActionButton) {
