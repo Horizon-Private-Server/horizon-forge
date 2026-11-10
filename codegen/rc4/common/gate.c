@@ -316,16 +316,19 @@ void gateUpdate(Moby* moby)
 
   // update moby rotation/scale
   moby->Scale = pvars->Height * 0.02083333395;
+
+  // update bounds before the engine refreshes collision grid membership
+  // local sphere radius is scaled by moby->Scale during post-update
+  float radius = 0.5f * sqrtf(pvars->Length * pvars->Length + pvars->Height * pvars->Height) + 1;
+  vector_write(moby->LSphere, 0);
+  moby->LSphere[3] = 1024 * radius / moby->Scale;
+
   moby->ModeBits &= ~MOBY_MODE_BIT_LOCK_ROTATION;
   mobyUpdateTransform(moby);
   moby->ModeBits |= MOBY_MODE_BIT_LOCK_ROTATION;
 
   // scale length
   vector_scale(moby->M1_03, moby->M1_03, pvars->Length / pvars->Height);
-
-  // force BSphere radius to something larger so that entire collision registers
-  moby->BSphere[3] = 1024 * pvars->Length * pvars->Length;
-  moby->LSphere[3] = 1024 * pvars->Length * pvars->Length;
 }
 
 //--------------------------------------------------------------------------
