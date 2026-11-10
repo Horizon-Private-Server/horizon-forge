@@ -101,10 +101,6 @@ void mapOnMobKilled(Moby* moby, int killedByPlayerId, enum MobDamageSource sourc
       && spawnParamsIdx >= 0 && spawnParamsIdx < MAX_MOB_SPAWN_PARAMS)
     ++MapConfig.MapData->AllKills[killedByPlayerId][source-1][spawnParamsIdx];
 
-  if (moby->PParent && moby->PParent->OClass == SPAWNER_OCLASS) {
-    spawnerOnChildMobKilled(moby->PParent, moby, pvars->MobVars.Userdata, killedByPlayerId, source);
-  }
-
   ammodropOnMobKilled(moby, killedByPlayerId);
   skillsOnMobKilled(moby, killedByPlayerId);
   announcersOnMobKilled(killedByPlayerId, source);

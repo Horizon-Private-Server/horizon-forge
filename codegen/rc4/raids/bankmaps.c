@@ -43,21 +43,3 @@ void bankSendMapStats(struct RaidsBankMapStats* mapStats)
   netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_RAIDS_SET_MAP_STATS_REQUEST, sizeof(msg), &msg);
   DPRINTF("sent map stats\n");
 }
-
-//--------------------------------------------------------------------------
-void bankSendMapMobMetadata(int mobOClass, int difficultyStars)
-{
-  void* connection = netGetLobbyServerConnection();
-  if (!connection) return;
-  if (!isInGame() || !missionIsActive()) return;
-  if (!MapConfig.State) return;
-  if (!MapConfig.State->CurrentMapDef) return;
-
-  struct RaidsBankUpdateMapMetadataRequest msg = {
-    .AddMobOClass = mobOClass,
-    .AddMobOClassAtDifficulty = difficultyStars
-  };
-  safe_strcpy(msg.MapFilename, MapConfig.State->CurrentMapDef->Filename, sizeof(msg.MapFilename));
-  netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_RAIDS_UPDATE_MAP_METADATA_REQUEST, sizeof(msg), &msg);
-  DPRINTF("bankSendMapMobMetadata\n");
-}

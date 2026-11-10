@@ -499,13 +499,6 @@ struct RaidsBankSetMapStatsRequest
   char MapFilename[64];
 };
 
-struct RaidsBankUpdateMapMetadataRequest
-{
-  char MapFilename[64];
-  int AddMobOClass;
-  int AddMobOClassAtDifficulty;
-};
-
 // local bank
 typedef struct RaidsPlayerBank
 {
@@ -750,6 +743,5 @@ void bankContractsCleanup(void);
 // map progression
 void bankRequestMapStats(char* mapFilename, char* mapName, struct RaidsBankMapStats* dest, int missionType);
 void bankSendMapStats(struct RaidsBankMapStats* mapStats);
-void bankSendMapMobMetadata(int mobOClass, int difficultyStars);
 
 #endif // RAIDS_BANK_H

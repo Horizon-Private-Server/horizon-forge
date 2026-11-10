@@ -799,41 +799,6 @@ void spawnerOnChildMobSpawned(Moby* moby, Moby* childMoby, u32 userdata)
 }
 
 //--------------------------------------------------------------------------
-void spawnerOnChildMobKilled(Moby* moby, Moby* childMoby, u32 userdata, int killedByPlayerId, enum MobDamageSource source)
-{
-  struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
-
-  // tell server mob exists at difficulty
-  if (mobyIsMob(childMoby)) {
-    struct MobPVar* mobPVars = (struct MobPVar*)childMoby->PVar;
-    int difficultyStars = spawnerGetDifficultyStars(moby);
-    int mobOClass = childMoby->OClass;
-    int mobIdx = mobPVars->MobVars.SpawnParamsIdx;
-
-    // make sure we haven't already sent
-    static u8 mobsSentHistory[MAX_MOB_SPAWN_PARAMS] = {};
-    u8 history = mobsSentHistory[mobIdx];
-    int bit = 1 << difficultyStars;
-
-    // send
-    if ((history & bit) == 0) {
-      mobsSentHistory[mobIdx] |= bit;
-      bankSendMapMobMetadata(mobOClass, difficultyStars);
-    }
-  }
-
-  // log kill
-  if (killedByPlayerId >= 0) {
-    //pvars->State.NumTotalKilled++;
-    //pvars->State.NumKilled[userdata]++;`
-  }
-
-  //DLOG(moby, "SPAWNER %08X: ONKILL %08X (spawned:%d alive:%d killed:%d)\n", (u32)moby, (u32)childMoby, pvars->State.NumTotalSpawned, pvars->State.NumTotalAlive, pvars->State.NumTotalKilled);
-  //DLOG(moby, "KILL MOB%d: spawned:%d alive:%d killed:%d\n", userdata, pvars->State.NumSpawned[userdata], pvars->State.NumAlive[userdata], pvars->State.NumKilled[userdata]);
-  //DLOG(moby, "SPAWNER %d/%d\n", pvars->State.NumTotalKilled, pvars->NumMobsToSpawn);
-}
-
-//--------------------------------------------------------------------------
 void spawnerOnChildMobDestroyed(Moby* moby, Moby* childMoby, u32 userdata)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
