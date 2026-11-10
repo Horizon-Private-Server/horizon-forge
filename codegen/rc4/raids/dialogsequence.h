@@ -31,7 +31,8 @@ struct DialogSequenceItem {
   u16 ActionButton;
   u16 CloseButton;
   char Quit;
-  char _pad[3];
+  char AllowActionsDuringPlayback;
+  char _pad[2];
 };
 
 struct DialogSequencePVar {

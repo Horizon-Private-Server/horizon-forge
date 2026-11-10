@@ -905,7 +905,7 @@
         "DataType": "Float",
         "Offset": 52,
         "Default": "50",
-        "Tooltip": "Characters revealed per second for every item in this sequence. Zero or negative values show the full message instantly. Action and close buttons become available after the full message is revealed."
+        "Tooltip": "Characters revealed per second for every item in this sequence. Zero or negative values show the full message instantly. Buttons become available after the full message is revealed unless the item's Allow Actions During Playback is enabled for its action button."
       },
       {
         "Name": "Item Count",
@@ -973,6 +973,14 @@
             "DataType": "MobyRef",
             "Offset": 16,
             "Tooltip": "Optional dialogue sequence to select when the action button is pressed. It must belong to the same NPC. Selecting a different sequence starts its first item; leaving empty or selecting this sequence continues to the next item, or closes after the final item."
+          },
+          {
+            "Name": "Allow Actions During Playback",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 25,
+            "Default": "0",
+            "Tooltip": "Allow the action button to submit this item while its text is still appearing. Runs this item's actions and advances or closes the dialogue immediately. Off waits for the full message. The separate close button always waits for playback to finish."
           },
           {
             "Name": "Quit After Action",

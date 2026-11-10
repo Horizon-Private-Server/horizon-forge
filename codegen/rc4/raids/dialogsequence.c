@@ -581,12 +581,12 @@ void dialogSequenceTick(void)
       // keep movement and camera input while reserving face buttons for dialog
       dialogSequenceState.BlockFaceButtons = item->ActionButton || item->CloseButton;
 
-      if (dialogSequenceState.PlaybackComplete) {
-        if (item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
-          dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_CLOSE);
-        else if (item->ActionButton && padGetButtonUp(0, item->ActionButton) > 0)
-          dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_SUBMIT);
-      }
+      if (dialogSequenceState.PlaybackComplete
+          && item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
+        dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_CLOSE);
+      else if ((dialogSequenceState.PlaybackComplete || item->AllowActionsDuringPlayback)
+          && item->ActionButton && padGetButtonUp(0, item->ActionButton) > 0)
+        dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_SUBMIT);
     }
   }
 
@@ -742,8 +742,8 @@ void dialogSequenceDraw(void)
       RAIDS_MENU_FOOTER_COLOR, TEXT_ALIGN_TOPLEFT);
   }
 
-  // draw interaction hints after playback finishes
-  if (footer && dialogSequenceState.PlaybackComplete) {
+  // draw hints when their interactions are available
+  if (footer && (dialogSequenceState.PlaybackComplete || item->AllowActionsDuringPlayback)) {
     char label[68];
     float footerY = height - footerHeight + 3*scale;
     if (item->ActionButton) {
@@ -755,7 +755,7 @@ void dialogSequenceDraw(void)
       footerY += 12*scale;
     }
 
-    if (item->CloseButton) {
+    if (item->CloseButton && dialogSequenceState.PlaybackComplete) {
       snprintf(label, sizeof(label), "%c %s", dialogSequenceButtonGlyph(item->CloseButton),
         item->CloseLabel[0] ? item->CloseLabel : "Close");
       menuDrawFittedText(&window, padding, footerY, width - 2*padding, textScale,
