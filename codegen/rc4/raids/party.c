@@ -10,6 +10,7 @@
 #include <libdl/graphics.h>
 #include <libdl/hud.h>
 #include <libdl/math.h>
+#include <libdl/moby.h>
 #include <libdl/net.h>
 #include <libdl/pad.h>
 #include <libdl/patch.h>
@@ -25,6 +26,7 @@
 #include "classes.h"
 #include "game.h"
 #include "menu.h"
+#include "npc.h"
 #include "party.h"
 #include "utils.h"
 
@@ -46,6 +48,7 @@ struct PartyMember
   char ClassName[32];
   int Menu;
   int ZoneIdx;
+  int TalkingNpcUid;
 };
 
 struct PartyState
@@ -75,13 +78,21 @@ int partyGetZoneIdx(Player* player)
 }
 
 //--------------------------------------------------------------------------
-char* partyGetActivityName(int menu, int zoneIdx)
+char* partyGetActivityName(int menu, int zoneIdx, int talkingNpcUid, char* buf, int bufSize)
 {
   switch (menu) {
     case PARTY_MENU_PATCH: return "Patch Menu";
     case PARTY_MENU_START: return "Start Menu";
     case PARTY_MENU_SCOREBOARD: return "Scoreboard";
     case RAIDS_CUSTOM_MENU_NONE:
+      if (talkingNpcUid >= 0) {
+        Moby* npc = mobyFindByUID(talkingNpcUid);
+        if (npc && !mobyIsDestroyed(npc) && npc->OClass == NPC_MOBY_OCLASS && npc->PVar) {
+          char* name = npcGetPVars(npc)->Name;
+          snprintf(buf, bufSize, "Talking to %.32s", name && name[0] ? name : "NPC");
+          return buf;
+        }
+      }
       if (zoneIdx >= 0 && zoneIdx < mapDifficultyZonesCount && mapDifficultyZones[zoneIdx].Name[0])
         return mapDifficultyZones[zoneIdx].Name;
       return isOnHubWorld() ? "Exploring Hub" : "Exploring";
@@ -156,11 +167,18 @@ void partyTick(void)
   struct PartyMember msg = {
     .ClientId = gameGetMyClientId(),
     .Menu = MapConfig.State->MenuOpen,
-    .ZoneIdx = partyGetZoneIdx(playerGetFromSlot(0))
+    .ZoneIdx = partyGetZoneIdx(playerGetFromSlot(0)),
+    .TalkingNpcUid = -1
   };
   if (PATCH_POINTERS_PATCHMENU) msg.Menu = PARTY_MENU_PATCH;
   else if (gameIsAnyStartMenuOpen()) msg.Menu = PARTY_MENU_START;
   else if (PATCH_POINTERS_SCOREBOARD) msg.Menu = PARTY_MENU_SCOREBOARD;
+
+  // keep the conversation activity until it closes or loses focus
+  if (msg.Menu == RAIDS_CUSTOM_MENU_NONE) {
+    Moby* npc = dialogSequenceGetLocalNpc();
+    if (npc) msg.TalkingNpcUid = npc->UID;
+  }
 
   // get hero and class levels
   if (bank && bankGetHasAccount()) msg.HeroLevel = bankGetLevel() + 1;
@@ -247,7 +265,10 @@ void partyDraw(void)
 
     struct PartyMember* member = &partyState.Members[i];
     int hasData = partyState.ValidTicks[i] > 0 && member->ClientId == (s8)gs->PlayerClients[i];
-    char* activity = hasData ? partyGetActivityName(member->Menu, member->ZoneIdx) : "Syncing...";
+    char activityBuf[64];
+    char* activity = hasData
+      ? partyGetActivityName(member->Menu, member->ZoneIdx, member->TalkingNpcUid, activityBuf, sizeof(activityBuf))
+      : "Syncing...";
     float activityWidth = minf(68, gfxGetFontWidth(activity, -1, 0.5));
     float classWidth = width - 2*padding - activityWidth - 6;
     float y = headerHeight + row*rowHeight + 2;

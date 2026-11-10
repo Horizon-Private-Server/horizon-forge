@@ -142,6 +142,7 @@ struct NpcPVar
   struct NpcParameters Parameters;
   struct MobPVar Mob;
   struct NpcDialogState Dialog;
+  char* Name;
 };
 
 struct NpcPVar* npcGetPVars(Moby* moby);

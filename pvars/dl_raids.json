@@ -380,6 +380,14 @@
     },
     "Overlay": [
       {
+        "Name": "Name",
+        "DataType": "VarString",
+        "Offset": 1148,
+        "DataSize": 4,
+        "MaxLength": 64,
+        "Tooltip": "NPC name shown in the party overlay while a player is talking to this controller. Maximum 64 characters after formatting codes are converted. Leave blank to show NPC."
+      },
+      {
         "Name": "Default State",
         "DataType": "Enum",
         "Offset": 96,

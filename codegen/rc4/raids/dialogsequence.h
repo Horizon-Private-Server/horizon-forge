@@ -69,6 +69,7 @@ struct NpcDialogState {
 int npcSetActiveDialogSequence(Moby* npc, Moby* sequence);
 int dialogSequenceIsActive(Moby* sequence);
 int dialogSequenceIsPlaying(Moby* sequence);
+Moby* dialogSequenceGetLocalNpc(void);
 Moby* dialogSequenceGetTarget(Moby* sequence);
 void dialogSequenceNpcInit(Moby* npc);
 void dialogSequenceHandleEvent(Moby* npc, GuberEvent* event);

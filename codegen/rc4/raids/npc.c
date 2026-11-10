@@ -838,6 +838,9 @@ void npcOnGuberCreated(Moby* moby)
 {
   struct NpcPVar* pvars = (struct NpcPVar*)moby->PVar;
 
+  // resolve the name relative to the original pvars before moving them
+  pvars->Name = pvars->Name ? (char*)pvars + (u32)pvars->Name : "";
+
   // move pvars up for mob handler
   moby->PVar = &pvars->Mob;
   moby->ModeBits = MOBY_MODE_BIT_HIDDEN;

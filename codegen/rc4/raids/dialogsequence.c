@@ -380,6 +380,23 @@ int dialogSequenceIsActive(Moby* sequence)
 }
 
 //--------------------------------------------------------------------------
+Moby* dialogSequenceGetLocalNpc(void)
+{
+  if (!dialogSequenceAvailable())
+    return NULL;
+
+  Moby* npc = dialogSequenceState.Focus;
+  struct NpcDialogState* state = dialogSequenceGetNpc(npc);
+  struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
+  if (!sequence || sequence->Npc != npc || state->Closed || !dialogSequenceIsActive(state->ActiveSequence)
+      || state->Item >= sequence->Count || state->Item >= DIALOGSEQUENCE_MAX_ITEMS
+      || !dialogSequenceCanDrive(state, playerGetFromSlot(0)))
+    return NULL;
+
+  return npc;
+}
+
+//--------------------------------------------------------------------------
 Moby* dialogSequenceGetTarget(Moby* sequence)
 {
   struct DialogSequencePVar* pvars = dialogSequenceGet(sequence);
