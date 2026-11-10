@@ -202,8 +202,14 @@ void skillfieldPostDraw(Moby* moby)
   for (i = 0; i < iconCount; ++i) {
     struct SkillFieldIcon* icon = &pvars->Icons[i];
     float offset = (i - (iconCount - 1) * 0.5f) * SKILLFIELD_ICON_SIZE;
-    gfxHelperDrawBillboardQuad(position, offset, 0, SKILLFIELD_ICON_SIZE, SKILLFIELD_ICON_SIZE,
-      icon->TexId, icon->Color);
+
+    // dzo has its own skillfield moby
+    // so just draw native only
+    gfxHelperSetDrawTarget(COMMON_DRAW_TARGET_NATIVE);
+    gfxHelperDrawBillboard_WS(position, offset, 0, SKILLFIELD_ICON_SIZE, SKILLFIELD_ICON_SIZE, 0,
+      icon->Color, icon->TexId, COMMON_QUAD_TEXTURE_FRAME, COMMON_QUAD_BLEND_SEMITRANSPARENT,
+      COMMON_QUAD_ZWRITE | COMMON_QUAD_CLAMP);
+    gfxHelperResetDrawTarget();
   }
 }
 
