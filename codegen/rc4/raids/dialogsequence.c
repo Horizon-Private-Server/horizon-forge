@@ -674,9 +674,10 @@ void dialogSequenceDraw(void)
   if (!gfxWorldSpaceToScreenSpace(anchor, &x, &y))
     return;
 
-  // reserve interaction hints for the player driving the dialog
+  // keep the footer visible to observers and dim unavailable interactions
   int interactive = dialogSequenceCanDrive(state, playerGetFromSlot(0));
-  int footer = interactive && (item->ActionButton || item->CloseButton);
+  int footer = item->ActionButton || item->CloseButton;
+  u32 footerTextColor = interactive ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
   float footerSize = footer ? (item->ActionButton && item->CloseButton ? 28 : 16) : 0;
 
   // scale the panel by distance and measure the wrapped text
@@ -744,7 +745,7 @@ void dialogSequenceDraw(void)
         : state->Item + 1 < sequence->Count ? "Continue" : "Close";
       snprintf(label, sizeof(label), "%c %s", dialogSequenceButtonGlyph(item->ActionButton), actionLabel);
       menuDrawFittedText(&window, padding, footerY, width - 2*padding, textScale,
-        RAIDS_MENU_TEXT_COLOR, label, TEXT_ALIGN_TOPLEFT);
+        footerTextColor, label, TEXT_ALIGN_TOPLEFT);
       footerY += 12*scale;
     }
 
@@ -752,7 +753,7 @@ void dialogSequenceDraw(void)
       snprintf(label, sizeof(label), "%c %s", dialogSequenceButtonGlyph(item->CloseButton),
         item->CloseLabel[0] ? item->CloseLabel : "Close");
       menuDrawFittedText(&window, padding, footerY, width - 2*padding, textScale,
-        RAIDS_MENU_TEXT_COLOR, label, TEXT_ALIGN_TOPLEFT);
+        footerTextColor, label, TEXT_ALIGN_TOPLEFT);
     }
   }
 
