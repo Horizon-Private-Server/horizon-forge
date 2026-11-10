@@ -53,6 +53,7 @@
 #include "dialogsequence.h"
 #include "announcers.h"
 #include "spawner.h"
+#include "ammocrate.h"
 #endif
 
 #if DEBUG
@@ -778,6 +779,7 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
   switch (targetMoby->OClass) {
 #if RAIDS
     case SPAWNER_OCLASS: if (controllerAmIOwner(moby)) { spawnerBroadcastNewState(targetMoby, state); }; break;
+    case AMMOCRATE_OCLASS: if (controllerAmIOwner(moby)) { ammocrateBroadcastNewState(targetMoby, state); } break;
 #endif
     case MOVER_OCLASS: if (controllerAmIOwner(moby)) { moverBroadcastNewState(targetMoby, state); } break;
     case CONTROLLER_OCLASS: if (controllerAmIOwner(moby)) { controllerBroadcastNewState(targetMoby, state); } break;

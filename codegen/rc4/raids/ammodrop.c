@@ -44,8 +44,6 @@ Moby* ammodropCurrentMobyInUpdate = NULL;
 u32 ammoDropProgress = 0;
 int ammoDropProgressInitialized = 0;
 
-Moby* ammodropTryCreateAt(Moby* moby);
-
 //--------------------------------------------------------------------------
 int ammodropTargetGetGadgetMaxAmmo(GadgetBox* gbox, int gadgetId)
 {
@@ -190,14 +188,21 @@ Moby* ammodropTryCreateAt(Moby* moby)
   ammoDropMobyList[i] = ammoMoby;
   ammoDropMobyListRollingIndex = (i + 1) % MAX_MOB_AMMO_DROPS;
 
+  // randomize spawn position
+  vector_copy(ammoMoby->Position, moby->Position);
+  ammoMoby->Position[0] += randRange(-AMMODROP_SPAWN_OFFSET, AMMODROP_SPAWN_OFFSET);
+  ammoMoby->Position[1] += randRange(-AMMODROP_SPAWN_OFFSET, AMMODROP_SPAWN_OFFSET);
+
   // snap to ground
   VECTOR from = {0,0,1,0};
   VECTOR to = {0,0,-10,0};
-  vector_copy(ammoMoby->Position, moby->Position);
-  vector_add(from, moby->Position, from);
-  vector_add(to, moby->Position, to);
+  vector_add(from, ammoMoby->Position, from);
+  vector_add(to, ammoMoby->Position, to);
   if (CollLine_Fix(from, to, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, moby, NULL)) {
     vector_copy(ammoMoby->Position, CollLine_Fix_GetHitPosition());
+  } else {
+    // keep drop at source if the offset has no ground
+    vector_copy(ammoMoby->Position, moby->Position);
   }
 
   // update draw

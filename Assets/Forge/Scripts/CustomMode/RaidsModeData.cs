@@ -221,6 +221,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/pathfind.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/utils.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/ammodrop.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/ammocrate.o");
 
         if (state.Debug && DebugMenu)
         {
@@ -270,6 +271,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"vendor.h\"");
         state.Includes.Add("#include \"badges.h\"");
         state.Includes.Add("#include \"ammodrop.h\"");
+        state.Includes.Add("#include \"ammocrate.h\"");
         state.Includes.Add("#include \"hackerorb.h\"");
         state.Includes.Add("#include \"blip.h\"");
         state.Includes.Add("#include \"dummy.h\"");
@@ -304,6 +306,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"spawnerInit();");
             state.InitBody.Add($"vendorInit();");
             state.InitBody.Add($"ammodropInit();");
+            state.InitBody.Add("ammocrateInit();");
             state.InitBody.Add($"badgesInit();");
             state.InitBody.Add($"collectibleInit();");
             state.InitBody.Add("boltsInit();");
@@ -334,6 +337,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             state.GetGuberCase.Add("case SPAWNER_OCLASS: return spawnerGetGuber(moby);");
             state.GetGuberCase.Add("case SKILLFIELD_OCLASS: return skillfieldGetGuber(moby);");
+            state.GetGuberCase.Add("case AMMOCRATE_OCLASS: return ammocrateGetGuber(moby);");
             // if (mobTypes.Contains(RaidsMob.DZStriker))
                 // state.GetGuberCase.Add("case MOBY_ID_DZ_STRIKER_TORSO_RED: return (moby->PParent ? moby->PParent->Guber : moby->Guber);");
         }
@@ -342,6 +346,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             state.HandleGuberEventCase.Add("case SPAWNER_OCLASS: spawnerHandleEvent(moby, event); break;");
             state.HandleGuberEventCase.Add("case SKILLFIELD_OCLASS: skillfieldHandleEvent(moby, event); break;");
+            state.HandleGuberEventCase.Add("case AMMOCRATE_OCLASS: ammocrateHandleEvent(moby, event); break;");
             // if (mobTypes.Contains(RaidsMob.DZStriker))
                 // state.HandleGuberEventCase.Add("case MOBY_ID_DZ_STRIKER_TORSO_RED: dzstrikerTorsoOnSpawn(moby, event); break;");
         }

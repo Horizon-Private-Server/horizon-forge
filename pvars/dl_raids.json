@@ -1,5 +1,48 @@
 [
   {
+    "Name": "Ammo Crate",
+    "RCVersion": 4,
+    "CustomMode": "Raids",
+    "MobyOClass": 511,
+    "Length": 28,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Reset": 2
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 8,
+        "Default": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        },
+        "Tooltip": "Initial crate state. On shows the crate and allows player hits to break it. Off hides it and disables collision and damage."
+      },
+      {
+        "Name": "Respawn Time",
+        "DataType": "Float",
+        "Offset": 0,
+        "Default": 0,
+        "Tooltip": "Seconds after breaking before the crate respawns. Values <= 0 disable automatic respawning. Off hides the crate and prevents respawning until it is turned On. Reset immediately respawns it and returns to On."
+      },
+      {
+        "Name": "Ammo Drop Count",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Min": 0,
+        "Max": 10,
+        "Default": 1,
+        "Tooltip": "Number of ammo drop mobys spawned when a player breaks the crate. Limited to the shared pool of 10 active ammo drops. Each player collects their own pickups."
+      }
+    ]
+  },
+  {
     "Name": "Raids Spawner",
     "RCVersion": 4,
     "MobyOClass": 16385,
