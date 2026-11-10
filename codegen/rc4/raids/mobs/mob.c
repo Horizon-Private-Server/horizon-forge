@@ -153,7 +153,7 @@ void mobBlowCornWithLiveBangles(Moby* moby, int bangles, int liveBangles)
 
   int lod = 2;
   if (!MapConfig.State) return;
-  if (!moby || !moby->PClass) return;
+  if (!moby || !moby->PVar || !moby->PClass) return;
   if (mobyIsDestroyed(moby)) return;
   if (MapConfig.State->Settings)
     lod = MapConfig.State->Settings->MobLod;
@@ -221,6 +221,13 @@ void mobBlowCornWithLiveBangles(Moby* moby, int bangles, int liveBangles)
   // charge attempts even if the engine cannot allocate a chunk
   cornBudget -= pieceCount * TIME_SECOND;
 
+  // debris inherits the base colors instead of temporary hit or status colors
+  struct MobSpawnParams* params = mobGetSpawnParams(moby);
+  u32 primaryColor = moby->PrimaryColor;
+  u32 glowColor = moby->GlowRGBA;
+  moby->PrimaryColor = params->BaseColor;
+  moby->GlowRGBA = params->GlowColor;
+
   // live bangles use sphere collision instead of the corn vertex collision path
   for (i = 0; i < 15; ++i) {
     if (cornCob & liveBangles & (1 << i))
@@ -252,6 +259,10 @@ void mobBlowCornWithLiveBangles(Moby* moby, int bangles, int liveBangles)
     , 1 // no collision physics
     );
   }
+
+  // preserve the mob's active effects after spawning debris
+  moby->PrimaryColor = primaryColor;
+  moby->GlowRGBA = glowColor;
 }
 
 //--------------------------------------------------------------------------
