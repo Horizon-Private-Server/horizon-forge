@@ -556,6 +556,22 @@ int dialogSequenceGetTextLength(struct NpcDialogState* state)
 }
 
 //--------------------------------------------------------------------------
+int dialogSequenceIsPlaying(Moby* sequence)
+{
+  struct DialogSequencePVar* pvars = dialogSequenceGet(sequence);
+  struct NpcDialogState* state = pvars ? dialogSequenceGetNpc(pvars->Npc) : NULL;
+  if (!state || state->ActiveSequence != sequence || state->Closed || !dialogSequenceIsActive(sequence)
+      || state->Item >= pvars->Count || state->Item >= DIALOGSEQUENCE_MAX_ITEMS)
+    return 0;
+
+  // only the focused npc owns the local text playback state
+  if (!dialogSequenceAvailable() || dialogSequenceState.Focus != pvars->Npc)
+    return 0;
+
+  return dialogSequenceGetTextLength(state) < (int)strlen(pvars->Items[state->Item].Text);
+}
+
+//--------------------------------------------------------------------------
 void dialogSequenceTick(void)
 {
   Player* player = playerGetFromSlot(0);

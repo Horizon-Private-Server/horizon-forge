@@ -475,8 +475,8 @@ int npcIsTalking(struct NpcPVar* pvars)
   Moby* voicebox = pvars->Parameters.VoiceboxMoby;
   if (pvars->Mob.MobVars.Action == NPC_ACTION_DIE) return 0;
 
-  // talk while the active sequence is being shown or driven by another player
-  if (dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
+  // talk while dialogue text is still appearing
+  if (dialogSequenceIsPlaying(pvars->Dialog.ActiveSequence))
     return 1;
 
   return voicebox && !mobyIsDestroyed(voicebox) && voicebox->OClass == VOICEBOX_OCLASS
@@ -489,7 +489,7 @@ int npcGetPreferredAction(Moby* moby, int * delayTicks)
 	struct NpcPVar* pvars = npcGetPVars(moby);
 	VECTOR t;
 
-  // pause normal actions while a voicebox or dialog sequence is active
+  // pause normal actions while voice or dialogue text is playing
   if (moby->State != NPC_STATE_OFF && npcIsTalking(pvars))
     return NPC_ACTION_TALK;
 
