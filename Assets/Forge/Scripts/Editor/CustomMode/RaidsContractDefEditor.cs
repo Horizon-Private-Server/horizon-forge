@@ -37,7 +37,7 @@ public class RaidsContractDefEditor : Editor
     };
 
     private SerializedProperty _type;
-    private SerializedProperty[] _killProperties;
+    private SerializedProperty[] _countProperties;
     private SerializedProperty _difficulties;
     private SerializedProperty _bonusRewardFactor;
     private RaidsModeData _raidsData;
@@ -49,12 +49,12 @@ public class RaidsContractDefEditor : Editor
     private bool _rewardPreviewPinned;
     private bool _rewardCurveHovered;
 
-    public override bool RequiresConstantRepaint() => _rewardCurveHovered && _type != null && _type.intValue == (int)RaidsContractType.Kill;
+    public override bool RequiresConstantRepaint() => _rewardCurveHovered && _type != null && (_type.intValue == (int)RaidsContractType.Kill || _type.intValue == (int)RaidsContractType.Task);
 
     private void OnEnable()
     {
         _type = serializedObject.FindProperty("Type");
-        _killProperties = new[] {
+        _countProperties = new[] {
             serializedObject.FindProperty("MobDefinitions"),
             serializedObject.FindProperty("MinHeroLevel"),
             serializedObject.FindProperty("MinCount"),
@@ -62,9 +62,9 @@ public class RaidsContractDefEditor : Editor
             serializedObject.FindProperty("CountIncrement"),
             serializedObject.FindProperty("RewardRamp"),
             serializedObject.FindProperty("PartyHeroLevelRamp"),
-            serializedObject.FindProperty("BaseXpPerMob"),
-            serializedObject.FindProperty("BaseClassXpPerMob"),
-            serializedObject.FindProperty("BaseBoltsPerMob")
+            serializedObject.FindProperty("BaseXpPerCount"),
+            serializedObject.FindProperty("BaseClassXpPerCount"),
+            serializedObject.FindProperty("BaseBoltsPerCount")
         };
         _difficulties = serializedObject.FindProperty("Difficulties");
         _bonusRewardFactor = serializedObject.FindProperty("BonusRewardFactor");
@@ -73,19 +73,26 @@ public class RaidsContractDefEditor : Editor
         _countIncrement = serializedObject.FindProperty("CountIncrement");
         _rewardRamp = serializedObject.FindProperty("RewardRamp");
         _partyHeroLevelRamp = serializedObject.FindProperty("PartyHeroLevelRamp");
-        _heroXpRate = serializedObject.FindProperty("BaseXpPerMob");
-        _classXpRate = serializedObject.FindProperty("BaseClassXpPerMob");
-        _boltRate = serializedObject.FindProperty("BaseBoltsPerMob");
+        _heroXpRate = serializedObject.FindProperty("BaseXpPerCount");
+        _classXpRate = serializedObject.FindProperty("BaseClassXpPerCount");
+        _boltRate = serializedObject.FindProperty("BaseBoltsPerCount");
     }
 
     public override void OnInspectorGUI()
     {
         serializedObject.Update();
         EditorGUILayout.PropertyField(_type);
-        if (_type.intValue == (int)RaidsContractType.Kill)
+        if ((_type.intValue == (int)RaidsContractType.Kill || _type.intValue == (int)RaidsContractType.Task))
         {
-            foreach (var property in _killProperties) EditorGUILayout.PropertyField(property, true);
-            DrawKillPreview();
+            foreach (var property in _countProperties)
+            {
+                if (_type.intValue == (int)RaidsContractType.Task && property.name == "MobDefinitions") continue;
+                var label = _type.intValue == (int)RaidsContractType.Task
+                    ? new GUIContent(ObjectNames.NicifyVariableName(property.name).Replace("Per Count", "Per Completion"), property.tooltip)
+                    : new GUIContent(property.displayName, property.tooltip);
+                EditorGUILayout.PropertyField(property, label, true);
+            }
+            DrawCountPreview();
         }
         else if (_type.intValue == (int)RaidsContractType.RaidCompletion)
         {
@@ -94,7 +101,9 @@ public class RaidsContractDefEditor : Editor
         serializedObject.ApplyModifiedProperties();
     }
 
-    private void DrawKillPreview()
+    private string CountUnit => _type.intValue == (int)RaidsContractType.Task ? "completions" : "kills";
+
+    private void DrawCountPreview()
     {
         var min = _minCount.intValue;
         var max = _maxCount.intValue;
@@ -103,7 +112,7 @@ public class RaidsContractDefEditor : Editor
         var levelRamp = _partyHeroLevelRamp.floatValue;
         try
         {
-            RaidsContractDef.ValidateKillScaling(min, max, increment, ramp, levelRamp);
+            RaidsContractDef.ValidateCountScaling(min, max, increment, ramp, levelRamp);
             foreach (var rate in new[] { _heroXpRate.floatValue, _classXpRate.floatValue, _boltRate.floatValue })
                 if (float.IsNaN(rate) || float.IsInfinity(rate) || rate < 0)
                     throw new InvalidOperationException("Reward rates must be finite and nonnegative.");
@@ -118,39 +127,39 @@ public class RaidsContractDefEditor : Editor
         var options = (max - min) / increment + 1;
         var reachableMax = min + (options - 1) * increment;
         EditorGUILayout.Space();
-        EditorGUILayout.LabelField("Computed Kill Rewards", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("Computed Count Rewards", EditorStyles.boldLabel);
         EditorGUILayout.HelpBox($"{options:N0} possible counts: {min:N0} to {reachableMax:N0}, in steps of {increment:N0}. Reward = [min + (max - min) × t^{ramp:0.###}] × rate, where t = (count - min) / (max - min). Endpoint rewards stay fixed; equal min/max uses that fixed count. Whole rewards truncate and cap at {uint.MaxValue:N0}; Weapon XP is 30% of whole Hero XP.", MessageType.Info);
         if (reachableMax != max)
             EditorGUILayout.HelpBox($"Max Count {max:N0} is not reachable with this increment. The highest roll is {reachableMax:N0}.", MessageType.Warning);
 
         EditorGUILayout.BeginHorizontal();
         EditorGUILayout.LabelField("Total Reward", GUILayout.MinWidth(80));
-        EditorGUILayout.LabelField($"Min ({min:N0} kills)", GUILayout.MinWidth(65));
-        EditorGUILayout.LabelField($"Max ({reachableMax:N0} kills)", GUILayout.MinWidth(65));
+        EditorGUILayout.LabelField($"Min ({min:N0} {CountUnit})", GUILayout.MinWidth(65));
+        EditorGUILayout.LabelField($"Max ({reachableMax:N0} {CountUnit})", GUILayout.MinWidth(65));
         EditorGUILayout.EndHorizontal();
-        var minHeroXp = RaidsContractDef.GetKillReward(min, min, max, ramp, _heroXpRate.floatValue);
-        var maxHeroXp = RaidsContractDef.GetKillReward(reachableMax, min, max, ramp, _heroXpRate.floatValue);
-        DrawKillRewardRange("Hero XP", minHeroXp, maxHeroXp);
-        DrawKillRewardRange("Weapon XP", (uint)((ulong)minHeroXp * 3 / 10), (uint)((ulong)maxHeroXp * 3 / 10));
-        DrawKillRewardRange("Class XP", RaidsContractDef.GetKillReward(min, min, max, ramp, _classXpRate.floatValue), RaidsContractDef.GetKillReward(reachableMax, min, max, ramp, _classXpRate.floatValue));
-        DrawKillRewardRange("Bolts", RaidsContractDef.GetKillReward(min, min, max, ramp, _boltRate.floatValue), RaidsContractDef.GetKillReward(reachableMax, min, max, ramp, _boltRate.floatValue));
+        var minHeroXp = RaidsContractDef.GetCountReward(min, min, max, ramp, _heroXpRate.floatValue);
+        var maxHeroXp = RaidsContractDef.GetCountReward(reachableMax, min, max, ramp, _heroXpRate.floatValue);
+        DrawCountRewardRange("Hero XP", minHeroXp, maxHeroXp);
+        DrawCountRewardRange("Weapon XP", (uint)((ulong)minHeroXp * 3 / 10), (uint)((ulong)maxHeroXp * 3 / 10));
+        DrawCountRewardRange("Class XP", RaidsContractDef.GetCountReward(min, min, max, ramp, _classXpRate.floatValue), RaidsContractDef.GetCountReward(reachableMax, min, max, ramp, _classXpRate.floatValue));
+        DrawCountRewardRange("Bolts", RaidsContractDef.GetCountReward(min, min, max, ramp, _boltRate.floatValue), RaidsContractDef.GetCountReward(reachableMax, min, max, ramp, _boltRate.floatValue));
         DrawRewardCurve(min, max, increment, ramp);
 
         EditorGUILayout.Space();
-        EditorGUILayout.LabelField("Kill Count Probability", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField("Count Probability", EditorStyles.boldLabel);
         _previewAverageHeroLevel = EditorGUILayout.Slider(new GUIContent("Average Hero Level", "Preview only. The server uses the average displayed Hero level of the current party."), _previewAverageHeroLevel, 1, 99);
         var low = RaidsContractDef.GetTargetCount(min, max, increment, 0.1, _previewAverageHeroLevel, levelRamp);
         var median = RaidsContractDef.GetTargetCount(min, max, increment, 0.5, _previewAverageHeroLevel, levelRamp);
         var high = RaidsContractDef.GetTargetCount(min, max, increment, 0.9, _previewAverageHeroLevel, levelRamp);
         EditorGUILayout.LabelField($"10th percentile: {low:N0}    Median: {median:N0}    90th: {high:N0}", EditorStyles.miniLabel);
-        var medianHeroXp = RaidsContractDef.GetKillReward(median, min, max, ramp, _heroXpRate.floatValue);
+        var medianHeroXp = RaidsContractDef.GetCountReward(median, min, max, ramp, _heroXpRate.floatValue);
         EditorGUILayout.LabelField($"Median rewards: {medianHeroXp:N0} Hero XP, {(ulong)medianHeroXp * 3 / 10:N0} Weapon XP", EditorStyles.miniLabel);
-        EditorGUILayout.LabelField($"{RaidsContractDef.GetKillReward(median, min, max, ramp, _classXpRate.floatValue):N0} Class XP, {RaidsContractDef.GetKillReward(median, min, max, ramp, _boltRate.floatValue):N0} bolts", EditorStyles.miniLabel);
+        EditorGUILayout.LabelField($"{RaidsContractDef.GetCountReward(median, min, max, ramp, _classXpRate.floatValue):N0} Class XP, {RaidsContractDef.GetCountReward(median, min, max, ramp, _boltRate.floatValue):N0} bolts", EditorStyles.miniLabel);
         DrawCountProbability(min, reachableMax, options, levelRamp);
         EditorGUILayout.HelpBox("Each bar shows the chance of rolling a count in that bucket. Positive ramp favors low counts below average Hero level 50 and high counts above it; negative ramp reverses this. Ramp 0 or level 50 gives equal probability to every count. Party size has no additional effect.", MessageType.Info);
     }
 
-    private static void DrawKillRewardRange(string label, uint min, uint max)
+    private static void DrawCountRewardRange(string label, uint min, uint max)
     {
         EditorGUILayout.BeginHorizontal();
         EditorGUILayout.LabelField(label, GUILayout.MinWidth(80));
@@ -214,10 +223,10 @@ public class RaidsContractDefEditor : Editor
             EditorGUI.DrawRect(new Rect(previewX, plot.y, 1, plot.height), new Color(markerColor.r, markerColor.g, markerColor.b, 0.4f));
             EditorGUI.DrawRect(new Rect(previewX - 3, previewY - 3, 6, 6), markerColor);
         }
-        EditorGUILayout.LabelField($"Left to right: {min:N0} to {max:N0} kills; bottom to top: {min:N0} to {max:N0} reward count.", EditorStyles.wordWrappedMiniLabel);
+        EditorGUILayout.LabelField($"Left to right: {min:N0} to {max:N0} {CountUnit}; bottom to top: {min:N0} to {max:N0} reward count.", EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.LabelField("Hover to preview; click to pin or move the pin. Counts snap to the contract increment.", EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.BeginHorizontal();
-        EditorGUILayout.LabelField($"{(_rewardPreviewPinned ? "Pinned" : "Preview")}: {_rewardPreviewCount:N0} kills", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField($"{(_rewardPreviewPinned ? "Pinned" : "Preview")}: {_rewardPreviewCount:N0} {CountUnit}", EditorStyles.boldLabel);
         using (new EditorGUI.DisabledScope(!_rewardPreviewPinned))
         {
             if (GUILayout.Button("Unpin", EditorStyles.miniButton, GUILayout.Width(50)))
@@ -227,11 +236,11 @@ public class RaidsContractDefEditor : Editor
             }
         }
         EditorGUILayout.EndHorizontal();
-        var heroXp = RaidsContractDef.GetKillReward(_rewardPreviewCount, min, max, ramp, _heroXpRate.floatValue);
+        var heroXp = RaidsContractDef.GetCountReward(_rewardPreviewCount, min, max, ramp, _heroXpRate.floatValue);
         EditorGUILayout.LabelField("Hero XP", heroXp.ToString("N0"));
         EditorGUILayout.LabelField("Weapon XP", ((ulong)heroXp * 3 / 10).ToString("N0"));
-        EditorGUILayout.LabelField("Class XP", RaidsContractDef.GetKillReward(_rewardPreviewCount, min, max, ramp, _classXpRate.floatValue).ToString("N0"));
-        EditorGUILayout.LabelField("Bolts", RaidsContractDef.GetKillReward(_rewardPreviewCount, min, max, ramp, _boltRate.floatValue).ToString("N0"));
+        EditorGUILayout.LabelField("Class XP", RaidsContractDef.GetCountReward(_rewardPreviewCount, min, max, ramp, _classXpRate.floatValue).ToString("N0"));
+        EditorGUILayout.LabelField("Bolts", RaidsContractDef.GetCountReward(_rewardPreviewCount, min, max, ramp, _boltRate.floatValue).ToString("N0"));
     }
 
     private static int SnapRewardPreviewCount(double count, int min, int max, int increment)
@@ -264,7 +273,7 @@ public class RaidsContractDefEditor : Editor
         EditorGUILayout.BeginHorizontal();
         GUILayout.Label(min.ToString("N0"), EditorStyles.miniLabel);
         GUILayout.FlexibleSpace();
-        GUILayout.Label(bars == options ? "Required kills" : $"Required kills ({bars} grouped buckets)", EditorStyles.miniLabel);
+        GUILayout.Label(bars == options ? $"Required {CountUnit}" : $"Required {CountUnit} ({bars} grouped buckets)", EditorStyles.miniLabel);
         GUILayout.FlexibleSpace();
         GUILayout.Label(max.ToString("N0"), EditorStyles.miniLabel);
         EditorGUILayout.EndHorizontal();

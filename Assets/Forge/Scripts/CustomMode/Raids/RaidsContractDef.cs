@@ -4,11 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public enum RaidsContractType : ushort
 {
     Kill,
-    RaidCompletion
+    RaidCompletion,
+    Task
 }
 
 [AddComponentMenu("Forge/Raids/Raids Contract Definition")]
@@ -18,22 +20,22 @@ public class RaidsContractDef : MonoBehaviour
     public RaidsContractType Type = RaidsContractType.Kill;
     public List<RaidsMobDef> MobDefinitions = new List<RaidsMobDef>();
 
-    [Range(1, 99), Tooltip("Minimum displayed Hero level of the host required to offer this kill contract.")]
+    [Range(1, 99), Tooltip("Minimum displayed Hero level of the host required to offer this count-based contract.")]
     public int MinHeroLevel = 1;
     [Min(1)] public int MinCount = 10;
     [Min(1)] public int MaxCount = 1000;
-    [Min(1), Tooltip("Required kills advance from Min Count by this amount. If Max Count is not on this sequence, the last smaller count is used.")]
+    [Min(1), Tooltip("Required counts advance from Min Count by this amount. If Max Count is not on this sequence, the last smaller count is used.")]
     public int CountIncrement = 1;
-    [Min(0), Tooltip("Curve applied to the required kill count normalized between Min Count (0) and Max Count (1), then mapped back to that count range before multiplying reward rates. 1 is linear; above 1 lowers intermediate rewards; between 0 and 1 raises them. 0 jumps to maximum reward above Min Count. Endpoint rewards stay fixed. Weapon XP is 30% of whole Hero XP.")]
+    [Min(0), Tooltip("Curve applied to the required count normalized between Min Count (0) and Max Count (1), then mapped back to that count range before multiplying reward rates. 1 is linear; above 1 lowers intermediate rewards; between 0 and 1 raises them. 0 jumps to maximum reward above Min Count. Endpoint rewards stay fixed. Weapon XP is 30% of whole Hero XP.")]
     public float RewardRamp = 1;
     [Range(-4, 4), Tooltip("Bias based on the party's average displayed Hero level (1-99). Positive: low levels favor lower counts, high levels favor higher counts. 0: uniform. Negative: reverses the bias. Level 50 is always uniform. Party size does not affect the bias.")]
     public float PartyHeroLevelRamp = 1;
     [Min(0), Tooltip("Hero XP multiplier applied to the count after the normalized reward curve.")]
-    public float BaseXpPerMob = 1;
+    public float BaseXpPerCount = 1;
     [Min(0), Tooltip("Class XP multiplier applied to the count after the normalized reward curve.")]
-    public float BaseClassXpPerMob = 0;
+    public float BaseClassXpPerCount = 0;
     [Min(0), Tooltip("Bolt multiplier applied to the count after the normalized reward curve.")]
-    public float BaseBoltsPerMob = 1;
+    public float BaseBoltsPerCount = 1;
 
     [Range(0, 1), Tooltip("Fraction of the total reward reserved for meeting the speed target. 0.75 awards 25% for completion and the remaining 75% for speed. A disabled target awards the full total on completion.")]
     public float BonusRewardFactor = 0.75f;
@@ -68,15 +70,17 @@ public class RaidsContractDef : MonoBehaviour
             }
             return 0;
         }
-        if (Type != RaidsContractType.Kill)
+        if (Type != RaidsContractType.Kill && Type != RaidsContractType.Task)
             throw new InvalidOperationException($"{Name}: unsupported contract type.");
-        if (MobDefinitions == null || MobDefinitions.Count == 0)
+        if (Type == RaidsContractType.Kill && (MobDefinitions == null || MobDefinitions.Count == 0))
             throw new InvalidOperationException($"{Name}: kill contracts must include at least one mob definition.");
         if (MinHeroLevel < 1 || MinHeroLevel > 99)
             throw new InvalidOperationException($"{Name}: minimum host Hero level must be between 1 and 99.");
-        ValidateKillScaling(MinCount, MaxCount, CountIncrement, RewardRamp, PartyHeroLevelRamp);
-        if (new[] { BaseXpPerMob, BaseBoltsPerMob, BaseClassXpPerMob }.Any(x => float.IsNaN(x) || float.IsInfinity(x) || x < 0))
+        ValidateCountScaling(MinCount, MaxCount, CountIncrement, RewardRamp, PartyHeroLevelRamp);
+        if (new[] { BaseXpPerCount, BaseBoltsPerCount, BaseClassXpPerCount }.Any(x => float.IsNaN(x) || float.IsInfinity(x) || x < 0))
             throw new InvalidOperationException($"{Name}: reward rates must be finite and nonnegative.");
+
+        if (Type == RaidsContractType.Task) return 0;
 
         ushort mask = 0;
         foreach (var mob in MobDefinitions)
@@ -89,10 +93,10 @@ public class RaidsContractDef : MonoBehaviour
         return mask;
     }
 
-    public static void ValidateKillScaling(int minCount, int maxCount, int increment, float rewardRamp, float heroLevelRamp)
+    public static void ValidateCountScaling(int minCount, int maxCount, int increment, float rewardRamp, float heroLevelRamp)
     {
         if (minCount < 1 || maxCount < minCount || maxCount > ushort.MaxValue)
-            throw new InvalidOperationException("Kill counts must be ordered and between 1 and 65535.");
+            throw new InvalidOperationException("Counts must be ordered and between 1 and 65535.");
         if (increment < 1 || increment > ushort.MaxValue)
             throw new InvalidOperationException("Count increment must be between 1 and 65535.");
         if (float.IsNaN(rewardRamp) || float.IsInfinity(rewardRamp) || rewardRamp < 0)
@@ -101,7 +105,7 @@ public class RaidsContractDef : MonoBehaviour
             throw new InvalidOperationException("Party Hero level ramp must be finite and between -4 and 4.");
     }
 
-    // Keep these calculations in sync with RaidsContractStore.TargetKills on the server.
+    // Keep these calculations in sync with RaidsContractStore.GetTargetCount on the server.
     public static double GetCountRollExponent(double averageHeroLevel, float heroLevelRamp)
     {
         var level = Math.Max(1, Math.Min(99, averageHeroLevel));
@@ -127,7 +131,7 @@ public class RaidsContractDef : MonoBehaviour
         return minCount + (maxCount - minCount) * Math.Pow(normalized, ramp);
     }
 
-    public static uint GetKillReward(int count, int minCount, int maxCount, float ramp, float rate)
+    public static uint GetCountReward(int count, int minCount, int maxCount, float ramp, float rate)
     {
         return (uint)Math.Max(0, Math.Min(uint.MaxValue, GetRewardCount(count, minCount, maxCount, ramp) * rate));
     }
@@ -140,11 +144,11 @@ public class RaidsContractDef : MonoBehaviour
         writer.Write((ushort)Type);
         writer.Write(mask);
         writer.WriteString(ExportName, 32);
-        if (Type == RaidsContractType.Kill)
+        if (Type == RaidsContractType.Kill || Type == RaidsContractType.Task)
         {
-            writer.Write(BaseXpPerMob);
-            writer.Write(BaseBoltsPerMob);
-            writer.Write(BaseClassXpPerMob);
+            writer.Write(BaseXpPerCount);
+            writer.Write(BaseBoltsPerCount);
+            writer.Write(BaseClassXpPerCount);
             writer.Write((ushort)MinCount);
             writer.Write((ushort)MaxCount);
             writer.Write((uint)MinHeroLevel);

@@ -46,6 +46,14 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_PLAYER_COUNT,
   CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY,
   CONTROLLER_CONDITION_TYPE_CUSTOM_FUNCTION,
+  CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS,
+  CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT,
+};
+
+enum ControllerContractStatus {
+  CONTROLLER_CONTRACT_STATUS_INACTIVE,
+  CONTROLLER_CONTRACT_STATUS_ACTIVE,
+  CONTROLLER_CONTRACT_STATUS_AVAILABLE,
 };
 
 enum ControllerCompareType {
@@ -124,6 +132,8 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY,
   CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED,
   CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER,
+  CONTROLLER_TARGET_UPDATE_TYPE_START_TASK,
+  CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT,
 };
 
 struct ControllerRuntimeState
@@ -228,6 +238,16 @@ struct ControllerCondition
       float Value;
       char Normalized;
     } PlayerHealth;
+
+    // trigger if contract status or count
+    struct {
+      union {
+        int RuleIdx;
+        u16 RuleMask;
+      };
+      float Value;
+      char CompareType;
+    } Contract;
 
     // trigger if counter
     struct {
@@ -358,6 +378,17 @@ struct ControllerTarget
       int ZoneIdx;
       int Difficulty;
     } Zone;
+
+    // contract value sources: literal (0) or counter moby (1)
+    struct {
+      short RuleIdx;
+      char Op;
+      char ValueSource;
+      union {
+        float Value;
+        Moby* CounterMoby;
+      };
+    } Contract;
 
     // counter moby
     struct {

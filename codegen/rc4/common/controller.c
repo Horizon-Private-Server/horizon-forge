@@ -606,6 +606,77 @@ int controllerPlayerCountConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
+int controllerContractStatusConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!bankContractsReadyForMap())
+    return 0;
+
+  // available contracts include tasks that have not started
+  RaidsPlayerBank_t* bank = bankGetLocalBank();
+  int i, active = 0, available = 0;
+  for (i = 0; i < bank->ContractPage.Count; ++i) {
+    RaidsContract_t* contract = &bank->ContractPage.Contracts[i];
+    if (!contract->Uid || !contract->RemainingSeconds
+        || (contract->Flags & (RAIDS_CONTRACT_COMPLETE | RAIDS_CONTRACT_EXPIRED | RAIDS_CONTRACT_CLAIMED | RAIDS_CONTRACT_CLAIMABLE))
+        || !bankContractMatchesRules(contract, condition->Contract.RuleMask))
+      continue;
+
+    available = 1;
+
+    // only tasks need an explicit start
+    if (contract->Type == RAIDS_CONTRACT_TASK && !(contract->Flags & RAIDS_CONTRACT_TASK_STARTED))
+      continue;
+
+    active = 1;
+  }
+  switch (condition->Contract.CompareType) {
+    case CONTROLLER_CONTRACT_STATUS_INACTIVE: return !active;
+    case CONTROLLER_CONTRACT_STATUS_ACTIVE: return active;
+    case CONTROLLER_CONTRACT_STATUS_AVAILABLE: return available;
+    default: return 0;
+  }
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerContractCountConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!bankContractsReadyForMap())
+    return 0;
+
+  RaidsContract_t* contract = bankGetContractForRule(condition->Contract.RuleIdx);
+  if (!contract)
+    return 0;
+
+  // completed counts remain readable; completion rules have no count
+  if (contract->Type != RAIDS_CONTRACT_KILL && contract->Type != RAIDS_CONTRACT_TASK)
+    return 0;
+  if (!(contract->Flags & RAIDS_CONTRACT_COMPLETE)
+      && (!contract->RemainingSeconds || (contract->Flags & RAIDS_CONTRACT_EXPIRED)))
+    return 0;
+
+  float value = *bankGetContractCountValue(contract);
+  float lastValue = pvars->State.LastValue[conditionIdx];
+  float delta = value - lastValue;
+  int result = controllerConditionCompare(value, lastValue, condition->Contract.Value, condition->Contract.CompareType);
+
+  pvars->State.CounterValue[conditionIdx] = (condition->Contract.CompareType >= CONTROLLER_COMPARE_INCREASED_BY) ? delta : value;
+  pvars->State.LastValue[conditionIdx] = value;
+  return result;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerCounterConditionTrue(Moby* moby, int conditionIdx)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -705,6 +776,8 @@ void controllerUpdateTriggers(Moby* moby)
       case CONTROLLER_CONDITION_TYPE_PLAYER_KILLS: count += 1; succeeded += controllerPlayerKillsConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_HEALTH: count += 1; succeeded += controllerPlayerHealthConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_COUNT: count += 1; succeeded += controllerPlayerCountConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS: count += 1; succeeded += controllerContractStatusConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT: count += 1; succeeded += controllerContractCountConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_COUNTER: count += 1; succeeded += controllerCounterConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHALLENGE: count += 1; succeeded += controllerChallengeConditionTrue(moby, i); break;
       default: break;
@@ -1258,6 +1331,38 @@ int controllerControlSetZoneDifficulty(Moby* moby, struct ControllerTarget* targ
 }
 
 //--------------------------------------------------------------------------
+int controllerControlStartTask(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  return bankStartTask(target->Contract.RuleIdx);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerControlUpdateContractCount(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  // use the literal value or read the counter on the host
+  float value = target->Contract.Value;
+  if (target->Contract.ValueSource == 1) {
+    Moby* counterMoby = target->Contract.CounterMoby;
+    if (!counterMoby || !counterMoby->PVar || mobyIsDestroyed(counterMoby) || counterMoby->OClass != COUNTER_MOBY_OCLASS)
+      return 0;
+
+    value = *(float*)counterMoby->PVar;
+  } else if (target->Contract.ValueSource != 0) {
+    return 0;
+  }
+
+  return bankUpdateContractCount(target->Contract.RuleIdx, target->Contract.Op, value);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateCounter(Moby* moby, struct ControllerTarget* target)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -1322,6 +1427,8 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_REFILL_AMMO_COST_MULTIPLIER: changed += controllerControlSetRefillAmmoCostMultiplier(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_MUSIC_TRACK: changed += controllerControlSetMusicTrack(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_START_TASK: changed += controllerControlStartTask(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT: changed += controllerControlUpdateContractCount(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY: changed += controllerControlSetZoneDifficulty(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
@@ -1527,6 +1634,12 @@ void controllerOnGuberCreated(Moby* moby)
       {
         pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
         DLOG(moby, "controller %08X found moby target %d %08X\n", (u32)moby, i, (u32)pvars->Targets[i].Moby.Moby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT:
+      {
+        if (pvars->Targets[i].Contract.ValueSource == 1)
+          pvars->Targets[i].Contract.CounterMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Contract.CounterMoby);
         break;
       }
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER:

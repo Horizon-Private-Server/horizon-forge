@@ -465,6 +465,8 @@
               "Disabled": 0,
               "Challenge": 14,
               "Checkpoint": 8,
+              "Contract/Status": 18,
+              "Contract/Count": 19,
               "Counter": 13,
               "Cuboid": 2,
               "Delay": 4,
@@ -481,6 +483,88 @@
               "Random Chance": 9,
               "Custom Function": 17
             }
+          },
+          {
+            "Name": "Contract Rule",
+            "DataType": "Enum",
+            "Offset": 8,
+            "OptionsLookupKey": "ContractRules",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "19"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Status",
+            "DataType": "Enum",
+            "Offset": 16,
+            "DataSize": 1,
+            "Tooltip": "Available includes active contracts and tasks that have not started. Completed and expired contracts do not match.",
+            "Options": {
+              "Inactive": 0,
+              "Active": 1,
+              "Available": 2
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "18"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Count Comparison",
+            "DataType": "Enum",
+            "Offset": 16,
+            "DataSize": 1,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "19"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Count",
+            "DataType": "Float",
+            "Offset": 12,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "19"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Rules",
+            "DataType": "Mask",
+            "Offset": 8,
+            "DataSize": 2,
+            "OptionsLookupKey": "ContractRules",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "18"
+                ]
+              }
+            ]
           },
           {
             "Name": "Moby",
@@ -1014,6 +1098,8 @@
               "Ammo/Set Refill Ammo Cost Multiplier": 14,
               "Challenge/Set Completed": 17,
               "Checkpoint/Set": 12,
+              "Contract/Start Task": 27,
+              "Contract/Update Count": 28,
               "Cuboid/Move": 4,
               "Voicebox/Stop After Current Audio": 21,
               "Mission/Set Completed": 11,
@@ -1037,6 +1123,102 @@
               "Zone/Set Difficulty": 24,
               "Custom Function": 22
             }
+          },
+          {
+            "Name": "Contract Rule",
+            "DataType": "Enum",
+            "Offset": 4,
+            "DataSize": 2,
+            "OptionsLookupKey": "ContractRules",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "27",
+                  "28"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Op",
+            "DataType": "Enum",
+            "Offset": 6,
+            "DataSize": 1,
+            "Options": {
+              "SET": 0,
+              "ADD": 1,
+              "MAX": 5,
+              "MIN": 6
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Value Source",
+            "DataType": "Enum",
+            "Offset": 7,
+            "DataSize": 1,
+            "Options": {
+              "Custom Value": 0,
+              "Counter Moby": 1
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Value",
+            "DataType": "Float",
+            "Offset": 8,
+            "Default": 1,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              },
+              {
+                "Field": "Contract Value Source",
+                "Op": "==",
+                "Value": "0"
+              }
+            ]
+          },
+          {
+            "Name": "Contract Counter",
+            "DataType": "MobyRef",
+            "Offset": 8,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              },
+              {
+                "Field": "Contract Value Source",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
           },
           {
             "Name": "Stars",

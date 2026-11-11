@@ -131,6 +131,13 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         return GetDefinitionOptions(GetChallenges().Select(x => x.Name).ToList());
     }
 
+    public Dictionary<string, long> GetContractOptions(bool asMask = false, bool tasksOnly = false)
+    {
+        var rules = GetContractRules();
+        var options = GetDefinitionOptions(rules.Select(x => x.Name).ToList(), asMask);
+        return tasksOnly ? options.Where(x => rules[(int)x.Value].Type == RaidsContractType.Task).ToDictionary(x => x.Key, x => x.Value) : options;
+    }
+
     public Dictionary<string, long> GetZoneOptions()
     {
         return GetDefinitionOptions(GetZones().Select(x => x.Name).ToList());
@@ -506,6 +513,15 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("#include \"mobs/mob.h\"");
         sb.AppendLine("");
 
+        var rules = GetContractRules();
+        sb.AppendLine($"int mapContractRulesCount = {rules.Count};");
+        sb.AppendLine("struct RaidsContractRuleHeader mapContractRules[16] = {");
+        foreach (var rule in rules)
+        {
+            var name = string.Concat(Encoding.UTF8.GetBytes(rule.ExportName).Select(x => "\\" + Convert.ToString(x, 8).PadLeft(3, '0')));
+            sb.AppendLine($"  {{ {(int)rule.Type}, {rule.GetMobMask(mobs)}, \"{name}\" }},");
+        }
+        sb.AppendLine("};");
         sb.AppendLine("extern struct RaidsMapConfig MapConfig;");
         sb.AppendLine("");
         sb.AppendLine($"int powerupsQuadIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == quadTex)};");
