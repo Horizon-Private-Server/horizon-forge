@@ -130,21 +130,6 @@ char inventoryWeaponSpriteIds[] = {
   [WEAPON_SLOT_FLAIL] 23,
 };
 
-char* inventoryBadgeNames[] = {
-  [RAIDS_BADGE_TYPE_HEALTH_REGEN] "Health Regen",
-  [RAIDS_BADGE_TYPE_AMMO_REGEN] "Ammo Regen",
-  [RAIDS_BADGE_TYPE_SHARPSHOOTER] "Sharpshooter",
-  [RAIDS_BADGE_TYPE_BERSERKER] "Berserker",
-  [RAIDS_BADGE_TYPE_FLINCH_RESISTANCE] "Flinch Resistance",
-  [RAIDS_BADGE_TYPE_HEALTH_BUFF] "Nanotech Reserves",
-  [RAIDS_BADGE_TYPE_ALPHA_AMMO_BUFF] "Extra Mags",
-  [RAIDS_BADGE_TYPE_ALPHA_AREA_BUFF] "Explosive Mags",
-  [RAIDS_BADGE_TYPE_ALPHA_SPEED_BUFF] "Fire Rate",
-  [RAIDS_BADGE_TYPE_ALPHA_IMPACT_BUFF] "High-Impact Rounds",
-  [RAIDS_BADGE_TYPE_EXPLODING_ENEMIES] "Detonating Enemies",
-  [RAIDS_BADGE_TYPE_COUNT] NULL,
-};
-
 //--------------------------------------------------------------------------
 int inventoryGetHasInventoryPage(void)
 {
@@ -211,7 +196,7 @@ void inventoryRestoreState(void)
 
   if (saved->SelectedIdx >= 0 && saved->SelectedIdx < BANK_MAX_ITEMS)
     inventoryDrawState.SelectedIdx = saved->SelectedIdx;
-  if (saved->FilterIdx >= 1 && saved->FilterIdx < INVENTORY_TAB_COUNT)
+  if (saved->FilterIdx >= 0 && saved->FilterIdx < INVENTORY_TAB_COUNT)
     inventoryDrawState.FilterIdx = saved->FilterIdx;
   if (saved->PageIdx >= 0)
     inventoryDrawState.PageIdx = saved->PageIdx;
@@ -303,7 +288,7 @@ void inventoryFormatWeaponMod(char* buf, int bufSize, RaidsInventoryItem_t* item
 //--------------------------------------------------------------------------
 void inventoryDrawItemMarkers(Window_t* window, RaidsInventoryItem_t* item, u32 borderColor)
 {
-  // status borders sit on the inside edges; focus stays outside
+  // status and focus borders share the inside cell edges
   if (borderColor) {
     u32 color = (borderColor & 0x00FFFFFF) | 0x80000000;
     int i;
@@ -319,7 +304,6 @@ void inventoryDrawItemMarkers(Window_t* window, RaidsInventoryItem_t* item, u32 
   int equipRestricted = bankItemIsWeapon(item) && (
     (bankGetHasAccount() && item->WeaponData.Proficiency > bankGetWeaponProficiency()) ||
     (bankGetHasEquippedClassProgress() && !bankCanUseItem(item)));
-  equipRestricted |= bankItemIsBadge(item) && missionIsActive() && missionIsBossRaid();
   if (equipRestricted) {
     windowDrawBox(window, TEXT_ALIGN_TOPLEFT, 2, 2, 10, 10, 0x80000000, TEXT_ALIGN_TOPLEFT);
     windowDrawText(window, TEXT_ALIGN_TOPLEFT, 7, 2, 0.6, RAIDS_MENU_WARNING_COLOR, "!", -1, TEXT_ALIGN_TOPCENTER);
@@ -347,92 +331,50 @@ void inventoryDrawSpinner(Window_t* drawWindow)
 //--------------------------------------------------------------------------
 void inventoryGetSelectedItemInteraction(int* canSell, int* alreadyEquipped, int* canEquip, int* tooStrong)
 {
-  RaidsPlayerBank_t* localBank = bankGetLocalBank();
   RaidsInventoryItem_t* selectedItem = inventoryGetLocalItem(inventoryDrawState.SelectedIdx);
-  if (selectedItem) {
-    if (bankItemIsWeapon(selectedItem)) {
-      int accountProf = bankGetWeaponProficiency();
-      RaidsInventoryItem_t* equippedWeapon = bankGetLocalEquippedWeapon(selectedItem->WeaponData.GadgetId);
-      *tooStrong = selectedItem->WeaponData.GadgetId && selectedItem->WeaponData.Proficiency > accountProf;
+  if (bankItemIsWeapon(selectedItem)) {
+    int accountProf = bankGetWeaponProficiency();
+    RaidsInventoryItem_t* equippedWeapon = bankGetLocalEquippedWeapon(selectedItem->WeaponData.GadgetId);
+    *tooStrong = selectedItem->WeaponData.GadgetId && selectedItem->WeaponData.Proficiency > accountProf;
 #if DEBUG
-      *tooStrong = 0;
+    *tooStrong = 0;
 #endif
-      *alreadyEquipped = equippedWeapon && equippedWeapon->Uid == selectedItem->Uid;
-      *canEquip = !*tooStrong && selectedItem->WeaponData.GadgetId && !*alreadyEquipped; // already equipped
-      *canSell = bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
-        && selectedItem->WeaponData.GadgetId && !*alreadyEquipped && selectedItem->Notify != RAIDS_ITEM_NOTIFY_FAV; // can't sell equipped
-    } else {
-      RaidsInventoryItem_t* equippedBadge = bankGetLocalEquippedBadge();
-      int badgeAndMissionActive = missionIsActive() && missionIsBossRaid();
-      *tooStrong = 0;
-      *alreadyEquipped = equippedBadge && equippedBadge->Uid == selectedItem->Uid;
-      *canEquip = !*alreadyEquipped && !badgeAndMissionActive; // already equipped
-      *canSell = bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
-        && !*alreadyEquipped && selectedItem->Notify != RAIDS_ITEM_NOTIFY_FAV; // can't sell equipped
-    }
+    *alreadyEquipped = equippedWeapon && equippedWeapon->Uid == selectedItem->Uid;
+    *canEquip = !*tooStrong && selectedItem->WeaponData.GadgetId && !*alreadyEquipped; // already equipped
+    *canSell = bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
+      && selectedItem->WeaponData.GadgetId && !*alreadyEquipped && selectedItem->Notify != RAIDS_ITEM_NOTIFY_FAV; // can't sell equipped
   } else {
     *tooStrong = 0;
     *canEquip = 0;
     *alreadyEquipped = 0;
-    *canSell = 0;
+    *canSell = bankItemIsMisc(selectedItem) && bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
+      && selectedItem->Notify != RAIDS_ITEM_NOTIFY_FAV;
   }
 }
 
 //--------------------------------------------------------------------------
-void inventoryDrawBadgeInfo(Window_t* drawWindow)
+void inventoryDrawMiscInfo(Window_t* drawWindow)
 {
-  u32 bgColor = 0x70101010; // dark gray
-  u32 textColor = RAIDS_MENU_TEXT_COLOR; // white
-  u32 textRedColor = RAIDS_MENU_WARNING_COLOR; // light red
-  u32 spriteColor = 0x80808080; // gray
-  char strBuf[128];
+  RaidsInventoryItem_t* item = inventoryGetLocalItem(inventoryDrawState.SelectedIdx);
+  if (!bankItemIsMisc(item)) return;
 
-  RaidsInventoryItem_t* selectedItem = inventoryGetLocalItem(inventoryDrawState.SelectedIdx);
-  if (!selectedItem) return;
+  char strBuf[64];
+  const float rowHeight = 18;
+  windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.65, RAIDS_MENU_SECONDARY_COLOR, "Quantity", -1, TEXT_ALIGN_TOPLEFT);
+  snprintf(strBuf, sizeof(strBuf), "%u", item->MiscData.Count);
+  menuDrawFittedText(drawWindow, drawWindow->Width - 8, 0, drawWindow->Width / 2, 0.7,
+    RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPRIGHT);
+  windowMove(drawWindow, 0, rowHeight);
 
-  int hasComparison = 0;
-  RaidsInventoryItem_t* baseItem = NULL;
-  RaidsInventoryItem_t* equippedItem = bankGetLocalEquippedBadge();
-  hasComparison = equippedItem && equippedItem->Uid != selectedItem->Uid;
-  baseItem = hasComparison ? equippedItem : selectedItem;
+  windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.65, RAIDS_MENU_SECONDARY_COLOR, "Rarity", -1, TEXT_ALIGN_TOPLEFT);
+  menuDrawFittedText(drawWindow, drawWindow->Width - 8, 0, drawWindow->Width / 2, 0.7,
+    RAIDS_MENU_TEXT_COLOR, inventoryRarityNames[bankGetRarityFromQuality(item->Quality)], TEXT_ALIGN_TOPRIGHT);
+  windowMove(drawWindow, 0, rowHeight);
 
-  float height = 100;
-  if (missionIsActive() && missionIsBossRaid()) {
-    windowDrawTextWindow(drawWindow, TEXT_ALIGN_BOTTOMLEFT, 0, 0, 0.7, textRedColor, "Cannot equip Badges in the middle of a mission.", -1, TEXT_ALIGN_TOPLEFT);
-    height = 80;
-  }
-
-  /*
-    // description
-    offX = 10;
-    int i;
-    for (i = 0; i < BANK_BADGE_EFFECT_COUNT; ++i) {
-      int badgeType = selectedItem->BadgeData.Effects[i];
-      float badgeStrength = selectedItem->BadgeData.EffectStrength[i] / 255.0;
-      if (!badgeType) continue;
-
-      int badgeRarity = bankGetRarityFromQuality(selectedItem->BadgeData.EffectStrength[i]);
-      snprintf(strBuf, sizeof(strBuf), "%c%s (%f)", bankRarityCode[badgeRarity], inventoryBadgeNames[badgeType], badgeStrength);
-      gfxHelperDrawText(INVENTORY_DRAW_CENTER_X, INVENTORY_DRAW_CENTER_Y, offX, offY, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPLEFT);
-      offY += 12;
-    }
-
-    if (hasComparison) {
-      offY += 12;
-      gfxHelperDrawText(INVENTORY_DRAW_CENTER_X, INVENTORY_DRAW_CENTER_Y, offX, offY, 0.6, textColor, "Equipped Class Mod:", -1, TEXT_ALIGN_TOPLEFT);
-      offY += 10;
-      for (i = 0; i < BANK_BADGE_EFFECT_COUNT; ++i) {
-        int badgeType = equippedItem->BadgeData.Effects[i];
-        float badgeStrength = equippedItem->BadgeData.EffectStrength[i] / 255.0;
-        if (!badgeType) continue;
-
-        int badgeRarity = bankGetRarityFromQuality(equippedItem->BadgeData.EffectStrength[i]);
-        snprintf(strBuf, sizeof(strBuf), "%c%s (%f)", bankRarityCode[badgeRarity], inventoryBadgeNames[badgeType], badgeStrength);
-        gfxHelperDrawText(INVENTORY_DRAW_CENTER_X, INVENTORY_DRAW_CENTER_Y, offX, offY, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPLEFT);
-        offY += 12;
-      }
-    }
-  */
+  windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.65, RAIDS_MENU_SECONDARY_COLOR, "Stack value", -1, TEXT_ALIGN_TOPLEFT);
+  snprintf(strBuf, sizeof(strBuf), "%u bolts", item->Price);
+  menuDrawFittedText(drawWindow, drawWindow->Width - 8, 0, drawWindow->Width / 2, 0.7,
+    RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPRIGHT);
 }
 
 //--------------------------------------------------------------------------
@@ -554,8 +496,7 @@ void inventoryDrawItemInfo(Window_t* drawWindow)
   windowMove(drawWindow, 0, 26);
 
   RaidsInventoryItem_t* equippedItem = NULL;
-  if (bankItemIsBadge(selectedItem)) equippedItem = bankGetLocalEquippedBadge();
-  else if (bankItemIsWeapon(selectedItem)) equippedItem = bankGetLocalEquippedWeapon(selectedItem->WeaponData.GadgetId);
+  if (bankItemIsWeapon(selectedItem)) equippedItem = bankGetLocalEquippedWeapon(selectedItem->WeaponData.GadgetId);
 
   int canSell = 0, alreadyEquipped = 0, canEquip = 0, tooStrong = 0;
   inventoryGetSelectedItemInteraction(&canSell, &alreadyEquipped, &canEquip, &tooStrong);
@@ -567,13 +508,15 @@ void inventoryDrawItemInfo(Window_t* drawWindow)
     menuDrawFittedText(drawWindow, 8, 0, drawWindow->Width - 16, 0.6, textRedColor, strBuf, TEXT_ALIGN_TOPLEFT);
   } else if (classRestricted) {
     menuDrawFittedText(drawWindow, 8, 0, drawWindow->Width - 16, 0.6, textRedColor, "Not usable by current class", TEXT_ALIGN_TOPLEFT);
+  } else if (bankItemIsMisc(selectedItem)) {
+    windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.6, secondaryColor, "Misc - Not equippable", -1, TEXT_ALIGN_TOPLEFT);
   } else if (equippedItem && equippedItem->Uid == selectedItem->Uid) {
     windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.6, secondaryColor, "Equipped", -1, TEXT_ALIGN_TOPLEFT);
   }
   windowMove(drawWindow, 0, 14);
 
-  if (bankItemIsBadge(selectedItem)) inventoryDrawBadgeInfo(drawWindow);
-  else if (bankItemIsWeapon(selectedItem)) inventoryDrawWeaponInfo(drawWindow);
+  if (bankItemIsWeapon(selectedItem)) inventoryDrawWeaponInfo(drawWindow);
+  else if (bankItemIsMisc(selectedItem)) inventoryDrawMiscInfo(drawWindow);
   windowReset(drawWindow);
 }
 
@@ -660,7 +603,6 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
     return;
   }
 
-  int isBadge = bankItemIsBadge(item);
   int isWeapon = bankItemIsWeapon(item);
 
   // seen
@@ -670,10 +612,7 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
   }
   
   // draw equipped
-  if (isBadge) {
-    RaidsInventoryItem_t* equippedItem = bankGetLocalEquippedBadge();
-    isEquipped = equippedItem != NULL && equippedItem->Uid == item->Uid;
-  } else {
+  if (isWeapon) {
     RaidsInventoryItem_t* equippedItem = bankGetLocalEquippedWeapon(item->WeaponData.GadgetId);
     isEquipped = equippedItem != NULL && equippedItem->Uid == item->Uid;
   }
@@ -686,12 +625,8 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
   if (isSelected && !isEquipped)
     windowFill(drawWindow, RAIDS_MENU_SELECTION_COLOR);
 
-  int slotId = weaponIdToSlot(item->WeaponData.GadgetId);
-  int iconSpriteId = inventoryWeaponSpriteIds[slotId];
-  if (isBadge) {
-    slotId = 0;
-    iconSpriteId = 114;
-  }
+  int slotId = isWeapon ? weaponIdToSlot(item->WeaponData.GadgetId) : 0;
+  int iconSpriteId = isWeapon ? inventoryWeaponSpriteIds[slotId] : INVENTORY_MISC_SPRITE_ID;
   
   // draw icon
   u32 iconColor = bankRarityColors[bankGetRarityFromQuality(item->Quality)];
@@ -716,6 +651,13 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
     windowDrawSprite(drawWindow, TEXT_ALIGN_BOTTOMRIGHT, 0, 0, 8, 8, 79, omegaColor | 0x80000000, TEXT_ALIGN_BOTTOMRIGHT);
   }
 
+  if (bankItemIsMisc(item)) {
+    char countBuf[16];
+    snprintf(countBuf, sizeof(countBuf), "%u", item->MiscData.Count);
+    menuDrawFittedText(drawWindow, drawWindow->Width - 1, drawWindow->Height - 1,
+      drawWindow->Width - 2, 0.5, RAIDS_MENU_TEXT_COLOR, countBuf, TEXT_ALIGN_BOTTOMRIGHT);
+  }
+
   inventoryDrawItemMarkers(drawWindow, item, isEquipped ? equippedColor : 0);
 
   gfxDoGifPaging();
@@ -738,6 +680,19 @@ void inventoryDrawTab(Window_t* drawWindow)
   const int gridSize = 8;
   float itemW = drawWindow->Width / gridSize;
   float itemH = drawWindow->Height / gridSize;
+
+  // each cell owns its inside border; shared edges cover both cells
+  // draw underneath item fills and status markers
+  for (i = 0; i <= gridSize; ++i) {
+    float x = i ? i*itemW - 1 : 0;
+    float y = i ? i*itemH - 1 : 0;
+    float thickness = i > 0 && i < gridSize ? 2 : 1;
+    windowDrawBox(drawWindow, TEXT_ALIGN_TOPLEFT, x, 0, thickness, drawWindow->Height,
+      0x40404040, TEXT_ALIGN_TOPLEFT);
+    windowDrawBox(drawWindow, TEXT_ALIGN_TOPLEFT, 0, y, drawWindow->Width, thickness,
+      0x40404040, TEXT_ALIGN_TOPLEFT);
+  }
+
   for (i = 0; i < gridSize; ++i) {
     for (j = 0; j < gridSize; ++j) {
       int idx = (i*gridSize)+j;
@@ -748,9 +703,9 @@ void inventoryDrawTab(Window_t* drawWindow)
     }
   }
 
-  // neighboring cells cannot cover the outside focus border
-  menuDrawSelection(drawWindow, (inventoryDrawState.SelectedIdx % gridSize)*itemW,
-    (inventoryDrawState.SelectedIdx / gridSize)*itemH, itemW, itemH, 0);
+  // match the inside status borders and keep focus above all items
+  menuDrawSelection(drawWindow, (inventoryDrawState.SelectedIdx % gridSize)*itemW + 1,
+    (inventoryDrawState.SelectedIdx / gridSize)*itemH + 1, itemW - 2, itemH - 2, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -758,7 +713,7 @@ void inventoryDrawTabs(Window_t* drawWindow)
 {
   u32 textColor = RAIDS_MENU_TEXT_COLOR; // white
   u32 textFadedColor = 0x80808080; // light gray
-  const float tabSize = drawWindow->Width / (WEAPON_SLOT_COUNT - 1);
+  const float tabSize = drawWindow->Width / INVENTORY_TAB_COUNT;
   const float spriteWH = tabSize * 0.7;
   const float spriteBgWH = tabSize * 0.8;
   int i;
@@ -766,15 +721,15 @@ void inventoryDrawTabs(Window_t* drawWindow)
   // square tabs share one full-width background and shadow
   menuDrawShadowedBox(drawWindow, 0, 0, drawWindow->Width, tabSize, RAIDS_MENU_OPTION_COLOR);
   gfxSetupGifPaging(0);
-  for (i = 1; i < WEAPON_SLOT_COUNT; ++i) {
+  for (i = 0; i < INVENTORY_TAB_COUNT; ++i) {
     int isTabSelected = i == inventoryDrawState.FilterIdx;
-    int spriteId = inventoryWeaponSpriteIds[i];
+    int spriteId = i == INVENTORY_TAB_MISC ? INVENTORY_MISC_SPRITE_ID : inventoryWeaponSpriteIds[i];
     u32 color = isTabSelected ? textColor : textFadedColor;
-    float x = (i - 1)*tabSize;
+    float x = i*tabSize;
 
     Window_t windowTab;
     windowCreateFrom(&windowTab, drawWindow, x, 0, tabSize, tabSize, TEXT_ALIGN_TOPLEFT);
-    if (i > 1)
+    if (i > 0)
       windowDrawBox(drawWindow, TEXT_ALIGN_TOPLEFT, x, 0, 1, tabSize, RAIDS_MENU_BORDER_COLOR, TEXT_ALIGN_TOPLEFT);
     if (isTabSelected)
       windowFill(&windowTab, RAIDS_MENU_SELECTION_COLOR);
@@ -785,7 +740,7 @@ void inventoryDrawTabs(Window_t* drawWindow)
   gfxDoGifPaging();
 
   // finish focus after all tab dividers and sprites
-  menuDrawSelection(drawWindow, (inventoryDrawState.FilterIdx - 1)*tabSize, 0, tabSize, tabSize, 0);
+  menuDrawSelection(drawWindow, inventoryDrawState.FilterIdx*tabSize, 0, tabSize, tabSize, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -843,7 +798,7 @@ void inventoryDraw(void)
   const float gridWidth = 225;
   // leave room for the shared row/footer shadows before the panel divider
   const float gridSectionWidth = gridWidth - RAIDS_MENU_PADDING - RAIDS_MENU_SHADOW_OFFSET - RAIDS_MENU_LIST_SPACING;
-  const float tabHeaderHeight = gridSectionWidth / (WEAPON_SLOT_COUNT - 1);
+  const float tabHeaderHeight = gridSectionWidth / INVENTORY_TAB_COUNT;
   const float tabHeaderSpacing = RAIDS_MENU_SHADOW_OFFSET + RAIDS_MENU_LIST_SPACING;
   const float pagingHeight = 16;
   const float footerHeight = RAIDS_MENU_FOOTER_HEIGHT;
@@ -928,11 +883,11 @@ void inventoryDraw(void)
     menuDrawBackdrop(&drawWindow);
     Window_t windowSellDialog;
     windowCreateFrom(&windowSellDialog, &drawWindow, 0, 0, 280, 100, TEXT_ALIGN_MIDDLECENTER);
-    menuDrawPopupFrame(&windowSellDialog, "Sell Item", RAIDS_MENU_TEXT_COLOR, inventorySellDialogFooter);
+    menuDrawPopupFrame(&windowSellDialog, bankItemIsMisc(selectedItem) ? "Sell Stack" : "Sell Item", RAIDS_MENU_TEXT_COLOR, inventorySellDialogFooter);
     menuDrawShadowedBox(&windowSellDialog, 8, RAIDS_MENU_POPUP_TITLE_HEIGHT + 4, windowSellDialog.Width - 16,
       windowSellDialog.Height - RAIDS_MENU_POPUP_TITLE_HEIGHT - RAIDS_MENU_POPUP_FOOTER_HEIGHT - 12, RAIDS_MENU_OPTION_COLOR);
     menuDrawFittedText(&windowSellDialog, 12, 36, windowSellDialog.Width - 24, 0.85, RAIDS_MENU_TEXT_COLOR, itemNameBuf, TEXT_ALIGN_TOPLEFT);
-    menuDrawFittedText(&windowSellDialog, 12, 58, 112, 0.7, RAIDS_MENU_SECONDARY_COLOR, "Sale proceeds", TEXT_ALIGN_TOPLEFT);
+    menuDrawFittedText(&windowSellDialog, 12, 58, 112, 0.7, RAIDS_MENU_SECONDARY_COLOR, bankItemIsMisc(selectedItem) ? "Stack proceeds" : "Sale proceeds", TEXT_ALIGN_TOPLEFT);
     menuDrawFittedText(&windowSellDialog, windowSellDialog.Width - 12, 58, windowSellDialog.Width - 144, 0.8, RAIDS_MENU_HIGHLIGHT_COLOR, sellPriceBuf, TEXT_ALIGN_TOPRIGHT);
     menuDrawFrameBorder(&windowSellDialog);
     return;
@@ -1020,13 +975,12 @@ void inventoryHandleInput(void)
       selIdx = 0;
       inventoryDrawState.FilterIdx--;
       inventoryDrawState.PageIdx = 0;
-      if (inventoryDrawState.FilterIdx < 1) inventoryDrawState.FilterIdx = INVENTORY_TAB_COUNT - 1;
+      if (inventoryDrawState.FilterIdx < 0) inventoryDrawState.FilterIdx = INVENTORY_TAB_COUNT - 1;
       inventoryRequestPage();
     } else if (padGetButtonDown(0, PAD_R1) > 0) {                         // TAB RIGHT
       selIdx = 0;
       inventoryDrawState.PageIdx = 0;
       inventoryDrawState.FilterIdx = (inventoryDrawState.FilterIdx + 1) % INVENTORY_TAB_COUNT;
-      if (inventoryDrawState.FilterIdx < 1) inventoryDrawState.FilterIdx = 1;
       inventoryRequestPage();
     } else if (padGetButtonDown(0, PAD_CROSS) > 0) {                      // EQUIP
       if (canEquip || alreadyEquipped) {

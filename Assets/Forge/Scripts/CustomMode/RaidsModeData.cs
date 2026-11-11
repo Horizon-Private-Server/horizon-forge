@@ -194,13 +194,11 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         if (hasPartyOverlay) state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/party.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/spawner.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/vendor.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/badges.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bank.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankaccount.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankclasses.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankinventory.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankweapons.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankbadges.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankmaps.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankcontracts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/skills.o");
@@ -269,7 +267,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"shared.h\"");
         state.Includes.Add("#include \"pathfind.h\"");
         state.Includes.Add("#include \"mobys/vendor.h\"");
-        state.Includes.Add("#include \"badges.h\"");
         state.Includes.Add("#include \"mobys/ammodrop.h\"");
         state.Includes.Add("#include \"mobys/ammocrate.h\"");
         state.Includes.Add("#include \"hackerorb.h\"");
@@ -307,7 +304,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"vendorInit();");
             state.InitBody.Add($"ammodropInit();");
             state.InitBody.Add("ammocrateInit();");
-            state.InitBody.Add($"badgesInit();");
             state.InitBody.Add($"collectibleInit();");
             state.InitBody.Add("boltsInit();");
             state.InitBody.Add($"npcInit();");
@@ -372,7 +368,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MainBodyReady.Add("levelselectStart();");
             state.MainBodyReady.Add("spawnerStart();");
             state.MainBodyReady.Add("vendorStart();");
-            state.MainBodyReady.Add("badgesStart();");
             state.MainBodyReady.Add("ammodropStart();");
             state.MainBodyReady.Add("npcStart();");
             state.MainBodyReady.Add("mapApplyZoning();");

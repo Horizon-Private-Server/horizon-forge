@@ -16,7 +16,6 @@ struct BankVTable bankVTable = {
   .GetPlayerClassSkillMultiplier = &bankGetPlayerClassSkillMultiplier,
   .GetItemName = &bankGetItemName,
   .GetRarityFromQuality = &bankGetRarityFromQuality,
-  .GetEquippedBadgeEffectStrength = &bankGetEquippedBadgeEffectStrength,
   .GetEquippedWeaponModRarity = &bankGetEquippedWeaponModRarity,
   .GetEquippedWeaponFromGadgetBox = &bankGetEquippedWeaponFromGadgetBox,
 

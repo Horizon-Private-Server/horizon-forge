@@ -195,7 +195,7 @@ int bankGetClassWeaponMaxRarity(RaidsPlayerClassProgress_t* playerClass, int wea
 //--------------------------------------------------------------------------
 int bankClassCanUseItem(RaidsPlayerClassProgress_t* playerClass, RaidsInventoryItem_t* item, int level)
 {
-  if (bankItemIsBadge(item)) return 1;
+  if (bankItemIsMisc(item)) return 1;
   if (!bankItemIsWeapon(item)) return 0;
   int maxRarity = bankGetClassWeaponMaxRarityAtLevel(playerClass, bankGetEquipSlotFromGadgetId(item->WeaponData.GadgetId), level);
   return maxRarity >= 0 && bankGetRarityFromQuality(item->Quality) <= maxRarity;

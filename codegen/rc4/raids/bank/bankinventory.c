@@ -151,9 +151,9 @@ int bankItemIsWeapon(RaidsInventoryItem_t* item)
 }
 
 //--------------------------------------------------------------------------
-int bankItemIsBadge(RaidsInventoryItem_t* item)
+int bankItemIsMisc(RaidsInventoryItem_t* item)
 {
-  return item && item->Type == RAIDS_ITEM_BADGE;
+  return item && item->Type == RAIDS_ITEM_MISC;
 }
 
 //--------------------------------------------------------------------------
@@ -180,12 +180,21 @@ void bankGetItemName(RaidsInventoryItem_t* item, char* buf, int bufSize)
   if (!item) return;
 
   int rarity = bankGetRarityFromQuality(item->Quality);
-  if (bankItemIsBadge(item)) {
-    snprintf(buf, bufSize, "%cClass Mod\x08", bankRarityCode[rarity]);
-  } else {
-    struct GadgetDef* gadgetDef = weaponGetDef(item->WeaponData.GadgetId, 0);
-    snprintf(buf, bufSize, "%c%s V%d\x08", bankRarityCode[rarity], uiMsgString(rarity > RAIDS_ITEM_RARITY_LEGENDARY ? gadgetDef->upgQSTag : gadgetDef->quickSelectTag), item->WeaponData.Proficiency + 1);
+  if (bankItemIsMisc(item)) {
+    char* name = "Misc Item";
+    switch (item->MiscData.Type) {
+      case RAIDS_MISC_ITEM_DOUBLE_XP: name = "Double XP"; break;
+    }
+    snprintf(buf, bufSize, "%c%s\x08", bankRarityCode[rarity], name);
+    return;
   }
+  if (!bankItemIsWeapon(item)) {
+    snprintf(buf, bufSize, "Unknown Item");
+    return;
+  }
+
+  struct GadgetDef* gadgetDef = weaponGetDef(item->WeaponData.GadgetId, 0);
+  snprintf(buf, bufSize, "%c%s V%d\x08", bankRarityCode[rarity], uiMsgString(rarity > RAIDS_ITEM_RARITY_LEGENDARY ? gadgetDef->upgQSTag : gadgetDef->quickSelectTag), item->WeaponData.Proficiency + 1);
 }
 
 //--------------------------------------------------------------------------
@@ -216,13 +225,10 @@ int bankSellItem(RaidsInventoryItem_t* item)
   if (!bankGetHasAccount() || bankHasPendingAccountRequest()) return 0;
   if (!bankGetHasEquippedInventory() || bankHasPendingEquippedInventoryRequest()) return 0;
   if (!item) return 0;
-  if (!item->Type) return 0;
+  if (!bankItemIsWeapon(item) && !bankItemIsMisc(item)) return 0;
   if (item->Notify == RAIDS_ITEM_NOTIFY_FAV) return 0;
 
-  if (bankItemIsBadge(item)) {
-    RaidsInventoryItem_t* badge = bankGetLocalEquippedBadge();
-    if (badge != NULL && badge->Uid == item->Uid) return 0;
-  } else if (bankItemIsWeapon(item)) {
+  if (bankItemIsWeapon(item)) {
     RaidsInventoryItem_t* weapon = bankGetLocalEquippedWeapon(item->WeaponData.GadgetId);
     if (weapon != NULL && weapon->Uid == item->Uid) return 0;
   }
@@ -243,13 +249,9 @@ int bankEquipItem(RaidsInventoryItem_t* item)
   RaidsPlayerBank_t* localBank = bankGetLocalBank();
   if (!localBank) return 0;
   if (!item) return 0;
-  if (!item->Type) return 0;
+  if (!bankItemIsWeapon(item)) return 0;
 
-  if (bankItemIsBadge(item)) {
-    memcpy(&localBank->EquippedInventory.Badge, item, sizeof(RaidsInventoryItem_t));
-  } else {
-    memcpy(&localBank->EquippedInventory.Items[bankGetEquipSlotFromGadgetId(item->WeaponData.GadgetId)], item, sizeof(RaidsInventoryItem_t));
-  }
+  memcpy(&localBank->EquippedInventory.Items[bankGetEquipSlotFromGadgetId(item->WeaponData.GadgetId)], item, sizeof(RaidsInventoryItem_t));
 
   bankSendInventoryItemToServer(item, RAIDS_ITEM_UPDATE_EQUIP);
   bankRequestEquippedInventoryFromServer();

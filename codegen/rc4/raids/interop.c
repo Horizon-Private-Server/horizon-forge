@@ -10,7 +10,6 @@
 #include "mobys/ammodrop.h"
 #include "utils.h"
 #include "mobys/spawner.h"
-#include "badges.h"
 #include "menus/contracts.h"
 #include "classes/powerups.h"
 #include "mobs/mob.h"
@@ -111,8 +110,8 @@ void mapOnMobKilled(Moby* moby, int killedByPlayerId, enum MobDamageSource sourc
     int modStrength = bankGetEquippedWeaponModRarity(killedByPlayerId, weaponId, RAIDS_WEAPON_MOD_WILL_O_WISP) + 1;
     if (killedByPlayer && modStrength > 0) {
       u32 damageFlags = mobAmIOwner(moby) ? 0x00081801 : 0;
-      float radius = modStrength * BADGES_EXPLODINGENEMIES_RADIUS_MULT;
-      float damage = pvars->MobVars.LastHitByDamage * modStrength * BADGES_EXPLODINGENEMIES_DAMAGE_MULT;
+      float radius = modStrength * WILL_O_WISP_RADIUS_MULT;
+      float damage = pvars->MobVars.LastHitByDamage * modStrength * WILL_O_WISP_DAMAGE_MULT;
       spawnExplosionDamage(moby->Position, radius, 0x800000C0, killedByPlayer->PlayerMoby, damage, damageFlags);
     }
   }
