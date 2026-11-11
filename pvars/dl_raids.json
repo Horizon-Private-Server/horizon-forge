@@ -1,5 +1,81 @@
 [
   {
+    "Name": "Camera Operator",
+    "RCVersion": 4,
+    "CustomMode": "Raids",
+    "MobyOClass": 9258,
+    "Length": 16,
+    "States": {
+      "Destroyed": -1,
+      "Floating": 1,
+      "Falling": 2
+    },
+    "Overlay": [
+      {
+        "Name": "Base Z",
+        "DataType": "Float",
+        "Offset": 0,
+        "Hidden": true
+      },
+      {
+        "Name": "Bob Phase",
+        "DataType": "Float",
+        "Offset": 4,
+        "Hidden": true
+      },
+      {
+        "Name": "Fall Time",
+        "DataType": "Float",
+        "Offset": 8,
+        "Hidden": true
+      },
+      {
+        "Name": "Fall Speed",
+        "DataType": "Float",
+        "Offset": 12,
+        "Hidden": true
+      }
+    ]
+  },
+  {
+    "Name": "Camera Operator (Alternate)",
+    "RCVersion": 4,
+    "CustomMode": "Raids",
+    "MobyOClass": 8269,
+    "Length": 16,
+    "States": {
+      "Destroyed": -1,
+      "Floating": 1,
+      "Falling": 2
+    },
+    "Overlay": [
+      {
+        "Name": "Base Z",
+        "DataType": "Float",
+        "Offset": 0,
+        "Hidden": true
+      },
+      {
+        "Name": "Bob Phase",
+        "DataType": "Float",
+        "Offset": 4,
+        "Hidden": true
+      },
+      {
+        "Name": "Fall Time",
+        "DataType": "Float",
+        "Offset": 8,
+        "Hidden": true
+      },
+      {
+        "Name": "Fall Speed",
+        "DataType": "Float",
+        "Offset": 12,
+        "Hidden": true
+      }
+    ]
+  },
+  {
     "Name": "Ammo Crate",
     "RCVersion": 4,
     "CustomMode": "Raids",

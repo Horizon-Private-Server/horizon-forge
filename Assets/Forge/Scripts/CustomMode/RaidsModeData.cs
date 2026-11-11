@@ -220,6 +220,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/utils.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/ammodrop.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/ammocrate.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/cameraoperator.o");
 
         if (state.Debug && DebugMenu)
         {
@@ -269,6 +270,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"mobys/vendor.h\"");
         state.Includes.Add("#include \"mobys/ammodrop.h\"");
         state.Includes.Add("#include \"mobys/ammocrate.h\"");
+        state.Includes.Add("#include \"mobys/cameraoperator.h\"");
         state.Includes.Add("#include \"hackerorb.h\"");
         state.Includes.Add("#include \"blip.h\"");
         state.Includes.Add("#include \"dummy.h\"");
@@ -304,6 +306,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"vendorInit();");
             state.InitBody.Add($"ammodropInit();");
             state.InitBody.Add("ammocrateInit();");
+            state.InitBody.Add("cameraoperatorInit();");
             state.InitBody.Add($"collectibleInit();");
             state.InitBody.Add("boltsInit();");
             state.InitBody.Add($"npcInit();");
