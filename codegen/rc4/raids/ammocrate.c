@@ -107,6 +107,7 @@ void ammocrateUpdate(Moby* moby)
         int time = gameGetTime();
         guberEventWrite(event, &pvars->Cycle, sizeof(pvars->Cycle));
         guberEventWrite(event, &time, sizeof(time));
+        guberEventWrite(event, &player->PlayerId, sizeof(player->PlayerId));
         pvars->BreakPending = 1;
       }
     }
@@ -137,9 +138,10 @@ int ammocrateHandleEvent(Moby* moby, GuberEvent* event)
     case AMMOCRATE_EVENT_BREAK:
     {
       // read event
-      int cycle, time;
+      int cycle, time, playerId;
       guberEventRead(event, &cycle, sizeof(cycle));
       guberEventRead(event, &time, sizeof(time));
+      guberEventRead(event, &playerId, sizeof(playerId));
 
       // ignore duplicate hits and hits from before a reset
       if (moby->State != AMMOCRATE_STATE_ON || pvars->Broken || cycle != pvars->Cycle) return 0;
@@ -152,8 +154,10 @@ int ammocrateHandleEvent(Moby* moby, GuberEvent* event)
       blowCorn(moby);
       ammocrateUpdateVisibility(moby);
 
-      // spawn ammo drops
-      // pickups are local on every client
+      // spawn ammo drops only for the player who broke the crate
+      Player* player = playerGetFromSlot(0);
+      if (!playerIsValid(player) || !player->IsLocal || player->PlayerId != playerId) break;
+
       int i;
       for (i = 0; i < pvars->AmmoDropCount && i < MAX_MOB_AMMO_DROPS; ++i) {
         if (!ammodropTryCreateAt(moby)) break;
