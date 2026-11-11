@@ -457,7 +457,7 @@
             "DataSize": 2,
             "Ref": "Moby",
             "Offset": 10,
-            "Min": 0,
+            "Min": -1,
             "Max": 127,
             "DisplayIf": [
               { "Field": "Type", "Op": "==", "Value": "1" },

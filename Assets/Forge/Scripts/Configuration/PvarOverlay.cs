@@ -741,10 +741,19 @@ public class PvarOverlayDef
             case "vector3": return new Vector3(BitConverter.ToSingle(buffer), BitConverter.ToSingle(buffer, 4), BitConverter.ToSingle(buffer, 8));
             case "colorrgb": return new Color32(buffer[0], buffer[1], buffer[2], 255);
             case "colorrgba": return new Color32(buffer[0], buffer[1], buffer[2], buffer[3]);
+            case "mobyrefstate":
+                {
+                    switch (dataSize)
+                    {
+                        case 1: return (long)(sbyte)buffer[0];
+                        case 2: return (long)BitConverter.ToInt16(buffer, 0);
+                        case 4: return (long)BitConverter.ToInt32(buffer, 0);
+                        default: return BitConverter.ToInt64(buffer, 0);
+                    }
+                }
             case "raidsmobid":
             case "raidsmobbehavior":
             case "mask":
-            case "mobyrefstate":
             case "enum": return BitConverter.ToInt64(buffer);
             case "mobyrefpvar":
                 {

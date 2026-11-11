@@ -1170,7 +1170,17 @@ public static class UnityHelper
                         string strValue = pvarValues[path2];
                         var value = (long)def.FromString(strValue);
                         if (strValue == null) value = (long?)def.FromBytes(pvarOverlay, pvarData, offset) ?? value;
-                        value &= (long)(Math.Pow(2, dataSize * 8) - 1);
+
+                        // truncate to the field width while preserving the signed destroy state
+                        unchecked
+                        {
+                            switch (dataSize)
+                            {
+                                case 1: value = (sbyte)value; break;
+                                case 2: value = (short)value; break;
+                                case 4: value = (int)value; break;
+                            }
+                        }
 
                         if (stateOptions != null && stateOptions.Any())
                         {
@@ -1185,9 +1195,9 @@ public static class UnityHelper
                         }
                         else
                         {
-                            // read value
+                            // validate after the complete number is entered, including its sign
                             EditorGUI.BeginChangeCheck();
-                            value = EditorGUILayout.IntField(new GUIContent(name, def.Tooltip), (int)value);
+                            value = EditorGUILayout.DelayedIntField(new GUIContent(name, def.Tooltip), (int)value);
                             if (EditorGUI.EndChangeCheck())
                             {
                                 if (value < def.Min) value = (int)def.Min;
