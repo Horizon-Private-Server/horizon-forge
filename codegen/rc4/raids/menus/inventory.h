@@ -64,6 +64,7 @@ void inventorySetFilter(int filter);
 void inventoryFrameTick(void);
 void inventoryTick(void);
 void inventoryInit(void);
+u32 inventoryGetWeaponModCompareColor(RaidsInventoryItem_t* selectedItem, RaidsInventoryItem_t* baseItem);
 void inventoryFormatWeaponMod(char* buf, int bufSize, RaidsInventoryItem_t* item, float width);
 void inventoryDrawItemMarkers(Window_t* window, RaidsInventoryItem_t* item, u32 borderColor);
 

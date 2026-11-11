@@ -250,6 +250,16 @@ u32 inventoryDrawGetCompareColor(int compare)
 }
 
 //--------------------------------------------------------------------------
+u32 inventoryGetWeaponModCompareColor(RaidsInventoryItem_t* selectedItem, RaidsInventoryItem_t* baseItem)
+{
+  if (!selectedItem || !baseItem) return RAIDS_MENU_TEXT_COLOR;
+
+  int selectedRarity = selectedItem->WeaponData.ModType != RAIDS_WEAPON_MOD_NONE ? (int)bankGetRarityFromQuality(selectedItem->WeaponData.ModQuality) : -1;
+  int baseRarity = baseItem->WeaponData.ModType != RAIDS_WEAPON_MOD_NONE ? (int)bankGetRarityFromQuality(baseItem->WeaponData.ModQuality) : -1;
+  return inventoryDrawGetCompareColor(selectedRarity - baseRarity);
+}
+
+//--------------------------------------------------------------------------
 void inventoryDrawComparisonRow(Window_t* window, char* label, char* equipped, char* selected, u32 selectedColor, int hasComparison)
 {
   const u32 textColor = RAIDS_MENU_TEXT_COLOR;
@@ -431,7 +441,7 @@ void inventoryDrawWeaponInfo(Window_t* drawWindow)
 
   inventoryFormatWeaponMod(equippedBuf, sizeof(equippedBuf), baseItem, INVENTORY_COMPARISON_VALUE_WIDTH);
   inventoryFormatWeaponMod(selectedBuf, sizeof(selectedBuf), selectedItem, INVENTORY_COMPARISON_VALUE_WIDTH);
-  inventoryDrawComparisonRow(drawWindow, "Mod", equippedBuf, selectedBuf, textColor, hasComparison);
+  inventoryDrawComparisonRow(drawWindow, "Mod", equippedBuf, selectedBuf, inventoryGetWeaponModCompareColor(selectedItem, baseItem), hasComparison);
 
   snprintf(equippedBuf, sizeof(equippedBuf), "%d/%d", baseItem->WeaponData.Upgrades, baseItem->WeaponData.MaxUpgrades);
   snprintf(selectedBuf, sizeof(selectedBuf), "%d/%d", selectedItem->WeaponData.Upgrades, selectedItem->WeaponData.MaxUpgrades);
