@@ -487,7 +487,7 @@
     "Name": "Raids NPC Controller",
     "RCVersion": 4,
     "MobyOClass": 16390,
-    "Length": 1152,
+    "Length": 1168,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -589,7 +589,15 @@
           "Synced - Host": 1,
           "Synced - First Interactor": 2
         },
-        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they look away or leave. The host commits all shared changes. While a dialogue sequence is active, the NPC faces the local player, host, or first interactor according to this mode."
+        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they leave range, die, or disconnect. The host commits all shared changes. While a dialogue sequence is active, the NPC faces the local player, host, or first interactor according to this mode."
+      },
+      {
+        "Name": "Dialogue Reset Distance",
+        "DataType": "Float",
+        "Offset": 1152,
+        "Default": "0",
+        "Min": -1,
+        "Tooltip": "Extends the hero distance for releasing and resetting dialogue when greater than the sequence's Interact Range. -1 disables automatic release and reset."
       },
       {
         "Name": "Movement",

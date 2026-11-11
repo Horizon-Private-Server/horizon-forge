@@ -143,6 +143,7 @@ struct NpcPVar
   struct MobPVar Mob;
   struct NpcDialogState Dialog;
   char* Name;
+  float DialogueResetDistance;
 };
 
 struct NpcPVar* npcGetPVars(Moby* moby);

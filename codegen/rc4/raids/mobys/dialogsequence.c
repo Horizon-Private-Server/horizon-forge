@@ -54,7 +54,6 @@ struct DialogSnapshot
 struct DialogSequenceState
 {
   Moby* Focus;
-  Moby* PreviousFocus;
   Moby* PlaybackSequence;
   u32 PlaybackRevision;
   int PlaybackItem;
@@ -193,10 +192,30 @@ int dialogSequenceInRange(Moby* npc, Player* player)
   struct NpcDialogState* state = dialogSequenceGetNpc(npc);
   struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
 
-  // proximity follows the hero independently of the camera
+  // interaction range follows the hero independently of the camera
   return sequence && sequence->Npc == npc && player && !playerIsDead(player)
     && state->ActiveSequence->State != DIALOGSEQUENCE_STATE_OFF && sequence->Count
     && vector_distance(player->PlayerPosition, npc->Position) <= sequence->Range;
+}
+
+//--------------------------------------------------------------------------
+int dialogSequenceShouldRelease(Moby* npc, Player* player)
+{
+  float resetDistance = npcGetPVars(npc)->DialogueResetDistance;
+  if (resetDistance < 0)
+    return 0;
+
+  if (!playerIsValid(player) || playerIsDead(player))
+    return 1;
+
+  struct NpcDialogState* state = dialogSequenceGetNpc(npc);
+  struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
+  if (!sequence || sequence->Npc != npc)
+    return 1;
+
+  // only extend the interaction range when a larger reset distance is configured
+  float range = maxf(sequence->Range, resetDistance);
+  return vector_distance(player->PlayerPosition, npc->Position) > range;
 }
 
 //--------------------------------------------------------------------------
@@ -208,11 +227,12 @@ void dialogSequenceApply(Moby* npc, Player* player, int action)
 
   // release conversation control
   if (action == DIALOG_ACTION_RELEASE) {
-    if (state->PlayerId != player->PlayerId)
+    if (state->PlayerId != player->PlayerId || !dialogSequenceShouldRelease(npc, player))
       return;
 
     state->PlayerId = -1;
-    state->Closed = state->Item = 0;
+    if (npcGetPVars(npc)->DialogueResetDistance >= 0)
+      state->Closed = state->Item = 0;
     dialogSequenceChanged(npc);
     return;
   }
@@ -598,16 +618,11 @@ void dialogSequenceTick(void)
 
   // find the focused npc
   dialogSequenceState.Focus = dialogSequenceFindFocus();
-  if (dialogSequenceState.PreviousFocus != dialogSequenceState.Focus) {
-    dialogSequenceState.PlaybackSequence = NULL;
-    if (dialogSequenceState.PreviousFocus)
-      dialogSequenceRequest(dialogSequenceState.PreviousFocus, DIALOG_ACTION_RELEASE);
-  }
-  dialogSequenceState.PreviousFocus = dialogSequenceState.Focus;
 
   // handle dialog buttons
   struct NpcDialogState* focused = dialogSequenceGetNpc(dialogSequenceState.Focus);
-  dialogSequenceGetTextLength(focused);
+  if (focused)
+    dialogSequenceGetTextLength(focused);
   if (focused && !focused->Closed && dialogSequenceCanDrive(focused, player)) {
     struct DialogSequencePVar* sequence = dialogSequenceGet(focused->ActiveSequence);
     if (sequence && focused->Item < sequence->Count && focused->Item < DIALOGSEQUENCE_MAX_ITEMS) {
@@ -625,7 +640,7 @@ void dialogSequenceTick(void)
     }
   }
 
-  // update shared state
+  // update conversation state
   Moby* npc = mobyListGetStart();
   while ((npc = mobyFindNextByOClass(npc, NPC_MOBY_OCLASS))) {
     struct NpcDialogState* state = dialogSequenceGetNpc(npc);
@@ -637,24 +652,26 @@ void dialogSequenceTick(void)
         npcSetActiveDialogSequence(npc, active);
       }
 
+      if (state->Mode == NPC_DIALOG_LOCAL || gameAmIHost()) {
+        // release players who leave range, die, or disconnect
+        Player* driver = state->PlayerId >= 0 && state->PlayerId < GAME_MAX_PLAYERS
+          ? playerGetFromIndex(state->PlayerId) : NULL;
+        if (state->PlayerId >= 0 && dialogSequenceShouldRelease(npc, driver)) {
+          state->PlayerId = -1;
+          if (npcGetPVars(npc)->DialogueResetDistance >= 0)
+            state->Item = state->Closed = 0;
+          dialogSequenceChanged(npc);
+        }
+      }
+
       if (state->Mode != NPC_DIALOG_LOCAL) {
         if (gameAmIHost()) {
-          // release players who leave range, die, or disconnect
-          Player* driver = state->PlayerId >= 0 && state->PlayerId < GAME_MAX_PLAYERS
-            ? playerGetFromIndex(state->PlayerId) : NULL;
-          if (state->PlayerId >= 0
-              && (!driver || !playerIsValid(driver) || !dialogSequenceInRange(npc, driver))) {
-            state->PlayerId = -1;
-            state->Item = state->Closed = 0;
-            dialogSequenceChanged(npc);
-          }
-
           // periodically refresh clients with the current state
           if (gameGetTime() - state->LastSyncTime >= TIME_SECOND)
             dialogSequenceBroadcast(npc);
         } else {
           // retry release after an in-flight submission
-          if (player && state->PlayerId == player->PlayerId && dialogSequenceState.Focus != npc
+          if (player && state->PlayerId == player->PlayerId && dialogSequenceShouldRelease(npc, player)
               && gameGetTime() - state->LastRequestTime > TIME_SECOND / 4)
             dialogSequenceRequest(npc, DIALOG_ACTION_RELEASE);
           else if (dialogSequenceState.Focus == npc && gameGetTime() - state->LastSyncTime > 2 * TIME_SECOND
