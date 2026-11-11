@@ -495,6 +495,15 @@ void bankTickPlayer(Player * player)
       if (gbox->Gadgets[gadgetId].Level >= 0)
         bankTryAddGadgetToQuickSelect(player, gadgetId);
     }
+
+    // only allow quickselect weapons and utility gadgets in hand
+    int heldId = player->WeaponHeldId;
+    if (heldId > 0 && heldId != WEAPON_ID_WRENCH && heldId != WEAPON_ID_SWINGSHOT && heldId != WEAPON_ID_HACKER_RAY
+      && heldId != playerGetLocalEquipslot(player->LocalPlayerIndex, 0)
+      && heldId != playerGetLocalEquipslot(player->LocalPlayerIndex, 1)
+      && heldId != playerGetLocalEquipslot(player->LocalPlayerIndex, 2)) {
+      playerEquipWeapon(player, WEAPON_ID_WRENCH);
+    }
   }
 
   if (gbox->Gadgets[WEAPON_ID_HACKER_RAY].Level < 0)
