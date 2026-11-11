@@ -126,54 +126,62 @@ struct Guber* ammocrateGetGuber(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+int ammocrateHandleEvent_Break(Moby* moby, GuberEvent* event)
+{
+  struct AmmoCratePVar* pvars = (struct AmmoCratePVar*)moby->PVar;
+
+  // read event
+  int cycle, time, playerId;
+  guberEventRead(event, &cycle, sizeof(cycle));
+  guberEventRead(event, &time, sizeof(time));
+  guberEventRead(event, &playerId, sizeof(playerId));
+
+  // ignore duplicate hits and hits from before a reset
+  if (moby->State != AMMOCRATE_STATE_ON || pvars->Broken || cycle != pvars->Cycle) return 0;
+
+  // break crate
+  pvars->Broken = 1;
+  pvars->BreakTime = time;
+  pvars->BreakPending = 0;
+  moby->CollDamage = -1;
+  mobyPlaySoundByClass(1, 0, moby, AMMOCRATE_OCLASS);
+  blowCorn(moby);
+  ammocrateUpdateVisibility(moby);
+
+  // spawn ammo drops only for the player who broke the crate
+  Player* player = playerGetFromSlot(0);
+  if (!playerIsValid(player) || !player->IsLocal || player->PlayerId != playerId) return 0;
+
+  int i;
+  for (i = 0; i < pvars->AmmoDropCount && i < MAX_MOB_AMMO_DROPS; ++i) {
+    if (!ammodropTryCreateAt(moby)) break;
+  }
+  return 0;
+}
+
+//--------------------------------------------------------------------------
+int ammocrateHandleEvent_SetState(Moby* moby, GuberEvent* event)
+{
+  // read event
+  enum AmmoCrateState state;
+  guberEventRead(event, &state, sizeof(state));
+
+  if (state >= AMMOCRATE_STATE_OFF && state <= AMMOCRATE_STATE_RESET)
+    ammocrateSetState(moby, state);
+  return 0;
+}
+
+//--------------------------------------------------------------------------
 int ammocrateHandleEvent(Moby* moby, GuberEvent* event)
 {
   if (!moby || !event || !isInGame() || mobyIsDestroyed(moby)
       || moby->OClass != AMMOCRATE_OCLASS || !moby->PVar)
     return 0;
 
-  struct AmmoCratePVar* pvars = (struct AmmoCratePVar*)moby->PVar;
   switch (event->NetEvent.EventID)
   {
-    case AMMOCRATE_EVENT_BREAK:
-    {
-      // read event
-      int cycle, time, playerId;
-      guberEventRead(event, &cycle, sizeof(cycle));
-      guberEventRead(event, &time, sizeof(time));
-      guberEventRead(event, &playerId, sizeof(playerId));
-
-      // ignore duplicate hits and hits from before a reset
-      if (moby->State != AMMOCRATE_STATE_ON || pvars->Broken || cycle != pvars->Cycle) return 0;
-
-      // break crate
-      pvars->Broken = 1;
-      pvars->BreakTime = time;
-      pvars->BreakPending = 0;
-      moby->CollDamage = -1;
-      blowCorn(moby);
-      ammocrateUpdateVisibility(moby);
-
-      // spawn ammo drops only for the player who broke the crate
-      Player* player = playerGetFromSlot(0);
-      if (!playerIsValid(player) || !player->IsLocal || player->PlayerId != playerId) break;
-
-      int i;
-      for (i = 0; i < pvars->AmmoDropCount && i < MAX_MOB_AMMO_DROPS; ++i) {
-        if (!ammodropTryCreateAt(moby)) break;
-      }
-      break;
-    }
-    case AMMOCRATE_EVENT_SET_STATE:
-    {
-      // read event
-      enum AmmoCrateState state;
-      guberEventRead(event, &state, sizeof(state));
-
-      if (state >= AMMOCRATE_STATE_OFF && state <= AMMOCRATE_STATE_RESET)
-        ammocrateSetState(moby, state);
-      break;
-    }
+    case AMMOCRATE_EVENT_BREAK: return ammocrateHandleEvent_Break(moby, event);
+    case AMMOCRATE_EVENT_SET_STATE: return ammocrateHandleEvent_SetState(moby, event);
   }
 
   return 0;
