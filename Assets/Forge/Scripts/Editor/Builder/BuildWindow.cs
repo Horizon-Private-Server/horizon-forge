@@ -303,7 +303,8 @@ public class BuildWindow : EditorWindow
                 {
                     MapSceneName = scene.name,
                     RacVersion = racVersion,
-                    Region = region
+                    Region = region,
+                    IsFullRebuild = forceRebuildAll
                 };
 
                 // run generators

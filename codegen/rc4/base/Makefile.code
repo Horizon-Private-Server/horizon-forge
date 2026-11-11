@@ -22,7 +22,7 @@ else ifeq ($(BUILD_CONFIG),RELEASE)
 EE_DEFS := -DRELEASE
 endif
 
-all: check-size clean
+all: check-size
 	# payload and definition
 	cp -rf "$(CURDIR)/out.bin" "$(OUT_BUILD_DIR)/$(OUT_MAPNAME).code"
 	rm -rf "$(OUT_CODE_DIR)/code.0008.*"

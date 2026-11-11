@@ -222,7 +222,8 @@ public static class ForgeBuilder
                 {
                     MapSceneName = scene.name,
                     RacVersion = racVersion,
-                    Region = region
+                    Region = region,
+                    IsFullRebuild = true
                 };
 
                 // reset build dir
@@ -2180,6 +2181,7 @@ public static class ForgeBuilder
         public string MapSceneName;
         public int RacVersion;
         public GameRegion Region;
+        public bool IsFullRebuild;
         public bool Cancel;
     }
 }

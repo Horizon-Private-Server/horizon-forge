@@ -18,7 +18,7 @@ public class CodeManager : MonoBehaviour
 
 #if DOCKER
         var folder = FolderNames.GetMapCodeBuildFolder(map, racVersion);
-        var res = await DockerManager.RunCommandWithContainer("/bin/sh", "-c", $"cd \"/{folder}\" && make clean && make");
+        var res = await DockerManager.RunCommandWithContainer("/bin/sh", "-c", $"cd \"/{folder}\" && make");
         if (res.ExitCode != 0)
         {
             Dispatcher.RunOnMainThread(() =>
@@ -64,11 +64,19 @@ public class CodeManager : MonoBehaviour
         var outSrcDir = Path.Combine(outDir, FolderNames.CodeBuildSrcFolder);
         var cMainPath = Path.Combine(outSrcDir, "main.c");
 
-        // reset src/include directories
-        if (Directory.Exists(outIncludeDir)) Directory.Delete(outIncludeDir, true);
-        if (Directory.Exists(outSrcDir)) Directory.Delete(outSrcDir, true);
-		Directory.CreateDirectory(outIncludeDir);
-		Directory.CreateDirectory(outSrcDir);
+        // reset src/include directories on full rebuild
+        if (ctx.IsFullRebuild)
+        {
+            if (Directory.Exists(outIncludeDir)) Directory.Delete(outIncludeDir, true);
+            if (Directory.Exists(outSrcDir)) Directory.Delete(outSrcDir, true);
+            Directory.CreateDirectory(outIncludeDir);
+            Directory.CreateDirectory(outSrcDir);
+        }
+        else
+        {
+            if (!Directory.Exists(outIncludeDir)) Directory.CreateDirectory(outIncludeDir);
+            if (!Directory.Exists(outSrcDir)) Directory.CreateDirectory(outSrcDir);
+        }
 
         // pass to generators
         var generators = GameObject.FindObjectsOfType<GameObject>().SelectMany(x => x.GetComponents<ICodeGen>()).Where(x => x != null).OrderBy(x => x.CodeGenOrder).ToArray();
