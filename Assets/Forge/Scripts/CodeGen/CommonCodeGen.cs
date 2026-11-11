@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -25,6 +26,8 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     public static readonly int LAUNCHSTREAM_OCLASS = 0x4011;
     public static readonly int HOLDER_OCLASS = 0x4012;
     public static readonly int VOICEBOX_OCLASS = 0x4014;
+    public static readonly int GOALPAD_OCLASS = 0x2724;
+    public static readonly int GOALPAD_BEAM_OCLASS = 0x0E49;
     public static readonly int DREAD_GATE_OCLASS = 9254;
     public static readonly int DREAD_GATE_COLLIDER_OCLASS = 0x4016;
 
@@ -38,6 +41,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
 	public bool DreadGateEnabled = true;
 	public bool MessagerEnabled = true;
 	public bool VoiceboxEnabled = true;
+	public bool GoalPadEnabled = true;
 	public bool MoverEnabled = true;
 	public bool PlatformEnabled = true;
 	public bool ControllerEnabled = true;
@@ -158,6 +162,13 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.MainBodyReady.Add("voiceboxStart();");
         }
 
+        if (GoalPadEnabled)
+        {
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/goalpad.o");
+            state.Includes.Add("#include \"goalpad.h\"");
+            state.InitBody.Add("goalpadInit();");
+        }
+
         if (LaserbeamEnabled || LaserEnabled)
         {
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/laserbeam.o");
@@ -239,24 +250,56 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     {
         if (stage != BuildStateStage.BeforeBuild) return;
 
-        state.MobyOClasses.Add(LASERBEAM_OCLASS);
+        if (LaserbeamEnabled && state.RacVersion == RCVER.DL)
+            state.MobyOClasses.Add(LASERBEAM_OCLASS);
+        if (GoalPadEnabled && state.RacVersion == RCVER.DL)
+            state.MobyOClasses.Add(GOALPAD_BEAM_OCLASS);
         if (DreadGateEnabled && state.RacVersion == RCVER.DL)
             DreadGateCodeGen.Prepare(state);
     }
 
     #region Menu Items
 
+    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Goal Pad Moby", priority = 10)]
+    public static void CreateGoalPadMoby()
+    {
+        var mapName = SceneManager.GetActiveScene().name;
+        var hasGoalPadMoby = PackerHelper.ExtractAndInstallMoby(mapName, RCVER.DL, DLMapIds.SP_Catacrom, 1, GOALPAD_OCLASS);
+        if (!hasGoalPadMoby)
+        {
+            Debug.LogError("Unable to import Goal Pad assets. Check the Forge importer settings and clean Deadlocked ISO.");
+            return;
+        }
+
+        if (!UnityHelper.GetAssetPrefab(FolderNames.MobyFolder, GOALPAD_OCLASS.ToString(), RCVER.DL))
+        {
+            Debug.LogError("Unable to create Goal Pad: import moby 10020's model and core.bin from Catacrom. Check the Forge importer settings and clean Deadlocked ISO.");
+            return;
+        }
+
+        var go = new GameObject("Goal Pad");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = GOALPAD_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
     [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Dread Gate", priority = 10)]
     public static void CreateDreadGateMoby()
     {
+        
+        
         var mapName = SceneManager.GetActiveScene().name;
-        PackerHelper.ExtractAndInstallMoby(mapName, RCVER.DL, DLMapIds.SP_Sarathos, 2,
-            DREAD_GATE_OCLASS, "Dread Gate", overwrite: false);
-
-        var mobyFolder = Path.Combine(FolderNames.GetLocalAssetFolder(FolderNames.MobyFolder, RCVER.DL),
-            DREAD_GATE_OCLASS.ToString());
-        if (!File.Exists(Path.Combine(mobyFolder, "core.bin"))
-            || !UnityHelper.GetAssetPrefab(FolderNames.MobyFolder, DREAD_GATE_OCLASS.ToString(), RCVER.DL))
+        var hasGateMoby = PackerHelper.ExtractAndInstallMoby(mapName, RCVER.DL, DLMapIds.SP_Sarathos, 2, DREAD_GATE_OCLASS);
+        if (!hasGateMoby)
+        {
+            Debug.LogError("Unable to import Dread Gate assets. Check the Forge importer settings and clean Deadlocked ISO.");
+            return;
+        }
+        
+        if (!UnityHelper.GetAssetPrefab(FolderNames.MobyFolder, DREAD_GATE_OCLASS.ToString(), RCVER.DL))
         {
             Debug.LogError("Unable to create Dread Gate: moby 9254's model and core.bin must be imported. Check the Forge importer settings and clean Deadlocked ISO.");
             return;

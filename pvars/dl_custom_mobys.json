@@ -1,5 +1,84 @@
 [
   {
+    "Name": "Goal Pad",
+    "RCVersion": 4,
+    "MobyOClass": 10020,
+    "Length": 36,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Completed": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "DataSize": 1,
+        "Default": 1,
+        "Options": { "Off": 0, "On": 1 },
+        "Tooltip": "Initial state. On starts fresh arrival tracking and shows the solid pad, native conquest beam and star radar blip. Completed keeps the solid pad visible but removes the beam and star; use a Controller's Moby State condition to react to completion. Off hides the pad, disables collision and clears arrivals. To restart tracking while already On, use Controller targets to set Off and then On. Enable Goal Pad in Common Code Gen."
+      },
+      {
+        "Name": "Beam Team",
+        "DataType": "Enum",
+        "OptionsLookupKey": "Teams",
+        "Offset": 1,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "Team color for the beam and star radar blip. Also selects the eligible player team when Same Team Only is enabled."
+      },
+      {
+        "Name": "Complete When",
+        "DataType": "Enum",
+        "Offset": 2,
+        "DataSize": 1,
+        "Default": 0,
+        "Options": {
+          "All Players Reach": 0,
+          "Any Player Reaches": 1,
+          "Local Player Reaches": 2
+        },
+        "Tooltip": "Evaluated independently on each client. All remembers arrivals until the pad enters Off or On unless Require Players Stay Nearby is enabled. Local accepts any eligible local splitscreen player. Local players entering while All is waiting for others see a Waiting for players popup. Use a Controller with a Moby State condition for Completed to choose local or host-synced actions. No eligible players does not complete the pad."
+      },
+      {
+        "Name": "Require Players Stay Nearby",
+        "DataType": "Bool",
+        "Offset": 3,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "When off, eligible players remain counted after leaving the pad. When on, only living players currently within Reach Radius count, so All requires everyone to be nearby together. Completion stays latched until the pad's state is changed."
+      },
+      {
+        "Name": "Include Dead Players",
+        "DataType": "Bool",
+        "Offset": 8,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "When off, dead players are excluded from the players required to complete the goal. When on, dead players still count for All and must have reached the pad while alive or respawn and reach it. Previous arrivals are remembered through death until the pad enters Off or On unless Require Players Stay Nearby is enabled."
+      },
+      {
+        "Name": "Same Team Only",
+        "DataType": "Bool",
+        "Offset": 9,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "Only players whose team matches Beam Team count for completion. Applies to All, Any and Local Player modes."
+      },
+      {
+        "Name": "Reach Radius",
+        "DataType": "Float",
+        "Offset": 4,
+        "Default": 3,
+        "Min": 0.1,
+        "Max": 1000,
+        "Tooltip": "Distance in world units from the pad's position at which a living player reaches the goal."
+      }
+    ]
+  },
+  {
     "Name": "Dread Gate",
     "RCVersion": 4,
     "MobyOClass": 9254,

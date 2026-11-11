@@ -1058,14 +1058,29 @@ public static class PackerHelper
 
     #region Direct Moby Import
 
-    public static void ExtractAndInstallMoby(string destMapName, int destRacVersion, DLMapIds map, int mission, int oclass, string name = null, bool overwrite = false)
+    public static bool ExtractAndInstallMoby(string destMapName, int destRacVersion, DLMapIds map, int mission, int oclass, string name = null, bool overwrite = false)
+    {
+        return ExtractAndInstallMoby(destMapName, destRacVersion, (int)map, RCVER.DL, mission, oclass, name, overwrite);
+    }
+
+    public static bool ExtractAndInstallMoby(string destMapName, int destRacVersion, UYAMapIds map, int mission, int oclass, string name = null, bool overwrite = false)
+    {
+        return ExtractAndInstallMoby(destMapName, destRacVersion, (int)map, RCVER.UYA, mission, oclass, name, overwrite);
+    }
+
+    public static bool ExtractAndInstallMoby(string destMapName, int destRacVersion, int map, int sourceRacVersion, int mission, int oclass, string name = null, bool overwrite = false)
     {
         try
         {
             var imports = new List<PackerImporterWindow.PackerAssetImport>();
-            ExtractAndInstallMoby(imports, destMapName, destRacVersion, map, mission, oclass, name, overwrite);
+            if (!ExtractAndInstallMoby(imports, destMapName, destRacVersion, map, sourceRacVersion, mission, oclass, name, overwrite))
+                return false;
+
             if (imports.Any())
                 PackerImporterWindow.Import(imports, true);
+
+            return File.Exists(Path.Combine(FolderNames.GetMapFolder(destMapName),
+                FolderNames.GetMapMobyFolder(destRacVersion), oclass.ToString(), "core.bin"));
         }
         finally
         {
@@ -1174,13 +1189,29 @@ public static class PackerHelper
         }
     }
 
-    public static void ExtractAndInstallMoby(List<PackerImporterWindow.PackerAssetImport> imports, string destMapName, int destRacVersion, DLMapIds map, int mission, int oclass, string name = null, bool overwrite = false)
+    public static bool ExtractAndInstallMoby(List<PackerImporterWindow.PackerAssetImport> imports, string destMapName, int destRacVersion, DLMapIds map, int mission, int oclass, string name = null, bool overwrite = false)
+    {
+        return ExtractAndInstallMoby(imports, destMapName, destRacVersion, (int)map, RCVER.DL, mission, oclass, name, overwrite);
+    }
+
+    public static bool ExtractAndInstallMoby(List<PackerImporterWindow.PackerAssetImport> imports, string destMapName, int destRacVersion, UYAMapIds map, int mission, int oclass, string name = null, bool overwrite = false)
+    {
+        return ExtractAndInstallMoby(imports, destMapName, destRacVersion, (int)map, RCVER.UYA, mission, oclass, name, overwrite);
+    }
+
+    private static bool ExtractAndInstallMoby(List<PackerImporterWindow.PackerAssetImport> imports, string destMapName, int destRacVersion, int map, int sourceRacVersion, int mission, int oclass, string name, bool overwrite)
     {
         try
         {
             var destMobyFolder = $"{FolderNames.GetMapFolder(destMapName)}/{FolderNames.GetMapMobyFolder(destRacVersion)}";
-            if (!overwrite && Directory.Exists(Path.Combine(destMobyFolder, oclass.ToString())))
-                return;
+            if (!overwrite && File.Exists(Path.Combine(destMobyFolder, oclass.ToString(), "core.bin")))
+                return true;
+
+            if (sourceRacVersion == RCVER.UYA && mission >= 0)
+            {
+                Debug.LogError("UYA moby imports require mission -1; mission WADs are only supported for Deadlocked.");
+                return false;
+            }
 
             var title = $"Install Moby {oclass}";
             if (!string.IsNullOrEmpty(name))
@@ -1189,48 +1220,55 @@ public static class PackerHelper
             EditorUtility.DisplayProgressBar(title, "Preparing", 0);
 
             var forgeSettings = ForgeSettings.Load();
-            var levelFolder = Path.Combine(FolderNames.GetTempFolder(), $"rc4-{(int)map}");
+            var isoPath = sourceRacVersion == RCVER.UYA
+                ? forgeSettings.GetPathToCleanUyaIso() : forgeSettings.PathToCleanDeadlockedIso;
+            var levelFolder = Path.Combine(FolderNames.GetTempFolder(), $"rc{sourceRacVersion}-{map}");
 
             // reset temp folder
             if (Directory.Exists(levelFolder)) Directory.Delete(levelFolder, true);
             Directory.CreateDirectory(levelFolder);
 
             EditorUtility.DisplayProgressBar(title, $"Extracting {map}", 0.1f);
-            if (PackerHelper.ExtractLevelWads(forgeSettings.PathToCleanDeadlockedIso, levelFolder, (int)map, RCVER.DL) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
-                return;
+            if (PackerHelper.ExtractLevelWads(isoPath, levelFolder, map, sourceRacVersion) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
+                return false;
 
+            var levelWad = sourceRacVersion == RCVER.UYA ? $"level{map}.0.wad" : "core_level.wad";
+            var soundWad = sourceRacVersion == RCVER.UYA ? $"level{map}.1.wad" : "sound.bnk";
             EditorUtility.DisplayProgressBar(title, $"Unpacking {map}", 0.2f);
-            if (PackerHelper.DecompressAndUnpackLevelWad(Path.Combine(levelFolder, "core_level.wad"), levelFolder) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
-                return;
+            if (PackerHelper.DecompressAndUnpackLevelWad(Path.Combine(levelFolder, levelWad), levelFolder) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
+                return false;
 
             EditorUtility.DisplayProgressBar(title, $"Unpacking Sounds {map}", 0.3f);
-            if (PackerHelper.UnpackSounds(Path.Combine(levelFolder, "sound.bnk"), Path.Combine(levelFolder, FolderNames.BinarySoundsFolder), RCVER.DL) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
-                return;
+            if (PackerHelper.UnpackSounds(Path.Combine(levelFolder, soundWad), Path.Combine(levelFolder, FolderNames.BinarySoundsFolder), sourceRacVersion) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
+                return false;
 
             EditorUtility.DisplayProgressBar(title, $"Unpacking Assets {map}", 0.4f);
-            if (PackerHelper.UnpackAssets(levelFolder, Path.Combine(levelFolder, FolderNames.BinaryAssetsFolder), RCVER.DL) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
-                return;
+            if (PackerHelper.UnpackAssets(levelFolder, Path.Combine(levelFolder, FolderNames.BinaryAssetsFolder), sourceRacVersion) != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
+                return false;
 
             var mobyAssetPath = Path.Combine(levelFolder, FolderNames.BinaryMobyFolder, PackerHelper.GetAssetOClassFolderName(oclass));
             if (mission >= 0)
             {
                 EditorUtility.DisplayProgressBar(title, $"Unpacking Mission #{mission}", 0.5f);
                 var missionsPath = Path.Combine(levelFolder, FolderNames.BinaryMissionsFolder);
-                PackerHelper.UnpackMission(missionsPath, mission);
+                if (PackerHelper.UnpackMission(missionsPath, mission) != PACKER_STATUS_CODES.SUCCESS)
+                    return false;
                 mobyAssetPath = Path.Combine(missionsPath, $"{mission:0000}", FolderNames.BinaryMobyFolder, PackerHelper.GetAssetOClassFolderName(oclass));
             }
 
             if (!Directory.Exists(mobyAssetPath))
             {
                 Debug.LogError($"Unable to find moby class {oclass} in {map} (mission:{mission})");
-                return;
+                return false;
             }
 
             EditorUtility.DisplayProgressBar(title, $"Preprocessing", 0.7f);
-            PreprocessMoby(imports, levelFolder, mobyAssetPath, oclass, RCVER.DL);
+            if (sourceRacVersion == RCVER.DL)
+                PreprocessMoby(imports, levelFolder, mobyAssetPath, oclass, sourceRacVersion);
 
             EditorUtility.DisplayProgressBar(title, $"Importing", 0.9f);
-            ImportMoby(imports, destMobyFolder, mobyAssetPath, oclass, RCVER.DL, true);
+            ImportMoby(imports, destMobyFolder, mobyAssetPath, oclass, sourceRacVersion, true);
+            return true;
         }
         finally
         {
