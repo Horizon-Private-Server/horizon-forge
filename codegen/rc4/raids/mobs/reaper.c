@@ -11,7 +11,7 @@
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "maputils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 #include "utils.h"
 

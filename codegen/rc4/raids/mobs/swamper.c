@@ -13,7 +13,7 @@
 #include "pathfind.h"
 #include "utils.h"
 #include "maputils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void swamperResetActionCooldownTicks(Moby *moby, enum SwamperAttackActions action);

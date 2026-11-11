@@ -12,7 +12,7 @@
 #include "mobs/mob.h"
 #include "utils.h"
 #include "maputils.h"
-#include "holoshield.h"
+#include "mobys/holoshield.h"
 
 VECTOR trailshotCenterOffset = {0, 0, 1, 0};
 int trailshotGlobalIndex = 0;

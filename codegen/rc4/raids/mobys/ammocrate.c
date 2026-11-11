@@ -12,8 +12,8 @@
 #include <libdl/game.h>
 #include <libdl/guber.h>
 #include <libdl/moby.h>
-#include "ammocrate.h"
-#include "ammodrop.h"
+#include "mobys/ammocrate.h"
+#include "mobys/ammodrop.h"
 #include "game.h"
 #include "maputils.h"
 #include "utils.h"

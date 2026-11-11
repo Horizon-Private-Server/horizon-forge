@@ -26,7 +26,7 @@
 #include "classes.h"
 #include "game.h"
 #include "menu.h"
-#include "npc.h"
+#include "mobys/npc.h"
 #include "party.h"
 #include "utils.h"
 

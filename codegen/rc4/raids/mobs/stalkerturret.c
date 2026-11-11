@@ -10,7 +10,7 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "utils.h"
 #include "shared.h"
 

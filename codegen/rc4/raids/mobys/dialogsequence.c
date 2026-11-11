@@ -20,9 +20,9 @@
 #include "common.h"
 #include "maputils.h"
 #include "game.h"
-#include "npc.h"
+#include "mobys/npc.h"
 #include "controller.h"
-#include "dialogsequence.h"
+#include "mobys/dialogsequence.h"
 #include "menu.h"
 #include "utils.h"
 

@@ -12,7 +12,7 @@
 #include "laserbeam.h"
 #include "maputils.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 int leviathanIsBoss(Moby *moby);

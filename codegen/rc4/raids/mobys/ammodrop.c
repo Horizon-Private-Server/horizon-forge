@@ -33,7 +33,7 @@
 #include <libdl/weapon.h>
 #include "utils.h"
 #include "shared.h"
-#include "ammodrop.h"
+#include "mobys/ammodrop.h"
 #include "game.h"
 #include "skills.h"
 #include "mobs/mob.h"

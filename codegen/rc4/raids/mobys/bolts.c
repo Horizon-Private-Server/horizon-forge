@@ -13,7 +13,7 @@
 #include <libdl/random.h>
 #include <libdl/time.h>
 #include <libdl/stdio.h>
-#include "bolts.h"
+#include "mobys/bolts.h"
 #include "game.h"
 #include "bank.h"
 #include "mobs/mob.h"

@@ -28,7 +28,7 @@
 #include "inventory.h"
 #include "settings.h"
 #include "common.h"
-#include "holoshield.h"
+#include "mobys/holoshield.h"
 #include "skills.h"
 #include "interop.h"
 

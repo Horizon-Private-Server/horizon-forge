@@ -30,7 +30,7 @@
 #include <libdl/random.h>
 #include "utils.h"
 #include "shared.h"
-#include "vendor.h"
+#include "mobys/vendor.h"
 #include "game.h"
 
 extern char LocalPlayerStrBuffer[GAME_MAX_LOCALS][64];

@@ -32,7 +32,7 @@
 #include <libdl/random.h>
 #include "utils.h"
 #include "shared.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "game.h"

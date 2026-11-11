@@ -49,11 +49,11 @@
 
 #if RAIDS
 #include "utils.h"
-#include "npc.h"
-#include "dialogsequence.h"
+#include "mobys/npc.h"
+#include "mobys/dialogsequence.h"
 #include "announcers.h"
-#include "spawner.h"
-#include "ammocrate.h"
+#include "mobys/spawner.h"
+#include "mobys/ammocrate.h"
 #endif
 
 #if DEBUG

@@ -3,7 +3,7 @@
 
 #include "game.h"
 #include "mobs/mob.h"
-#include "dialogsequence.h"
+#include "mobys/dialogsequence.h"
 
 #define NPC_BASE_REACTION_TICKS						(0.25 * TPS)
 #define NPC_BASE_ATTACK_COOLDOWN_TICKS		(2 * TPS)

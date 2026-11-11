@@ -11,7 +11,7 @@
 #include <libdl/stdio.h>
 #include <libdl/weapon.h>
 
-#include "skillfield.h"
+#include "mobys/skillfield.h"
 #include "skills.h"
 #include "game.h"
 #include "utils.h"

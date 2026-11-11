@@ -13,9 +13,9 @@
 #include <libdl/weapon.h>
 #include "common.h"
 #include "game.h"
-#include "holoshield.h"
+#include "mobys/holoshield.h"
 #include "laserbeam.h"
-#include "npc.h"
+#include "mobys/npc.h"
 #include "skills.h"
 #include "utils.h"
 

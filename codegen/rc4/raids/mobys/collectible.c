@@ -32,7 +32,7 @@
 #include <libdl/utils.h>
 #include <libdl/random.h>
 #include "utils.h"
-#include "collectible.h"
+#include "mobys/collectible.h"
 
 //--------------------------------------------------------------------------
 void collectibleCollect(Moby* moby)

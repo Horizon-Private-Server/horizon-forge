@@ -24,11 +24,11 @@
 #include "utils.h"
 #include "shared.h"
 #include "gate.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "pathfind.h"
 #include "dummy.h"
 #include "skills.h"
-#include "holoshield.h"
+#include "mobys/holoshield.h"
 
 Moby* mobOtherTargets[MOB_MAX_OTHER_TARGETS];
 Moby* mobOtherTargets2[MOB_MAX_OTHER_TARGETS];

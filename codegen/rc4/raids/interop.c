@@ -7,14 +7,14 @@
 #include "interop.h"
 #include "skills.h"
 #include "shared.h"
-#include "ammodrop.h"
+#include "mobys/ammodrop.h"
 #include "utils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "badges.h"
 #include "contracts.h"
 #include "powerups.h"
 #include "mobs/mob.h"
-#include "bolts.h"
+#include "mobys/bolts.h"
 #include "announcers.h"
 
 #define WEAPON_MOD_LIGHTFOOT_FACTOR (0.25)

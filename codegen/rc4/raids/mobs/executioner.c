@@ -12,7 +12,7 @@
 #include "utils.h"
 #include "maputils.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void executionerResetActionCooldownTicks(Moby *moby, enum ExecutionerAttackActions action);
