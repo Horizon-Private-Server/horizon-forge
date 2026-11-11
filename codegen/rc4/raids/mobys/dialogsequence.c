@@ -23,7 +23,7 @@
 #include "mobys/npc.h"
 #include "controller.h"
 #include "mobys/dialogsequence.h"
-#include "menu.h"
+#include "menus/menu.h"
 #include "utils.h"
 
 // custom events travel through the npc's existing mob event handler

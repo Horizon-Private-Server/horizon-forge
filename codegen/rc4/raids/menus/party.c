@@ -22,12 +22,12 @@
 #include <libdl/time.h>
 #include <libdl/utils.h>
 
-#include "bank.h"
-#include "classes.h"
+#include "bank/bank.h"
+#include "classes/classes.h"
 #include "game.h"
-#include "menu.h"
+#include "menus/menu.h"
 #include "mobys/npc.h"
-#include "party.h"
+#include "menus/party.h"
 #include "utils.h"
 
 #define PARTY_BROADCAST_INTERVAL_TICKS     (15 * TPS)

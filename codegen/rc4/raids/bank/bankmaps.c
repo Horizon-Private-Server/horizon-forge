@@ -2,7 +2,7 @@
 #include <libdl/net.h>
 #include <libdl/stdio.h>
 #include <libdl/string.h>
-#include "bank.h"
+#include "bank/bank.h"
 #include "game.h"
 #include "utils.h"
 #include "common.h"

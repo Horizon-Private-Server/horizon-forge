@@ -11,7 +11,7 @@
 #include <libdl/time.h>
 #include <libdl/player.h>
 #include <libdl/math3d.h>
-#include "classes.h"
+#include "classes/classes.h"
 
 //--------------------------------------------------------------------------
 // defines

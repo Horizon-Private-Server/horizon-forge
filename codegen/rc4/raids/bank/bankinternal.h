@@ -1,7 +1,7 @@
 #ifndef RAIDS_BANK_INTERNAL_H
 #define RAIDS_BANK_INTERNAL_H
 
-#include "bank.h"
+#include "bank/bank.h"
 
 // shared local state
 extern RaidsPlayerBank_t bankLocalBank;

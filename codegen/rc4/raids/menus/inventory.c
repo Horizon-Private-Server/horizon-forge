@@ -1,6 +1,6 @@
 // keep inventory and weapon upgrader menu appearance and behavior in sync
 // paired sources (relative to horizon-forge):
-//   codegen/rc4/raids/inventory.c and inventory.h
+//   codegen/rc4/raids/menus/inventory.c and inventory.h
 //   Assets/Maps/raids_hub/Source/rc4/upgrade.c and upgrade.h
 // apply shared layout, rendering and input changes to both menus where appropriate
 // preserve feature-specific differences such as upgrade details, popups and titles
@@ -23,13 +23,13 @@
 #include "utils.h"
 #include "game.h"
 #include "window.h"
-#include "menu.h"
-#include "bank.h"
-#include "inventory.h"
-#include "settings.h"
+#include "menus/menu.h"
+#include "bank/bank.h"
+#include "menus/inventory.h"
+#include "menus/settings.h"
 #include "common.h"
 #include "mobys/holoshield.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "interop.h"
 
 #define INVENTORY_COMPARISON_VALUE_WIDTH (79)

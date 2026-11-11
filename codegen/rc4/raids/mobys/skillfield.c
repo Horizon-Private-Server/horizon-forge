@@ -12,7 +12,7 @@
 #include <libdl/weapon.h>
 
 #include "mobys/skillfield.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "game.h"
 #include "utils.h"
 #include "maputils.h"

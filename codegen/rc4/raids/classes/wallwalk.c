@@ -9,8 +9,8 @@
 #include <libdl/time.h>
 #include <libdl/utils.h>
 
-#include "wallwalk.h"
-#include "skills.h"
+#include "classes/wallwalk.h"
+#include "classes/skills.h"
 #include "game.h"
 #include "utils.h"
 #include "common.h"

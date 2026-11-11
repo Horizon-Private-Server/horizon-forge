@@ -186,37 +186,37 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/config.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/path.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/levelselect.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/contracts.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/inventory.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/settings.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menu.o");
-        if (hasPartyOverlay) state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/party.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/levelselect.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/contracts.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/inventory.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/settings.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/menu.o");
+        if (hasPartyOverlay) state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/party.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/spawner.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/vendor.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/badges.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankaccount.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankclasses.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankinventory.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankweapons.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankbadges.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankmaps.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bankcontracts.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/skills.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/powerups.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/wallwalk.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/visibomb.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bank.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankaccount.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankclasses.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankinventory.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankweapons.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankbadges.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankmaps.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankcontracts.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/skills.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/powerups.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/wallwalk.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/visibomb.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/skillfield.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/holoshield.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/interop.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/classes.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/collectible.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/bolts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobs/mob.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/npc.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/dialogsequence.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/announcers.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/ambience/announcers.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/map.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/pathfind.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/utils.o");
@@ -226,8 +226,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         if (state.Debug && DebugMenu)
         {
             state.LDFlags.Add("-DDEBUG_MENU");
-            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/debugmenu.o");
-            state.Includes.Add("#include \"debugmenu.h\"");
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/debugmenu.o");
+            state.Includes.Add("#include \"menus/debugmenu.h\"");
             state.InitBody.Add("debugmenuInit();");
             state.CleanupBody.Add("debugmenuClose();");
             state.DrawBody.Add("debugmenuFrameTick();");
@@ -249,14 +249,14 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         state.Includes.Add("#include \"game.h\"");
         state.Includes.Add("#include \"utils.h\"");
-        state.Includes.Add("#include \"bank.h\"");
-        state.Includes.Add("#include \"inventory.h\"");
-        state.Includes.Add("#include \"settings.h\"");
+        state.Includes.Add("#include \"bank/bank.h\"");
+        state.Includes.Add("#include \"menus/inventory.h\"");
+        state.Includes.Add("#include \"menus/settings.h\"");
         state.Includes.Add("#include \"game.h\"");
         state.Includes.Add("#include \"gate.h\"");
         state.Includes.Add("#include \"mobys/npc.h\"");
         state.Includes.Add("#include \"mobys/dialogsequence.h\"");
-        state.Includes.Add("#include \"announcers.h\"");
+        state.Includes.Add("#include \"ambience/announcers.h\"");
         state.Includes.Add("#include \"messager.h\"");
         state.Includes.Add("#include \"mobys/spawner.h\"");
         state.Includes.Add("#include \"checkpoint.h\"");
@@ -277,14 +277,14 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"dummy.h\"");
         state.Includes.Add("#include \"mobys/collectible.h\"");
         state.Includes.Add("#include \"mobys/bolts.h\"");
-        state.Includes.Add("#include \"levelselect.h\"");
-        state.Includes.Add("#include \"contracts.h\"");
-        state.Includes.Add("#include \"classes.h\"");
+        state.Includes.Add("#include \"menus/levelselect.h\"");
+        state.Includes.Add("#include \"menus/contracts.h\"");
+        state.Includes.Add("#include \"classes/classes.h\"");
         state.Includes.Add("#include \"interop.h\"");
-        state.Includes.Add("#include \"skills.h\"");
+        state.Includes.Add("#include \"classes/skills.h\"");
         state.Includes.Add("#include \"mobys/skillfield.h\"");
         state.Includes.Add("#include \"mobys/holoshield.h\"");
-        if (hasPartyOverlay) state.Includes.Add("#include \"party.h\"");
+        if (hasPartyOverlay) state.Includes.Add("#include \"menus/party.h\"");
 
         // declarations
         {

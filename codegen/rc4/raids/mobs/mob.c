@@ -27,7 +27,7 @@
 #include "mobys/spawner.h"
 #include "pathfind.h"
 #include "dummy.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "mobys/holoshield.h"
 
 Moby* mobOtherTargets[MOB_MAX_OTHER_TARGETS];

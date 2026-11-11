@@ -45,7 +45,7 @@
 #if RAIDS
 #include "mobs/mob.h"
 #include "utils.h"
-#include "powerups.h"
+#include "classes/powerups.h"
 #endif
 
 #if DEBUG

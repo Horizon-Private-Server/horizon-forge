@@ -38,7 +38,7 @@
 
 #if RAIDS
 #include "utils.h"
-#include "announcers.h"
+#include "ambience/announcers.h"
 #endif
 
 char LocalPlayerStrBuffer[2][64];

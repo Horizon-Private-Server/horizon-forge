@@ -17,18 +17,18 @@
 #include <libdl/hud.h>
 #include <libdl/color.h>
 
-#include "skills.h"
+#include "classes/skills.h"
 #include "game.h"
-#include "bank.h"
+#include "bank/bank.h"
 #include "utils.h"
 #include "maputils.h"
 #include "common.h"
 #include "mobys/collectible.h"
 #include "mobys/skillfield.h"
-#include "wallwalk.h"
-#include "visibomb.h"
-#include "menu.h"
-#include "powerups.h"
+#include "classes/wallwalk.h"
+#include "classes/visibomb.h"
+#include "menus/menu.h"
+#include "classes/powerups.h"
 
 #define SKILLS_FIELD_RADIUS (5.0)
 #define SKILLS_FIELD_DURATION_MS (10 * TIME_SECOND)

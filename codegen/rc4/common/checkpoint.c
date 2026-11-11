@@ -41,7 +41,7 @@
 #endif
 
 #if RAIDS
-#include "announcers.h"
+#include "ambience/announcers.h"
 #endif
 
 #if DEBUG

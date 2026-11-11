@@ -6,9 +6,9 @@
 #include <libdl/utils.h>
 #include <libdl/weapon.h>
 
-#include "visibomb.h"
-#include "skills.h"
-#include "bank.h"
+#include "classes/visibomb.h"
+#include "classes/skills.h"
+#include "bank/bank.h"
 #include "game.h"
 #include "utils.h"
 

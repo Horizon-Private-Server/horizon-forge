@@ -2,7 +2,7 @@
 #include <libdl/string.h>
 #include <libdl/stdio.h>
 #include <libdl/utils.h>
-#include "bank.h"
+#include "bank/bank.h"
 #include "common.h"
 
 const RaidsClassDef_t classDefinitions[] = {

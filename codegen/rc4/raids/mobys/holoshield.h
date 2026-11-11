@@ -2,7 +2,7 @@
 #define RAIDS_HOLOSHIELD_H
 
 #include <libdl/moby.h>
-#include "bank.h"
+#include "bank/bank.h"
 
 // Capacity uses permanent weapon damage and the effective Impact mod count.
 #define HOLOSHIELD_IMPACT_CAPACITY_FACTOR (0.10f)

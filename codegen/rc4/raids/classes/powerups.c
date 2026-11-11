@@ -13,9 +13,9 @@
 #include <libdl/utils.h>
 #include <libdl/weapon.h>
 
-#include "powerups.h"
-#include "skills.h"
-#include "bank.h"
+#include "classes/powerups.h"
+#include "classes/skills.h"
+#include "bank/bank.h"
 #include "game.h"
 #include "utils.h"
 #include "mobs/mob.h"

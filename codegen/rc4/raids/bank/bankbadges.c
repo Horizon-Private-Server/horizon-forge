@@ -1,4 +1,4 @@
-#include "bankinternal.h"
+#include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
 

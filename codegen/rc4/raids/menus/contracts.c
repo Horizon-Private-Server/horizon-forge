@@ -18,12 +18,12 @@
 #include <libdl/hud.h>
 #include <libdl/graphics.h>
 
-#include "bank.h"
-#include "contracts.h"
+#include "bank/bank.h"
+#include "menus/contracts.h"
 #include "controller.h"
 #include "game.h"
-#include "levelselect.h"
-#include "menu.h"
+#include "menus/levelselect.h"
+#include "menus/menu.h"
 #include "utils.h"
 #include "window.h"
 #include "common.h"

@@ -1,7 +1,7 @@
 #include <libdl/net.h>
 #include <libdl/player.h>
 #include <libdl/string.h>
-#include "bankinternal.h"
+#include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
 #include "common.h"

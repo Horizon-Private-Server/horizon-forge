@@ -2,7 +2,7 @@
 #define RAIDS_CLASSES_H
 
 #include <tamtypes.h>
-#include "skills.h"
+#include "classes/skills.h"
 
 #define RAIDS_MAX_CLASSES             (16)
 #define RAIDS_MAX_CLASS_UNLOCK_RULES  (8)

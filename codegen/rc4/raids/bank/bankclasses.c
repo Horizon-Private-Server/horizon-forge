@@ -5,10 +5,10 @@
 #include <libdl/stdio.h>
 #include <libdl/string.h>
 #include <libdl/utils.h>
-#include "bankinternal.h"
+#include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "common.h"
 
 RaidsPlayerClassProgress_t bankLocalPlayerClassProgress[BANK_MAX_CLASSES] = {};

@@ -7,7 +7,7 @@
 #include <libdl/string.h>
 #include <libdl/ui.h>
 #include <libdl/weapon.h>
-#include "bankinternal.h"
+#include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
 #include "common.h"

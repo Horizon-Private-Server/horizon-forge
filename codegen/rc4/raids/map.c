@@ -31,7 +31,7 @@
 #include "game.h"
 #include "shared.h"
 #include "utils.h"
-#include "menu.h"
+#include "menus/menu.h"
 
 extern struct RaidsMapConfig MapConfig;
 

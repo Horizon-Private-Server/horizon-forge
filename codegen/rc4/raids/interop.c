@@ -5,17 +5,17 @@
 #include <libdl/vehicle.h>
 #include "game.h"
 #include "interop.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "shared.h"
 #include "mobys/ammodrop.h"
 #include "utils.h"
 #include "mobys/spawner.h"
 #include "badges.h"
-#include "contracts.h"
-#include "powerups.h"
+#include "menus/contracts.h"
+#include "classes/powerups.h"
 #include "mobs/mob.h"
 #include "mobys/bolts.h"
-#include "announcers.h"
+#include "ambience/announcers.h"
 
 #define WEAPON_MOD_LIGHTFOOT_FACTOR (0.25)
 

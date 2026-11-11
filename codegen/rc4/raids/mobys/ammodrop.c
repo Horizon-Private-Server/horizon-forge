@@ -35,7 +35,7 @@
 #include "shared.h"
 #include "mobys/ammodrop.h"
 #include "game.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "mobs/mob.h"
 
 Moby* ammoDropMobyList[MAX_MOB_AMMO_DROPS];

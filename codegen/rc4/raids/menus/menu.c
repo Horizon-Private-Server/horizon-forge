@@ -1,6 +1,6 @@
 #include <libdl/stdio.h>
 #include <libdl/string.h>
-#include "menu.h"
+#include "menus/menu.h"
 
 //--------------------------------------------------------------------------
 float menuDrawFittedText(Window_t* window, float x, float y, float width, float scale, u32 color, char* text, enum TextAlign alignment)

@@ -51,7 +51,7 @@
 #include "utils.h"
 #include "mobys/npc.h"
 #include "mobys/dialogsequence.h"
-#include "announcers.h"
+#include "ambience/announcers.h"
 #include "mobys/spawner.h"
 #include "mobys/ammocrate.h"
 #endif

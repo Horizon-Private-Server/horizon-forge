@@ -21,7 +21,7 @@
 #include "game.h"
 #include "utils.h"
 #include "checkpoint.h"
-#include "announcers.h"
+#include "ambience/announcers.h"
 
 #define ANNOUNCERS_INITIAL_DELAY_MS        (37 * TIME_SECOND)
 #define ANNOUNCERS_MIN_SILENCE_MS          (110 * TIME_SECOND)

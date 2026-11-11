@@ -6,7 +6,7 @@
 #include <libdl/time.h>
 #include <libdl/player.h>
 #include <libdl/stdio.h>
-#include "bankinternal.h"
+#include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
 #include "common.h"

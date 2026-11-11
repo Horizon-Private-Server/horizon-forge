@@ -15,7 +15,7 @@
 #include <libdl/stdio.h>
 #include "mobys/bolts.h"
 #include "game.h"
-#include "bank.h"
+#include "bank/bank.h"
 #include "mobs/mob.h"
 #include "utils.h"
 

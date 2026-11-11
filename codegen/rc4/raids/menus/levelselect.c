@@ -12,11 +12,11 @@
 #include <libdl/net.h>
 #include <libdl/ui.h>
 #include <libdl/graphics.h>
-#include "levelselect.h"
+#include "menus/levelselect.h"
 #include "game.h"
 #include "utils.h"
 #include "window.h"
-#include "menu.h"
+#include "menus/menu.h"
 #include "common.h"
 
 #ifndef RAIDS_VERSION

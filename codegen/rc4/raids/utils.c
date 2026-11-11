@@ -32,7 +32,7 @@
 #include "window.h"
 #include "mobs/mob.h"
 #include "game.h"
-#include "bank.h"
+#include "bank/bank.h"
 #include "utils.h"
 
 extern struct RaidsMapConfig MapConfig;

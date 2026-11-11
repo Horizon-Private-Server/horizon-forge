@@ -16,7 +16,7 @@
 #include "mobys/holoshield.h"
 #include "laserbeam.h"
 #include "mobys/npc.h"
-#include "skills.h"
+#include "classes/skills.h"
 #include "utils.h"
 
 #define HOLOSHIELD_NATIVE_PVAR_SIZE (0x80)

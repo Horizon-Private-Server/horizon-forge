@@ -6,10 +6,10 @@
 #include <libdl/stdio.h>
 #include <libdl/string.h>
 #include <libdl/ui.h>
-#include "bank.h"
-#include "debugmenu.h"
+#include "bank/bank.h"
+#include "menus/debugmenu.h"
 #include "game.h"
-#include "menu.h"
+#include "menus/menu.h"
 #include "utils.h"
 
 #if DEBUG && defined(DEBUG_MENU)

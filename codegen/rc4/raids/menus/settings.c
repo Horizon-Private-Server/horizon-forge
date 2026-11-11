@@ -4,8 +4,8 @@
 #include <libdl/utils.h>
 #include <libdl/ui.h>
 #include "game.h"
-#include "menu.h"
-#include "settings.h"
+#include "menus/menu.h"
+#include "menus/settings.h"
 #include "utils.h"
 
 #define SETTINGS_RETRY_TIME ((long)5 * TIME_SECOND * SYSTEM_TIME_TICKS_PER_MS)
