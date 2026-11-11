@@ -987,6 +987,7 @@ case LEVIATHAN_ACTION_CHASE:
 			}
 		case LEVIATHAN_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, LEVIATHAN_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);

@@ -652,6 +652,7 @@ case REAPER_ACTION_AGGRO:
 			}
 		case REAPER_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, REAPER_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);

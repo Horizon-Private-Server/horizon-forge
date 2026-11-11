@@ -562,6 +562,7 @@ case SWAMPER_ACTION_ATTACK:
 			}
 		case SWAMPER_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, SWAMPER_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);

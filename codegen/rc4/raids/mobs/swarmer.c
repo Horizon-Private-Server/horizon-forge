@@ -658,6 +658,7 @@ case SWARMER_ACTION_DODGE:
 			}
 		case SWARMER_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, SWARMER_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);

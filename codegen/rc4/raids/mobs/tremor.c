@@ -625,6 +625,7 @@ case TREMOR_ACTION_ATTACK:
 			}
 		case TREMOR_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, TREMOR_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);

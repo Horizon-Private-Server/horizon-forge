@@ -756,6 +756,7 @@ void reactorDoAction(Moby *moby)
 	}
 	case REACTOR_ACTION_LOOK_AT_TARGET:
 	{
+		reactorTransAnim(moby, REACTOR_ANIM_IDLE, 0);
 		mobStand(moby);
 		if (target)
 		{
