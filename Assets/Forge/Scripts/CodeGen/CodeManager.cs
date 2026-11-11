@@ -79,12 +79,8 @@ public class CodeManager : MonoBehaviour
         }
 
         // pass to generators
-        var generators = GameObject.FindObjectsOfType<GameObject>().SelectMany(x => x.GetComponents<ICodeGen>()).Where(x => x != null).OrderBy(x => x.CodeGenOrder).ToArray();
-        foreach (var generator in generators)
-        {
-            if (!generator.IsEnabled) continue;
-            generator.Configure(outDir, state);
-        }
+        state.MobyOClasses.UnionWith(ctx.MobyOClasses);
+        ICodeGen.Run(outDir, state);
 
         // copy base into working dir
         CopySourceFilesIntoWorkingDirectory(FolderNames.GetCodeGenFolder(RCVER.DL, "base"), outDir);
@@ -276,6 +272,7 @@ public class CodeManager : MonoBehaviour
 
 public class CodeGenState
 {
+    public HashSet<int> MobyOClasses { get; set; } = new HashSet<int>();
     public bool Debug { get; set; } = false;
     public bool SeparateCodeFile { get; set; } = false;
 

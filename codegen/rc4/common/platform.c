@@ -30,7 +30,6 @@
 #include <libdl/utils.h>
 #include <libdl/random.h>
 #include "maputils.h"
-#include "mover.h"
 #include "platform.h"
 
 #if DEBUG
@@ -38,8 +37,6 @@
 #else
 #define DLOG(moby, format, ...) 
 #endif
-
-void moverApplyMobyTransformationToAttachedPlayers(Moby* moby, MATRIX mWorldBeforeTransformation);
 
 //--------------------------------------------------------------------------
 int platformAmIOwner(Moby* moby)
@@ -100,7 +97,7 @@ void platformApplyTransformation(Moby* moby, MATRIX mBefore)
   // apply to any players standing on moby
   if (mBefore && (moby->ModeBits & MOBY_MODE_BIT_NO_POST_UPDATE) == 0) {
     mobyUpdateTransform(moby);
-    moverApplyMobyTransformationToAttachedPlayers(moby, mBefore);
+    mobyApplyTransformationToAttachedPlayers(moby, mBefore);
   }
 }
 

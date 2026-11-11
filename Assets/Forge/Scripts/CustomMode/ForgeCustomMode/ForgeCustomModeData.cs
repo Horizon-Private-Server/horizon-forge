@@ -30,6 +30,7 @@ public class ForgeCustomModeData : CustomModeData, ICodeGen, IBuildHook
     public override DLCustomModeIds CustomMode => DLCustomModeIds.ForgeCustomMode;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
 	public string CustomModeName = "Custom Mode";

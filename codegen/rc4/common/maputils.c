@@ -490,3 +490,50 @@ int allClientsReady(void)
 
   return 1;
 }
+
+//--------------------------------------------------------------------------
+void mobyApplyTransformationToAttachedPlayers(Moby* moby, MATRIX mWorldBeforeTransformation)
+{
+  // carry players standing on this moby
+  // multiplayer doesn't track moving ground mobys
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* p = playerGetFromIndex(i);
+    if (!p || !p->SkinMoby || !p->PlayerMoby || p->Ground.pMoby != moby) continue;
+    if (!p->Ground.onGood) continue;
+
+    // transform the player into moby local space
+    MATRIX w2l, l2w;
+    VECTOR pos, dt;
+    matrix_unit(w2l);
+    memcpy(w2l, mWorldBeforeTransformation, 3 * sizeof(VECTOR));
+    matrix_transpose(w2l, w2l);
+    vector_subtract(pos, p->PlayerPosition, &mWorldBeforeTransformation[12]);
+    vector_apply(pos, pos, w2l);
+
+    // transform back using the new moby pose
+    matrix_unit(l2w);
+    matrix_rotate_x(l2w, l2w, moby->Rotation[0]);
+    matrix_rotate_y(l2w, l2w, moby->Rotation[1]);
+    matrix_rotate_z(l2w, l2w, moby->Rotation[2]);
+    vector_apply(pos, pos, l2w);
+    vector_add(pos, pos, moby->Position);
+
+    int j;
+    vector_subtract(dt, pos, p->PlayerPosition);
+    for (j = 0; j < 6; ++j) {
+      if (p->Gadgets[j].pMoby) {
+        vector_add(p->Gadgets[j].pMoby->Position, p->Gadgets[j].pMoby->Position, dt);
+      }
+      if (p->Gadgets[j].pMoby2) {
+        vector_add(p->Gadgets[j].pMoby2->Position, p->Gadgets[j].pMoby2->Position, dt);
+      }
+    }
+
+    vector_copy(p->PlayerPosition, pos);
+    vector_copy(p->PlayerMoby->Position, pos);
+    vector_copy(p->Ground.point, pos);
+
+    p->Ground.stickLanding = 5;
+  }
+}

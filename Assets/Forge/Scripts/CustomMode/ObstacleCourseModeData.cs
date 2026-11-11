@@ -15,6 +15,7 @@ public class ObstacleCourseModeData : CustomModeData, ICodeGen, IBuildHook
     public override DLCustomModeIds CustomMode => DLCustomModeIds.ObstacleCourse;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
 

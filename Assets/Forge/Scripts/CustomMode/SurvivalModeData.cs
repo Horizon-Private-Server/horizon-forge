@@ -82,6 +82,7 @@ public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
     public override DLCustomModeIds CustomMode => DLCustomModeIds.Survival;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
     [Tooltip("How much of the render budget to allocate for the map.\n\nThe larger the number, the more mob billboards will appear.")] public int MapBaseComplexity = 5000;
@@ -338,7 +339,8 @@ public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
     {
         ValidateSurvivalConfigOrError();
 
-        state.MobyOClasses.Add(CommonCodeGen.LASERBEAM_OCLASS);
+        if (!state.MobyOClasses.Contains(CommonCodeGen.LASERBEAM_OCLASS))
+            state.MobyOClasses.Add(CommonCodeGen.LASERBEAM_OCLASS);
         state.MobyOClasses.Add(0x2075); // node base (sounds)
         state.MobyOClasses.Add(0x2635); // mysterybox
         state.MobyOClasses.Add(0x2124); // bigal

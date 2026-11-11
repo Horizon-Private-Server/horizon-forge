@@ -67,6 +67,7 @@ void checkpointOnStateChanged(Moby* moby)
 
   DLOG_CHPT(moby, "CHECKPOINT STATE %d (%08X %08X)\n", moby->State, (u32)pvars->OnActivateControllerMoby, (u32)pvars->OnDeactivateControllerMoby);
 
+#if CONTROLLER
   if (moby->State == CHECKPOINT_ACTIVE) {
     if (pvars->OnActivateControllerMoby && pvars->OnActivateControllerMoby->OClass == CONTROLLER_OCLASS) {
       controllerBroadcastNewState(pvars->OnActivateControllerMoby, CONTROLLER_STATE_ACTIVATED);
@@ -76,6 +77,7 @@ void checkpointOnStateChanged(Moby* moby)
       controllerBroadcastNewState(pvars->OnDeactivateControllerMoby, CONTROLLER_STATE_ACTIVATED);
     }
   }
+#endif
 }
 
 //--------------------------------------------------------------------------

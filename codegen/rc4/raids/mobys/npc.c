@@ -322,6 +322,7 @@ void npcOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource source)
 
   struct NpcPVar* pvars = npcGetPVars(moby);
 
+#if CONTROLLER
   // trigger killed controller
   if (pvars->Parameters.OnKilledControllerMoby && !mobyIsDestroyed(pvars->Parameters.OnKilledControllerMoby)) {
     Guber* lastHitByGuber = guberGetObjectByUID(pvars->Mob.MobVars.LastHitBy);
@@ -332,6 +333,7 @@ void npcOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource source)
     controllerSetTriggerMoby(pvars->Parameters.OnKilledControllerMoby, lastHitByMoby);
     controllerBroadcastNewState(pvars->Parameters.OnKilledControllerMoby, CONTROLLER_STATE_ACTIVATED);
   }
+#endif
 
   // handle death event
   Moby* npcMoby = pvars->Parameters.NpcMoby;
@@ -376,6 +378,7 @@ void npcOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   //int isShock = e->DamageFlags & 0x40;
   int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
 
+#if CONTROLLER
   // trigger hit controller
   if (pvars->Parameters.OnHitControllerMoby && !mobyIsDestroyed(pvars->Parameters.OnHitControllerMoby)) {
     Guber* lastHitByGuber = guberGetObjectByUID(e->SourceUID);
@@ -386,6 +389,7 @@ void npcOnDamage(Moby* moby, struct MobDamageEventArgs* e)
     controllerSetTriggerMoby(pvars->Parameters.OnHitControllerMoby, lastHitByMoby);
     controllerBroadcastNewState(pvars->Parameters.OnHitControllerMoby, CONTROLLER_STATE_ACTIVATED);
   }
+#endif
 
 	// destroy
 	if (newHp <= 0) {

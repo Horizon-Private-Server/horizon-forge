@@ -241,6 +241,7 @@ void dialogSequenceApply(Moby* npc, Player* player, int action)
   u32 revision = state->Revision;
   Moby* before = state->ActiveSequence;
 
+#if CONTROLLER
   // activate the item's controller
   if (item->Controller && !mobyIsDestroyed(item->Controller)
       && item->Controller->OClass == CONTROLLER_OCLASS && item->Controller->PVar) {
@@ -250,6 +251,7 @@ void dialogSequenceApply(Moby* npc, Player* player, int action)
       controllerBroadcastNewState(item->Controller, CONTROLLER_STATE_ACTIVATED);
     }
   }
+#endif
 
   // switch sequences or advance unless the controller already changed it
   if (item->NextSequence)

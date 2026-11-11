@@ -69,10 +69,12 @@ void holderOnPickup(Moby* moby, Player* player)
   pvars->State.HeldByPlayer = player;
   holderUpdatePlayerHolder(moby);
 
+#if CONTROLLER
   // trigger
   if (gameAmIHost() && pvars->Config.OnDropControllerMoby && !mobyIsDestroyed(pvars->Config.OnDropControllerMoby)) {
     controllerSetTriggerMoby(pvars->Config.OnDropControllerMoby, player ? player->PlayerMoby : NULL);
   }
+#endif
 
   DLOG(moby, "PICKED UP BY PLAYER %d\n", player ? player->PlayerId : -1);
 }
@@ -85,10 +87,12 @@ void holderOnDrop(Moby* moby, Player* player)
   pvars->State.HeldByPlayer = NULL;
   holderUpdatePlayerHolder(moby);
 
+#if CONTROLLER
   // trigger
   if (gameAmIHost() && pvars->Config.OnDropControllerMoby && !mobyIsDestroyed(pvars->Config.OnDropControllerMoby)) {
     controllerSetTriggerMoby(pvars->Config.OnDropControllerMoby, player ? player->PlayerMoby : NULL);
   }
+#endif
 
   DLOG(moby, "DROPPED BY PLAYER %d\n", player ? player->PlayerId : -1);
 }

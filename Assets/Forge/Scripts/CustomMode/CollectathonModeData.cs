@@ -15,6 +15,7 @@ public class CollectathonModeData : CustomModeData, IBuildHook
     public override DLCustomModeIds CustomMode => DLCustomModeIds.Collectathon;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
 

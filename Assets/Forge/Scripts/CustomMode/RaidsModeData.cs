@@ -34,6 +34,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public override DLCustomModeIds CustomMode => DLCustomModeIds.Raids;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
     public RAIDS_MISSION_TYPES MissionType = RAIDS_MISSION_TYPES.OpenWorld;
@@ -409,6 +410,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         ValidateDefinitionLimits();
         PrepareMobSprites(state);
 
+        if (!state.MobyOClasses.Contains(CommonCodeGen.LASERBEAM_OCLASS))
+            state.MobyOClasses.Add(CommonCodeGen.LASERBEAM_OCLASS);
         state.MobyOClasses.Add(8309); // node base (for capture sound)
         state.MobyOClasses.Add(6898); // health box (for health sound; nanoleech)
         state.MobyOClasses.Add(9278); // weapon pickup (for loot drops)

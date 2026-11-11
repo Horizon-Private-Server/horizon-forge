@@ -14,6 +14,7 @@ public class TfragManipulator : MonoBehaviour, IBuildHook
     }
 
     public bool IsEnabled => this.isActiveAndEnabled;
+    public int BuildHookOrder => 0;
 
     public Type ManipulateType;
     public Vector3 Offset;

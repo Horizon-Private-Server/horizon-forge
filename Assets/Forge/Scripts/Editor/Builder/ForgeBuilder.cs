@@ -246,6 +246,7 @@ public static class ForgeBuilder
 
                 // pass to build hook
                 IBuildHook.Run(state, BuildStateStage.BeforeBuild);
+                ctx.MobyOClasses = state.MobyOClasses;
 
                 // build dzo
                 if (region == GameRegion.NTSC && racVersion == RCVER.DL)
@@ -2182,6 +2183,7 @@ public static class ForgeBuilder
         public int RacVersion;
         public GameRegion Region;
         public bool IsFullRebuild;
+        public List<int> MobyOClasses = new List<int>();
         public bool Cancel;
     }
 }

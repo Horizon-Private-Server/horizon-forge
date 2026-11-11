@@ -13,6 +13,7 @@
 typedef int (*CanSelectIndex_func)(void* userdata, int index);
 
 void mapInstallMobyFunctions(MobyFunctions* mobyFunctions);
+void mobyApplyTransformationToAttachedPlayers(Moby* moby, MATRIX mWorldBeforeTransformation);
 Moby * spawnExplosion(VECTOR position, float size, u32 color);
 Moby * spawnExplosionDamage(VECTOR position, float size, u32 color, Moby* damager, float damage, u32 damageFlags);
 void damageRadius(Moby* moby, VECTOR position, u32 damageFlags, float damage, float damageRadius);

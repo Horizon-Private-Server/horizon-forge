@@ -322,6 +322,7 @@ public class BuildWindow : EditorWindow
 
                 // pass to build hook
                 IBuildHook.Run(state, BuildStateStage.BeforeBuild);
+                ctx.MobyOClasses = state.MobyOClasses;
 
                 // build dzo
                 if (region == GameRegion.NTSC && racVersion == RCVER.DL)

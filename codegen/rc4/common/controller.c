@@ -781,7 +781,9 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
     case SPAWNER_OCLASS: if (controllerAmIOwner(moby)) { spawnerBroadcastNewState(targetMoby, state); }; break;
     case AMMOCRATE_OCLASS: if (controllerAmIOwner(moby)) { ammocrateBroadcastNewState(targetMoby, state); } break;
 #endif
+#if MOVER
     case MOVER_OCLASS: if (controllerAmIOwner(moby)) { moverBroadcastNewState(targetMoby, state); } break;
+#endif
     case CONTROLLER_OCLASS: if (controllerAmIOwner(moby)) { controllerBroadcastNewState(targetMoby, state); } break;
 #if GATE
     case GATE_OCLASS: if (controllerAmIOwner(moby)) { gateBroadcastNewState(targetMoby, state); } break;
@@ -838,7 +840,11 @@ int controllerControlMobySetCheckpoint(Moby* moby, struct ControllerTarget* targ
   Moby* targetMoby = target->Moby.Moby;
   if (!targetMoby || mobyIsDestroyed(targetMoby) || targetMoby->OClass != CHECKPOINT_OCLASS) return 0;
   
+#if CHECKPOINT
   return checkpointSetActive(targetMoby);
+#else
+  return 0;
+#endif
 }
 
 //--------------------------------------------------------------------------
