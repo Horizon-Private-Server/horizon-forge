@@ -25,6 +25,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     public static readonly int SOULCOLLECTOR_OCLASS = 0x4010; // 16400
     public static readonly int LAUNCHSTREAM_OCLASS = 0x4011; // 16401
     public static readonly int HOLDER_OCLASS = 0x4012; // 16402
+    public static readonly int TIMER_OCLASS = 0x4017; // 16407
     public static readonly int VOICEBOX_OCLASS = 0x4014; // 16404
     public static readonly int GOALPAD_OCLASS = 0x2724; // 10020
     public static readonly int CQ_NODE_BEAM_OCLASS = 0x0E49; // 3657
@@ -136,6 +137,16 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.InitBody.Add($"messagerInit();");
             state.DrawBody.Add($"messagerFrameUpdate();");
             state.CleanupBody.Add($"messagerCleanup();");
+        }
+
+        if (state.MobyOClasses.Contains(TIMER_OCLASS))
+        {
+            state.LDFlags.Add("-DTIMER");
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/timer.o");
+            state.Includes.Add("#include \"timer.h\"");
+            state.InitBody.Add("timerInit();");
+            state.MainBodyReady.Add("timerStart();");
+            state.DrawBody.Add("timerDraw();");
         }
 
         if (state.MobyOClasses.Contains(VOICEBOX_OCLASS))
@@ -419,6 +430,19 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
         var go = new GameObject("Messager");
         var moby = go.AddComponent<Moby>();
         moby.OClass = MESSAGER_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
+        moby.PrefabOverride = UnityHelper.GetRaidsPrefab("Messager");
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Timer", priority = 10)]
+    public static void CreateTimerMoby()
+    {
+        var go = new GameObject("Timer");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = TIMER_OCLASS;
         moby.RCVersion = RCVER.DL;
         moby.UpdateDistance = 255;
         moby.PrefabOverride = UnityHelper.GetRaidsPrefab("Messager");

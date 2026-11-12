@@ -39,6 +39,10 @@
 #include "controller.h"
 #include "voicebox.h"
 
+#if TIMER
+#include "timer.h"
+#endif
+
 #if DREAD_GATE
 #include "dreadgate.h"
 #endif
@@ -857,6 +861,14 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
 #if MOVER
     case MOVER_OCLASS: if (controllerAmIOwner(moby)) { moverBroadcastNewState(targetMoby, state); } break;
 #endif
+#if TIMER
+    case TIMER_OCLASS:
+    {
+      struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+      timerSetState(targetMoby, state, pvars->State.RemoteIterationTime);
+      break;
+    }
+#endif
     case CONTROLLER_OCLASS: if (controllerAmIOwner(moby)) { controllerBroadcastNewState(targetMoby, state); } break;
 #if GATE
     case GATE_OCLASS: if (controllerAmIOwner(moby)) { gateBroadcastNewState(targetMoby, state); } break;
@@ -1397,6 +1409,10 @@ int controllerIterate(Moby* moby)
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   int changed = 0;
 
+  // use one timestamp for local targets and the iteration event
+  if (controllerAmIOwner(moby))
+    pvars->State.RemoteIterationTime = gameGetTime();
+
   for (i = 0; i < CONTROLLER_MAX_TARGETS; ++i) {
 #if RAIDS
     if (MapConfig.State && (pvars->Targets[i].DifficultyMask & (1 << MapConfig.State->DifficultyStars)) == 0) continue;
@@ -1490,7 +1506,7 @@ void controllerBroadcastIterate(Moby* moby)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   u32 triggeredByUid = guberGetUID(pvars->State.TriggeredByMoby);
-  int time = gameGetTime();
+  int time = pvars->State.RemoteIterationTime;
 
   if (pvars->NoSync) {
     return;

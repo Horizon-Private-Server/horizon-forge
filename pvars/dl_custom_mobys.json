@@ -1820,6 +1820,88 @@
     ]
   },
   {
+    "Name": "Timer",
+    "RCVersion": 4,
+    "MobyOClass": 16407,
+    "Length": 48,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Paused": 2,
+      "Completed": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Options": {
+          "Off": 0,
+          "On": 1,
+          "Paused": 2,
+          "Completed": 127
+        },
+        "Default": 0
+      },
+      {
+        "Name": "Time (Milliseconds)",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Min": 0,
+        "Default": 60000,
+        "Tooltip": "Countdown duration. Off or Completed to On restarts the full duration; Paused to On resumes the remaining time. Paused freezes the countdown and keeps it visible if Draw Timer is enabled. Starting paused shows the full duration. Synced controllers use the host iteration timestamp for starting, pausing, and resuming on every client; local-only controllers use local timing. Default states start locally once clients are ready. Zero completes immediately when On."
+      },
+      {
+        "Name": "OnFinished Controller Moby",
+        "DataType": "MobyRef",
+        "Offset": 8,
+        "Tooltip": "Optional controller activated once when the timer enters Completed. Local-only controllers run locally; synced controllers are activated only by the host timer. Use a local-only controller for client-only timers. The timer is supplied as its trigger moby."
+      },
+      {
+        "Name": "Draw Timer",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 1,
+        "Default": true,
+        "Tooltip": "Show the countdown and optional label while On or Paused."
+      },
+      {
+        "Name": "Screen Position",
+        "DataType": "ScreenPosition",
+        "Offset": 12,
+        "Default": "256|60",
+        "Tooltip": "Anchor of the countdown in screen pixels (512 x 416), using Text Alignment. The label is drawn above this position."
+      },
+      {
+        "Name": "Screen Text Size",
+        "DataType": "Float",
+        "Offset": 16,
+        "Default": 1,
+        "Min": 0.1,
+        "Tooltip": "Text scale for both the countdown and its label. 1 is normal size. Label spacing scales with this value."
+      },
+      {
+        "Name": "Text Alignment",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 2,
+        "Default": 1,
+        "OptionsLookupKey": "Alignment",
+        "Tooltip": "Alignment of both the countdown and its label relative to Screen Position."
+      },
+      {
+        "Name": "Label",
+        "DataType": "VarString",
+        "DataSize": 4,
+        "Offset": 20,
+        "MaxLength": 127,
+        "Tooltip": "Optional label above the countdown, using the same text size and alignment."
+      }
+    ]
+  },
+  {
     "Name": "Voicebox",
     "RCVersion": 4,
     "MobyOClass": 16404,
