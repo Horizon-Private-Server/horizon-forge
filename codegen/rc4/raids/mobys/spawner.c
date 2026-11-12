@@ -521,7 +521,13 @@ int spawnerSpawnRandom(Moby* moby)
 
   // spawn
   if (spawnerSpawn(moby, spawnerMobIdx, -1)) {
-    pvars->State.Cooldown[spawnerMobIdx] = mobParams->CooldownTicks / config.SpawnRateMultiplier;
+    // set the next cooldown using the current population
+    float spawnRate = config.SpawnRateMultiplier;
+    if (config.MinAlive > 0 && pvars->State.NumTotalAlive < config.MinAlive
+        && config.UnderMinSpawnRateMultiplier > 1) {
+      spawnRate *= config.UnderMinSpawnRateMultiplier;
+    }
+    pvars->State.Cooldown[spawnerMobIdx] = mobParams->CooldownTicks / spawnRate;
     return 1;
   }
 
@@ -933,6 +939,8 @@ void spawnerOnGuberCreated(Moby* moby)
     for (i = 0; i < RAIDS_DIFFICULTY_COUNT; ++i) {
       DLOG(moby, " [%d].NumMobsToSpawn=%d\n", i, pvars->Config[i].NumMobsToSpawn);
       DLOG(moby, " [%d].SpawnRateMultiplier=%f\n", i, pvars->Config[i].SpawnRateMultiplier);
+      DLOG(moby, " [%d].MinAlive=%d\n", i, pvars->Config[i].MinAlive);
+      DLOG(moby, " [%d].UnderMinSpawnRateMultiplier=%f\n", i, pvars->Config[i].UnderMinSpawnRateMultiplier);
     }
     DLOG(moby, "PathGraphIdx=%d\n", pvars->PathGraphIdx);
     DLOG(moby, "SpawnCuboidIds\n");

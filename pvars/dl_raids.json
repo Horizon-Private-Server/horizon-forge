@@ -122,7 +122,7 @@
     "Name": "Raids Spawner",
     "RCVersion": 4,
     "MobyOClass": 16385,
-    "Length": 628,
+    "Length": 668,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -209,7 +209,7 @@
       {
         "Name": "Party Scaling",
         "DataType": "Struct",
-        "Offset": 596,
+        "Offset": 636,
         "DataSize": 32,
         "Fields": [
           {
@@ -338,7 +338,7 @@
       {
         "Name": "Spawn Config (Per Difficulty)",
         "DataType": "Struct",
-        "DataSize": 12,
+        "DataSize": 20,
         "Offset": 100,
         "Count": 5,
         "Labels": [
@@ -372,6 +372,23 @@
             "Min": 0,
             "Max": 50,
             "Default": 0
+          },
+          {
+            "Name": "Minimum Population",
+            "DataType": "Integer",
+            "Offset": 12,
+            "Min": 0,
+            "Max": 50,
+            "Default": 0,
+            "Tooltip": "When this spawner has fewer living mobs than this value, newly set spawn cooldowns are shortened. 0 disables this behavior. This threshold is not party-scaled; existing alive limits still apply."
+          },
+          {
+            "Name": "Under Minimum Spawn Rate Multiplier",
+            "DataType": "Float",
+            "Offset": 16,
+            "Min": 1,
+            "Default": 1,
+            "Tooltip": "Multiplies the spawn rate when setting a cooldown below Minimum Population. Cooldowns already in progress are unchanged. 1 leaves the normal rate unchanged. Combines with the normal spawn rate and party rate scaling."
           }
         ]
       },
@@ -402,7 +419,7 @@
       {
         "Name": "Mob Parameters",
         "DataType": "Struct",
-        "Offset": 160,
+        "Offset": 200,
         "DataSize": 36,
         "Count": 8,
         "Fields": [

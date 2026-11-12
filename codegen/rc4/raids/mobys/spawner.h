@@ -70,6 +70,8 @@ struct SpawnerSpawnConfig
   int NumMobsToSpawn;
   float SpawnRateMultiplier;
   u8 MaxSpawnedAtOnce; // 0=MAX
+  int MinAlive;
+  float UnderMinSpawnRateMultiplier;
 };
 
 struct SpawnerMobParams
@@ -128,8 +130,10 @@ struct SpawnerPVar
 };
 
 typedef char SpawnerSelfDespawnRadiusOffsetCheck[offsetof(struct SpawnerPVar, SelfDespawnRadius) == 80 ? 1 : -1];
-typedef char SpawnerPartyScalingOffsetCheck[offsetof(struct SpawnerPVar, PartyScalingMode) == 596 ? 1 : -1];
-typedef char SpawnerPVarSizeCheck[sizeof(struct SpawnerPVar) == 628 ? 1 : -1];
+typedef char SpawnerSpawnConfigSizeCheck[sizeof(struct SpawnerSpawnConfig) == 20 ? 1 : -1];
+typedef char SpawnerMobParamsOffsetCheck[offsetof(struct SpawnerPVar, SpawnableMobParam) == 200 ? 1 : -1];
+typedef char SpawnerPartyScalingOffsetCheck[offsetof(struct SpawnerPVar, PartyScalingMode) == 636 ? 1 : -1];
+typedef char SpawnerPVarSizeCheck[sizeof(struct SpawnerPVar) == 668 ? 1 : -1];
 
 void spawnerBroadcastNewState(Moby* moby, enum SpawnerState state);
 void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata);
