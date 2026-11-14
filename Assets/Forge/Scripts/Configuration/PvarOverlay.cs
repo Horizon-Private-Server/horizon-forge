@@ -420,6 +420,7 @@ public class PvarOverlay
             case "splineref":
             case "arearef":
             case "mobyref":
+            case "mobyrefuid":
             case "pathgraphref":
                 {
                     // default values for references is -1
@@ -656,6 +657,7 @@ public class PvarOverlayDef
             case "splineref":
             case "arearef":
             case "mobyref":
+            case "mobyrefuid":
             case "pathgraphref":
             case "levelfxtex":
             case "fxtex":
@@ -700,7 +702,8 @@ public class PvarOverlayDef
             case "arearef":
             case "splineref":
             case "pathgraphref":
-            case "mobyref": return true;
+            case "mobyref":
+            case "mobyrefuid": return true;
             default: return false;
         }
     }
@@ -861,6 +864,12 @@ public class PvarOverlayDef
                 }
 
             case "mobyref": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Mobys, value)); break;
+            case "mobyrefuid":
+                {
+                    var moby = value as Moby;
+                    BitConverter.TryWriteBytes(buffer, moby ? moby.Uid : -1);
+                    break;
+                }
             case "cuboidref": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Cuboids, value)); break;
             case "splineref": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Splines, value)); break;
             case "arearef": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Areas, value)); break;

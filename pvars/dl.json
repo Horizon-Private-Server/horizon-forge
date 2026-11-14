@@ -1156,6 +1156,11 @@
     "Pointers": "",
     "Overlay": [
       {
+        "Name": "Node Base",
+        "DataType": "MobyRefUid",
+        "Offset": 12
+      },
+      {
         "Name": "Crank Bias",
         "DataType": "Float",
         "Offset": 0

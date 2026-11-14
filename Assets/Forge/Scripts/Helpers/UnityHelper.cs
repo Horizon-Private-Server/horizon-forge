@@ -650,6 +650,12 @@ public static class UnityHelper
                             switch (def.DataType?.ToLower())
                             {
                                 case "mobyref": refValue = mapConfig.GetMobyAtIndex(pvarObject.GetRCVersion(), BitConverter.ToInt32(pvars, iOffset)); break;
+                                case "mobyrefuid":
+                                    {
+                                        var uid = BitConverter.ToInt32(pvars, iOffset);
+                                        refValue = uid < 0 ? null : mapConfig.GetMobys(pvarObject.GetRCVersion())?.FirstOrDefault(x => x && x.Uid == uid);
+                                        break;
+                                    }
                                 case "cuboidref": refValue = mapConfig.GetCuboidAtIndex(BitConverter.ToInt32(pvars, iOffset)); break;
                                 case "splineref": refValue = mapConfig.GetSplineAtIndex(BitConverter.ToInt32(pvars, iOffset)); break;
                                 case "arearef": refValue = mapConfig.GetAreaAtIndex(BitConverter.ToInt32(pvars, iOffset)); break;
@@ -1239,6 +1245,7 @@ public static class UnityHelper
                     break;
                 }
             case "mobyref":
+            case "mobyrefuid":
                 {
                     Draw(properties, pvarObject, basePath, def, baseOffset, (offset, name, path2) =>
                     {
