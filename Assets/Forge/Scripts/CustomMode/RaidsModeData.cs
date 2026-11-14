@@ -229,6 +229,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/ammodrop.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/ammocrate.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/cameraoperator.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/nodebase.o");
 
         if (state.Debug && DebugMenu)
         {
@@ -291,12 +292,18 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"classes/skills.h\"");
         state.Includes.Add("#include \"mobys/skillfield.h\"");
         state.Includes.Add("#include \"mobys/holoshield.h\"");
+        state.Includes.Add("#include \"mobys/nodebase.h\"");
         if (hasPartyOverlay) state.Includes.Add("#include \"menus/party.h\"");
 
         // declarations
         {
             state.Declarations.Add("void configInit(void);");
             state.Declarations.Add("struct RaidsMapConfig MapConfig __attribute__((section(\".config\"))) = {\r\n  .Magic = MAP_CONFIG_MAGIC,\r\n  .State = NULL,  .TrackWhitelist = NULL,\r\n};");
+        }
+
+        // load
+        {
+            state.LoadBody.Insert(0, "nodebaseLoad();");
         }
 
         // init
@@ -306,6 +313,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"inventoryInit();");
             state.InitBody.Add("settingsInit();");
             state.InitBody.Add($"mapInit();");
+            state.InitBody.Add("nodebaseInit();");
             state.InitBody.Add("holoshieldInit();");
             state.InitBody.Add($"mobInit();");
             state.InitBody.Add($"levelselectInit();");
