@@ -209,6 +209,7 @@ struct ControllerCondition
     // trigger if chance
     struct {
       float Probability;
+      short SkipTicks;
     } Chance;
 
     // trigger if moby health

@@ -787,6 +787,19 @@
             ]
           },
           {
+            "Name": "Skip Ticks",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 12,
+            "Min": 0,
+            "Max": 32767,
+            "Default": 0,
+            "Tooltip": "Ticks to skip between random chance rolls while the controller is running. 0 rolls every tick, 1 every other tick, and 59 every 60 ticks. The first check rolls immediately. Skipped ticks do not satisfy this condition.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "9" }
+            ]
+          },
+          {
             "Name": "Condition",
             "DataType": "Enum",
             "DataSize": 1,

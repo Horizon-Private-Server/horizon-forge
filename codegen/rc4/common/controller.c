@@ -422,6 +422,10 @@ int controllerChanceConditionTrue(Moby* moby, int conditionIdx)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+
+  // last value stores the ticks until the next chance roll
+  if (condition->Chance.SkipTicks > 0 && pvars->State.LastValue[conditionIdx] > 0) return 0;
+  pvars->State.LastValue[conditionIdx] = condition->Chance.SkipTicks > 0 ? condition->Chance.SkipTicks + 1 : 0;
   
   float r = randRange(0, 1);
   pvars->State.CounterValue[conditionIdx] = r;
@@ -762,6 +766,12 @@ void controllerUpdateTriggers(Moby* moby)
   int count = 0;
   char validPlayers[GAME_MAX_PLAYERS];
   memset(validPlayers, 1, sizeof(validPlayers));
+
+  // advance chance cooldowns even when an earlier condition fails
+  for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
+    if (pvars->Conditions[i].ConditionType == CONTROLLER_CONDITION_TYPE_CHANCE && pvars->State.LastValue[i] > 0)
+      pvars->State.LastValue[i] -= 1;
+  }
 
   for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
     switch (pvars->Conditions[i].ConditionType) {
