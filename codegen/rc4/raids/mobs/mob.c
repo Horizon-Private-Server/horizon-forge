@@ -2008,6 +2008,10 @@ float mobTurnTowardsPredictiveWithSpeed(Moby *moby, Moby *target, float turnSpee
 //--------------------------------------------------------------------------
 struct MobSpawnParams* mobGetSpawnParams(Moby* moby)
 {
+  // child parts use their owning mob's spawn parameters
+  if (mobyIsMob(moby->PParent))
+    moby = moby->PParent;
+
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   return &MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx];
 }
