@@ -143,6 +143,15 @@
         "Order": 20
       },
       {
+        "Name": "Relative to Target Rotation",
+        "DataType": "Bool",
+        "Order": 11,
+        "Offset": 102,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "Apply linear/cyclic translation along each target's local axes, using its rotation when this mover starts affecting it. Applies to mobys and cuboids. Later rotation does not bend the path. Spline paths, linked movement and angular motion are unchanged."
+      },
+      {
         "Name": "Velocity",
         "DataType": "Vector3",
         "Order": 14,

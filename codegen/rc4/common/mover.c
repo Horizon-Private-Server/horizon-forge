@@ -39,7 +39,7 @@
 #define DLOG(moby, format, ...)
 #endif
 
-#define MOVER_MAX_TRACKED_MOVERS              (128)
+#define MOVER_MAX_TRACKED_MOVERS              (32)
 #define MOVER_MAX_TRACKED_TARGETS             (128)
 #define MOVER_MAX_TARGET_MOVERS               (8)
 
@@ -61,6 +61,7 @@ struct MoverRuntime
   s16 ParentUID;
   u8 AttachedType;
   u8 AttachedAlign;
+  u8 RelativeToTargetRotation;
 
   // enum MoverBuildState
   u8 Built;
@@ -68,6 +69,7 @@ struct MoverRuntime
   float ParentPosition[3];
   float ParentRotation[3];
   float PositionDelta[3];
+  float TranslationDelta[3];
   float RotationDelta[3];
 };
 
@@ -83,6 +85,7 @@ struct MoverTarget
   // runtime index + 1; zero is unused
   u8 OrbitMover;
   u8 Movers[MOVER_MAX_TARGET_MOVERS];
+  float MotionRotation[MOVER_MAX_TARGET_MOVERS][3];
 
   // world position, or parent-local offset while orbiting
   float BasePosition[3];
@@ -386,6 +389,7 @@ struct MoverRuntime* moverGetRuntime(Moby* moby)
     empty->UID = moby->UID;
     empty->AttachedType = ((struct MoverPVar*)moby->PVar)->AttachedType;
     empty->AttachedAlign = ((struct MoverPVar*)moby->PVar)->AttachedAlign;
+    empty->RelativeToTargetRotation = ((struct MoverPVar*)moby->PVar)->RelativeToTargetRotation;
   } else {
     static int logged = 0;
     if (!logged) printf("mover runtime table full (%d)\n", MOVER_MAX_TRACKED_MOVERS);
@@ -444,6 +448,23 @@ void moverOffsetTargetBase(struct MoverTarget* target, VECTOR position, VECTOR r
 }
 
 //--------------------------------------------------------------------------
+void moverGetTargetPositionDelta(VECTOR out, struct MoverTarget* target, int idx)
+{
+  struct MoverRuntime* runtime = moverRuntimeFromIndex(target->Movers[idx]);
+  moverReadVector(out, runtime->PositionDelta);
+  if (!runtime->RelativeToTargetRotation) return;
+
+  // rotate only configured translation, leaving spline and parent motion in world space
+  MATRIX rotation;
+  VECTOR translation, local;
+  moverGetParentRotation(rotation, target->MotionRotation[idx], MOVER_ATTACHED_ALIGN_ORBIT_ALL);
+  moverReadVector(translation, runtime->TranslationDelta);
+  vector_apply(local, translation, rotation);
+  vector_subtract(out, out, translation);
+  vector_add(out, out, local);
+}
+
+//--------------------------------------------------------------------------
 void moverRemoveTargetMover(struct MoverTarget* target, int idx)
 {
   struct MoverRuntime* runtime = moverRuntimeFromIndex(target->Movers[idx]);
@@ -464,7 +485,7 @@ void moverRemoveTargetMover(struct MoverTarget* target, int idx)
 
   // keep the last contribution when removing a mover
   VECTOR position, rotation;
-  moverReadVector(position, runtime->PositionDelta);
+  moverGetTargetPositionDelta(position, target, idx);
   moverReadVector(rotation, runtime->RotationDelta);
   moverOffsetTargetBase(target, position, rotation);
   target->Movers[idx] = 0;
@@ -485,6 +506,7 @@ void moverDetachRuntime(struct MoverRuntime* runtime)
     }
   }
 
+  memset(runtime->TranslationDelta, 0, sizeof(runtime->TranslationDelta));
   memset(runtime->PositionDelta, 0, sizeof(runtime->PositionDelta));
   memset(runtime->RotationDelta, 0, sizeof(runtime->RotationDelta));
 }
@@ -539,12 +561,13 @@ void moverRegisterTarget(struct MoverRuntime* runtime, Moby* moby, SpawnPoint* c
 
   // preserve placement when adding a target
   VECTOR position, rotation;
-  moverReadVector(position, runtime->PositionDelta);
+  moverCopyVector(target->MotionRotation[slot], moby ? moby->Rotation : &cuboid->M1[12]);
+  target->Movers[slot] = idx;
+  moverGetTargetPositionDelta(position, target, slot);
   moverReadVector(rotation, runtime->RotationDelta);
   vector_scale(position, position, -1);
   vector_scale(rotation, rotation, -1);
   moverOffsetTargetBase(target, position, rotation);
-  target->Movers[slot] = idx;
 
   // cache the attachment in parent space
   if (moverIsMobyOrbit(runtime->Moby)) {
@@ -722,6 +745,8 @@ void moverMove(Moby* moby, VECTOR outPosDelta, VECTOR outRotDelta)
     vector_multiply(acceleration, pvars->Acceleration, tvec);
     vector_add(delta, velocity, acceleration);
   }
+  struct MoverRuntime* runtime = moverGetRuntime(moby);
+  if (runtime) moverCopyVector(runtime->TranslationDelta, delta);
   vector_add(delta, delta, splinePosDelta);
   vector_copy(outPosDelta, delta);
 
@@ -861,7 +886,7 @@ void moverBuildTarget(struct MoverTarget* target)
   for (i = 0; i < MOVER_MAX_TARGET_MOVERS; ++i) {
     struct MoverRuntime* runtime = moverRuntimeFromIndex(target->Movers[i]);
     if (!runtime) continue;
-    moverReadVector(delta, runtime->PositionDelta);
+    moverGetTargetPositionDelta(delta, target, i);
     vector_add(position, position, delta);
     moverReadVector(delta, runtime->RotationDelta);
     vector_add(rotation, rotation, delta);

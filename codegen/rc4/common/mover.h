@@ -78,6 +78,7 @@ struct MoverPVar
   int Init;
   char DefaultState;
   char Log;
+  char RelativeToTargetRotation;
 
   // linear motion
   float Speed;
