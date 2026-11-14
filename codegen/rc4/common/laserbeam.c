@@ -29,6 +29,8 @@ void laserbeamPostDraw(Moby* moby)
   float v0 = 0, v1 = 1;
   if (!moby || !moby->PVar)
     return;
+
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) return;
     
 	struct LaserbeamPVar* pvars = (struct LaserbeamPVar*)moby->PVar;
   float distance = pvars->MaxLength;
@@ -182,6 +184,8 @@ void laserbeamUpdate(Moby* moby)
     mobyDestroy(moby);
     return;
   }
+
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) return;
 
   if (moby->State == LASERBEAM_STATE_ACTIVATED) {
     gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef *)&laserbeamPostDraw, moby);

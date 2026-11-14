@@ -51,7 +51,7 @@ void laserUpdateBeam(Moby* moby)
   VECTOR dir;
   struct LaserPVar* pvars = (struct LaserPVar*)moby->PVar;
   Moby* beamMoby = pvars->BeamMoby;
-  if (!beamMoby) return;
+  if (!beamMoby || (beamMoby->ModeBits & MOBY_MODE_BIT_DISABLED)) return;
 
   u32 damageFlags = 0;
   if (pvars->DamageType & LASER_DAMAGE_TYPE_PLAYERS) damageFlags |= 1;
@@ -94,6 +94,12 @@ void laserUpdate(Moby* moby)
 {
   struct LaserPVar* pvars = (struct LaserPVar*)moby->PVar;
 
+  // propagate disabled before skipping the laser update
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) {
+    if (pvars->BeamMoby) pvars->BeamMoby->ModeBits |= MOBY_MODE_BIT_DISABLED;
+    return;
+  }
+
   // detect when state was changed
   if ((moby->Triggers & 1) == 0) {
     laserOnStateChanged(moby);
@@ -111,6 +117,8 @@ void laserUpdate(Moby* moby)
       pvars->BeamMoby = laserbeamCreate(moby);
     }
   }
+
+  if (pvars->BeamMoby) pvars->BeamMoby->ModeBits &= ~MOBY_MODE_BIT_DISABLED;
 
   if (moby->State == LASER_STATE_OFF)
     return;
