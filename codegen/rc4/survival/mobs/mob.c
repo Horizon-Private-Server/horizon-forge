@@ -22,7 +22,6 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
-#include "gate.h"
 #include "dummy.h"
 #include "maputils.h"
 #include "pathfind.h"
@@ -31,7 +30,7 @@
 void mobForceIntoMapBounds(Moby *moby);
 
 #if GATE
-void gateSetCollision(int collActive);
+#include "gate.h"
 #endif
 
 extern int aaa;
@@ -1102,7 +1101,7 @@ void mobMove(Moby *moby)
 			moveStep = MOB_MOVE_SKIP_TICKS_LOWPRIORITY;
 
 #if GATE
-		gateSetCollision(0);
+		int previousGateCollision = gateSetCollision(GATE_COLLISION_DISABLED);
 #endif
 
 		// move next position to last position
@@ -1264,6 +1263,10 @@ void mobMove(Moby *moby)
 		vector_write(pvars->MobVars.MoveVars.AddVelocity, 0);
 		pvars->MobVars.MoveVars.MoveSkipTicks = moveStep;
 		pvars->MobVars.MoveVars.LastMoveStep = moveStep;
+
+#if GATE
+		gateSetCollision(previousGateCollision);
+#endif
 	}
 	else
 	{

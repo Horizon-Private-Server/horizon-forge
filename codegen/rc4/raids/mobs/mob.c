@@ -973,7 +973,7 @@ void mobMove(Moby* moby)
       moveStep = MOB_MOVE_SKIP_TICKS_LOWPRIORITY;
     
 #if GATE
-    gateSetCollision(0);
+    int previousGateCollision = gateSetCollision(GATE_COLLISION_DISABLED);
 #endif
 
     // move next position to last position
@@ -1182,6 +1182,10 @@ void mobMove(Moby* moby)
     vector_write(pvars->MobVars.MoveVars.AddVelocity, 0);
     pvars->MobVars.MoveVars.MoveSkipTicks = moveStep;
     pvars->MobVars.MoveVars.LastMoveStep = moveStep;
+
+#if GATE
+    gateSetCollision(previousGateCollision);
+#endif
   } else {
     
     float t = clamp(1 - (pvars->MobVars.MoveVars.MoveSkipTicks / (float)moveStep), 0, 1);
@@ -1703,19 +1707,11 @@ void mobUpdateTargetOutOfSight(Moby* moby)
   if (target) {
     if (pvars->MobVars.TargetOutOfSightCheckTicks == 0) {
 
-#if GATE
-      gateSetCollision(0);
-#endif
-
       if (mobCanSeeMoby(moby, target)) {
         pvars->MobVars.TimeTargetOutOfSightTicks = 0;
       } else {
         pvars->MobVars.TimeTargetOutOfSightTicks++;
       }
-
-#if GATE
-      gateSetCollision(1);
-#endif
 
       pvars->MobVars.TargetOutOfSightCheckTicks = TPS;
     } else {

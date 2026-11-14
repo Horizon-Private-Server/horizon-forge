@@ -1707,6 +1707,14 @@
         }
       },
       {
+        "Name": "Block Projectiles",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 1,
+        "Default": 0,
+        "Tooltip": "When enabled, the closed gate blocks projectiles and ranged mob sight checks. When disabled, shots pass through in both directions. Closed gates still block player movement; mobs can pass through either setting."
+      },
+      {
         "Name": "Cost",
         "DataType": "Integer",
         "Offset": 4,

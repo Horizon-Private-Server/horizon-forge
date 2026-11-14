@@ -25,9 +25,16 @@ enum GateState {
 	GATE_STATE_ACTIVATED,
 };
 
+enum GateCollisionMode {
+  GATE_COLLISION_DISABLED,
+  GATE_COLLISION_ENABLED,
+  GATE_COLLISION_PROJECTILES,
+};
+
 struct GatePVar
 {
   char DefaultState;
+  char BlockProjectiles;
   int InitialCost;
   float Length;
   float Height;
@@ -36,7 +43,7 @@ struct GatePVar
 };
 
 void gateBroadcastNewState(Moby* moby, enum GateState state);
-void gateSetCollision(int enabled);
+int gateSetCollision(enum GateCollisionMode mode);
 void gateResetRandomGate(void);
 struct Guber* gateGetGuber(Moby* moby);
 int gateHandleEvent(Moby* moby, GuberEvent* event);

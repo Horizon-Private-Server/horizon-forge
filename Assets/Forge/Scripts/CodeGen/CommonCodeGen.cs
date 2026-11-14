@@ -110,11 +110,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.LDFlags.Add("-DGATE");
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/gate.o");
             state.Includes.Add("#include \"gate.h\"");
-            state.Functions.Add($"//--------------------------------------------------------------------------\r\nvoid onBeforeUpdateHeroes(void)\r\n{{\r\n  gateSetCollision(1);\r\n  ((void (*)())0x005ce1d8)();\r\n}}\r\n");
-            state.Functions.Add($"//--------------------------------------------------------------------------\r\nvoid onBeforeUpdateHeroes2(u32 a0)\r\n{{\r\n  gateSetCollision(1);\r\n  ((void (*)(u32))0x0059b320)(a0);\r\n}}\r\n");
             state.InitBody.Add($"gateInit();");
-            state.InitBody.Add($"HOOK_JAL(0x003bd854, &onBeforeUpdateHeroes);");
-            state.InitBody.Add($"HOOK_JAL(0x0051f648, &onBeforeUpdateHeroes2);");
             state.GetGuberCase.Add("case GATE_OCLASS: return gateGetGuber(moby);");
             state.HandleGuberEventCase.Add("case GATE_OCLASS: gateHandleEvent(moby, event); break;");
             state.MainBodyReady.Add("gateStart();");

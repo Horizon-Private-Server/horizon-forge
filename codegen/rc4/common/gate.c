@@ -37,31 +37,63 @@
 
 Moby* gateMobies[GATE_MAX_COUNT] = {};
 void * gateCollisionData = NULL;
+enum GateCollisionMode gateCollisionMode = GATE_COLLISION_PROJECTILES;
+int gateHasProjectileBlockers = 0;
+int gatePlayerCollisionDepth = 0;
+enum GateCollisionMode gatePlayerPreviousCollisionMode;
 
 void gateOnGuberCreated(Moby* moby);
 
 //--------------------------------------------------------------------------
-void gateSetCollision(int enabled)
+void gateUpdateCollision(Moby* moby)
 {
+  if (!moby || mobyIsDestroyed(moby) || moby->OClass != GATE_OCLASS || !moby->PVar) return;
+  struct GatePVar* pvars = (struct GatePVar*)moby->PVar;
+  if (pvars->BlockProjectiles) gateHasProjectileBlockers = 1;
+
+  int enabled = gateCollisionMode == GATE_COLLISION_ENABLED
+    || (gateCollisionMode == GATE_COLLISION_PROJECTILES && pvars->BlockProjectiles);
+  moby->CollData = enabled ? gateCollisionData : NULL;
+}
+
+//--------------------------------------------------------------------------
+int gateSetCollision(enum GateCollisionMode mode)
+{
+  enum GateCollisionMode previous = gateCollisionMode;
+  gateCollisionMode = mode;
+  if (previous == mode) return previous;
+
+  // without blockers, projectile and mob queries share the same collision state
+  if (!gateHasProjectileBlockers && previous != GATE_COLLISION_ENABLED && mode != GATE_COLLISION_ENABLED)
+    return previous;
+
   int i;
-
   for (i = 0; i < GATE_MAX_COUNT; ++i) {
-    if (!gateMobies[i])
-      break;
-
-    // if any gate is already in the correct state
-    // then we can stop because the rest will be
-    if (!enabled && !gateMobies[i]->CollData)
-      break;
-    if (enabled && gateMobies[i]->CollData)
-      break;
-
-    if (!enabled) {
-      gateMobies[i]->CollData = 0;
-    } else {
-      gateMobies[i]->CollData = gateCollisionData;
-    }
+    gateUpdateCollision(gateMobies[i]);
   }
+  return previous;
+}
+
+//--------------------------------------------------------------------------
+void gateBeginPlayerCollision(void)
+{
+  if (gatePlayerCollisionDepth++ == 0)
+    gatePlayerPreviousCollisionMode = gateSetCollision(GATE_COLLISION_ENABLED);
+}
+
+//--------------------------------------------------------------------------
+void gateEndPlayerCollision(void)
+{
+  if (gatePlayerCollisionDepth > 0 && --gatePlayerCollisionDepth == 0)
+    gateSetCollision(gatePlayerPreviousCollisionMode);
+}
+
+//--------------------------------------------------------------------------
+void gatePlayerCollision(Player* player)
+{
+  gateBeginPlayerCollision();
+  ((void (*)(Player*))0x005EC6F0)(player);
+  gateEndPlayerCollision();
 }
 
 //--------------------------------------------------------------------------
@@ -307,7 +339,7 @@ void gateUpdate(Moby* moby)
   }
   
   gateHandleInteract(moby);
-  
+
   // collision only if visible
   if (pvars->Opacity > 0)
     moby->CollActive = 0;
@@ -323,12 +355,15 @@ void gateUpdate(Moby* moby)
   vector_write(moby->LSphere, 0);
   moby->LSphere[3] = 1024 * radius / moby->Scale;
 
+  // moving gates need their collision mesh present to refresh grid membership
+  moby->CollData = gateCollisionData;
   moby->ModeBits &= ~MOBY_MODE_BIT_LOCK_ROTATION;
   mobyUpdateTransform(moby);
   moby->ModeBits |= MOBY_MODE_BIT_LOCK_ROTATION;
 
   // scale length
   vector_scale(moby->M1_03, moby->M1_03, pvars->Length / pvars->Height);
+  gateUpdateCollision(moby);
 }
 
 //--------------------------------------------------------------------------
@@ -442,6 +477,7 @@ void gateOnGuberCreated(Moby* moby)
 
   // add to list
   gateRegisterGateMoby(moby);
+  gateUpdateCollision(moby);
 }
 
 //--------------------------------------------------------------------------
@@ -509,6 +545,11 @@ void gateStart(void)
 //--------------------------------------------------------------------------
 void gateInit(void)
 {
+  // player movement and the separate wall checks live in the map overlay
+  HOOK_JAL(0x005E4048, &gatePlayerCollision);
+  HOOK_JAL(0x005D8810, &gateBeginPlayerCollision);
+  HOOK_JAL(0x005D8AAC, &gateEndPlayerCollision);
+
   Moby* temp = mobySpawn(GATE_OCLASS, 0);
   if (!temp)
     return;
