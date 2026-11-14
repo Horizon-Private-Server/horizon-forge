@@ -185,13 +185,15 @@
         "Name": "Time Offset",
         "DataType": "Vector3",
         "Order": 13,
-        "Offset": 64
+        "Offset": 64,
+        "Tooltip": "Per-axis offset. Linear motion: added directly to time after Speed scaling. Cyclic motion: phase in multiples of pi (0.5 = quarter cycle, 1 = half cycle, 2 = full cycle)."
       },
       {
         "Name": "Angular Time Offset",
         "DataType": "Vector3",
         "Order": 23,
-        "Offset": 80
+        "Offset": 80,
+        "Tooltip": "Per-axis offset. Linear motion: added directly to time after Speed scaling. Cyclic motion: phase in multiples of pi (0.5 = quarter cycle, 1 = half cycle, 2 = full cycle)."
       },
       {
         "Name": "Default State",

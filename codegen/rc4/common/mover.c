@@ -205,9 +205,10 @@ void moverGetTurnEase(VECTOR outRot, Moby* moby, int currIdx, int dir, float dis
 void moverInitTVec(VECTOR out, VECTOR offset, float t, int freq)
 {
   if (freq > 0) {
-    out[0] = cosf((t + offset[0]));
-    out[1] = cosf((t + offset[1]));
-    out[2] = cosf((t + offset[2]));
+    // cyclic offsets are multiples of pi
+    out[0] = cosf(t + offset[0] * MATH_PI);
+    out[1] = cosf(t + offset[1] * MATH_PI);
+    out[2] = cosf(t + offset[2] * MATH_PI);
   } else {
     out[0] = t + offset[0];
     out[1] = t + offset[1];
