@@ -8,6 +8,12 @@
 #include <libdl/color.h>
 
 #include "laserbeam.h"
+#include "maputils.h"
+
+#if RAIDS || SURVIVAL
+#include "mobs/mob.h"
+#include "utils.h"
+#endif
 
 //--------------------------------------------------------------------------
 void* laserbeamSpawnParticle(VECTOR pos, VECTOR vel, int frames, int rgb, int rotSp, int initAlpha, int endAlpha, float initScale, float endScale, float gravity, int texId)
@@ -157,9 +163,23 @@ void laserbeamPostDraw(Moby* moby)
   // damage
   if (hit && CollLine_Fix_GetHitMoby() && pvars->Damage) {
     Moby* hitMoby = CollLine_Fix_GetHitMoby();
+    float damage = pvars->Damage;
+    if (pvars->DamageIsPercent) {
+      float maxHealth = 0;
+      Player* player = mobyGetPlayer(hitMoby);
+      if (player) {
+        maxHealth = player->MaxHealth;
+      }
+#if RAIDS || SURVIVAL
+      else if (hitMoby->PVar && mobyIsMob(hitMoby)) {
+        maxHealth = ((struct MobPVar*)hitMoby->PVar)->MobVars.Config.MaxHealth;
+      }
+#endif
+      damage = damage * maxHealth / 100.0f;
+    }
     MobyColDamageIn in = {
       .DamageFlags = pvars->DamageFlags,
-      .DamageHp = pvars->Damage,
+      .DamageHp = damage,
       .Damager = moby->PParent,
       .DamageClass = 0,
       .DamageStrength = 1,
@@ -205,6 +225,7 @@ void laserbeamSet(Moby* moby, VECTOR position, VECTOR direction, float maxLength
   pvars->MaxLength = maxLength;
   pvars->Width = width;
   pvars->Damage = damage;
+  pvars->DamageIsPercent = 0;
   pvars->DamageFlags = damageFlags;
   pvars->ColorBeam = colorBeam;
   pvars->ColorGlow = colorGlow;

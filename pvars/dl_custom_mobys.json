@@ -2088,7 +2088,7 @@
     "Name": "Laser",
     "RCVersion": 4,
     "MobyOClass": 16394,
-    "Length": 36,
+    "Length": 40,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -2157,12 +2157,14 @@
       {
         "Name": "Damage",
         "DataType": "Float",
+        "Tooltip": "Damage per application. When Damage Is Percent is enabled, 10 means 10% of the target's max health.",
         "Default": 0,
         "Offset": 20
       },
       {
         "Name": "Damage Max",
         "DataType": "Float",
+        "Tooltip": "Caps Damage before percentage conversion. Uses percent units when Damage Is Percent is enabled. Zero disables the cap.",
         "Default": 0,
         "Offset": 24
       },
@@ -2171,6 +2173,14 @@
         "DataType": "Float",
         "Default": 1,
         "Offset": 28
+      },
+      {
+        "Name": "Damage Is Percent",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Default": false,
+        "Tooltip": "Calculate Damage as a percentage of the hit player's or Raids/Survival mob's max health. Other targets receive no damage in this mode.",
+        "Offset": 36
       }
     ]
   },

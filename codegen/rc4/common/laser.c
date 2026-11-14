@@ -80,6 +80,7 @@ void laserUpdateBeam(Moby* moby)
     mobySetState(moby, state, -1);
 
   laserbeamSet(beamMoby, moby->Position, dir, pvars->BeamLength, pvars->BeamWidth, damage, damageFlags, beamColor, glowColor, 0, particleColor, pvars->BeamTexId, pvars->BeamGlowTexId);
+  ((struct LaserbeamPVar*)beamMoby->PVar)->DamageIsPercent = pvars->DamageIsPercent;
 }
 
 //--------------------------------------------------------------------------
