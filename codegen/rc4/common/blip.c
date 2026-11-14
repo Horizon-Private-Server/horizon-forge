@@ -35,6 +35,8 @@
 //--------------------------------------------------------------------------
 void blipUpdate(Moby* moby)
 {
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) return;
+
   struct BlipPVar* pvars = (struct BlipPVar*)moby->PVar;
 
   // attach to moby
