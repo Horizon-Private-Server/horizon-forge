@@ -93,6 +93,9 @@ void vendorUpdate(Moby* moby)
     blip->Moby = moby;
   }
 
+  // hub world has infinite ammo
+  if (isOnHubWorld()) return;
+
   VECTOR dt;
   int i;
   for (i = 0; i < GAME_MAX_LOCALS; ++i) {
