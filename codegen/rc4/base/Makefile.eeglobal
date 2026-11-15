@@ -29,8 +29,14 @@ EE_ASFLAGS := -G0 $(EE_ASFLAGS)
 EE_C_COMPILE = $(EE_CC) $(EE_CFLAGS) $(EE_INCS)
 EE_CXX_COMPILE = $(EE_CXX) $(EE_CXXFLAGS) $(EE_INCS)
 
-# rebuild existing objects once so they generate dependency files
-$(EE_OBJS): Makefile.eeglobal
+# preserve the timestamp when exports rewrite the same compiler flags
+.PHONY: force-compile-flags
+.compile-flags: force-compile-flags
+	@printf '%s\n' '$(EE_CC)' '$(EE_AS)' '$(EE_CFLAGS)' '$(EE_CXXFLAGS)' '$(EE_ASFLAGS)' '$(EE_DEFS)' '$(EE_INCS)' '$(EE_LDFLAGS)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
+
+# module changes must invalidate objects compiled with the previous flags
+$(EE_OBJS): .compile-flags Makefile.eeglobal
 
 common.o : /src/common/common.c
 	$(EE_CC) $(EE_CFLAGS) $(EE_DEFS) $(EE_INCS) $(EE_LDFLAGS) -c $< -o $@

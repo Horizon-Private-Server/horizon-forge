@@ -96,7 +96,8 @@ public class CodeManager : MonoBehaviour
 				var fileName = Path.GetFileName(modCodeFile);
 				if (fileName.EndsWith(".c"))
 				{
-					state.ObjectFiles.Add("src/" + Path.GetFileNameWithoutExtension(fileName) + ".o");
+					var relativePath = Path.GetRelativePath(outSrcDir, modCodeFile);
+					state.ObjectFiles.Add("src/" + Path.ChangeExtension(relativePath, ".o").Replace('\\', '/'));
 
 					// check for special functions
 					CheckForSpecialFunctions(state, File.ReadAllText(modCodeFile));
