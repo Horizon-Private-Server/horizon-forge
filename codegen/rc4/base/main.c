@@ -40,15 +40,8 @@ char baseCleanedUp = 0;
 
 #if USE_SEPARATE_CODE_FILE
 //--------------------------------------------------------------------------
-void* baseAllocParticle(int type)
+void* baseAllocParticleUnthrottled(int type)
 {
-  // preserve the allocator's particle throttling before checking its next slot
-  int* throttle = (int*)0x0021EC60;
-  if (*throttle >= 0) {
-    *throttle = (*throttle + 1) & 3;
-    if (*throttle != 0) return NULL;
-  }
-
   u32 pool = *(u32*)0x00222888;
   int slot = *(int*)0x0022288C;
   if (!pool || pool >= 0x02000000 || slot < 0 || slot >= 2048) return NULL;
@@ -59,6 +52,19 @@ void* baseAllocParticle(int type)
 
   // continue after the original throttling with its free list and limits intact
   return ((void* (*)(int))0x00528394)(type);
+}
+
+//--------------------------------------------------------------------------
+void* baseAllocParticle(int type)
+{
+  // preserve throttling for the normal entry; forced particles skip this step
+  int* throttle = (int*)0x0021EC60;
+  if (*throttle >= 0) {
+    *throttle = (*throttle + 1) & 3;
+    if (*throttle != 0) return NULL;
+  }
+
+  return baseAllocParticleUnthrottled(type);
 }
 #endif
 
@@ -216,6 +222,7 @@ void initialize(void)
 
 #if USE_SEPARATE_CODE_FILE
   // particle pools can extend into the separate custom map code region
+  HOOK_J_OP(0x00528370, &baseAllocParticleUnthrottled, 0);
   HOOK_J_OP(0x00528378, &baseAllocParticle, 0);
 #endif
 
