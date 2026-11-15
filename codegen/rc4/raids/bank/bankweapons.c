@@ -341,8 +341,7 @@ float bankGetWeaponDamage(RaidsInventoryItem_t* item)
   float damage = item->WeaponData.Damage;
 
   // upgrades
-  damage += 5 * item->WeaponData.Upgrades;
-  damage *= 1 + (0.025) * item->WeaponData.Upgrades * (bankGetRarityFromQuality(item->Quality)+1);
+  damage *= 1 + 0.025 * item->WeaponData.Upgrades;
 
   return damage;
 }

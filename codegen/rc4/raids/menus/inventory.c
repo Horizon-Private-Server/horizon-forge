@@ -443,8 +443,8 @@ void inventoryDrawWeaponInfo(Window_t* drawWindow)
   inventoryFormatWeaponMod(selectedBuf, sizeof(selectedBuf), selectedItem, INVENTORY_COMPARISON_VALUE_WIDTH);
   inventoryDrawComparisonRow(drawWindow, "Mod", equippedBuf, selectedBuf, inventoryGetWeaponModCompareColor(selectedItem, baseItem), hasComparison);
 
-  snprintf(equippedBuf, sizeof(equippedBuf), "%d/%d", baseItem->WeaponData.Upgrades, baseItem->WeaponData.MaxUpgrades);
-  snprintf(selectedBuf, sizeof(selectedBuf), "%d/%d", selectedItem->WeaponData.Upgrades, selectedItem->WeaponData.MaxUpgrades);
+  snprintf(equippedBuf, sizeof(equippedBuf), "+%d", baseItem->WeaponData.Upgrades);
+  snprintf(selectedBuf, sizeof(selectedBuf), "+%d", selectedItem->WeaponData.Upgrades);
   inventoryDrawComparisonRow(drawWindow, "Upgrades", equippedBuf, selectedBuf, textColor, hasComparison);
 
   // anchor alpha mods to the panel bottom, independent of stat rows
