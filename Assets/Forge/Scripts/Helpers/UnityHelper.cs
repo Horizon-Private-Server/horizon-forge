@@ -2381,8 +2381,18 @@ public static class UnityHelper
                         {
                             if (tint == Color.white)
                             {
-                                File.Copy(assetPath, path, true);
-                                return true;
+                                // Importer resizing changes tex's dimensions, not the source PNG.
+                                // Copying that file would bypass the importer's Max Size.
+                                var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                                if (importer)
+                                {
+                                    importer.GetSourceTextureWidthAndHeight(out var sourceWidth, out var sourceHeight);
+                                    if (sourceWidth == tex.width && sourceHeight == tex.height)
+                                    {
+                                        File.Copy(assetPath, path, true);
+                                        return true;
+                                    }
+                                }
                             }
                         }
                     }
