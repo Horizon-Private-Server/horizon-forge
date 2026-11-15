@@ -11,6 +11,14 @@
 #define VENDOR_OCLASS                           (0x263A)
 #define VENDOR_INTERACT_RADIUS                  (4)
 
+enum VendorAnim
+{
+  VENDOR_ANIM_CLOSED = 0,
+  VENDOR_ANIM_OPENING = 1,
+  VENDOR_ANIM_ACTIVE = 2,
+  VENDOR_ANIM_CLOSING = 3
+};
+
 void vendorStart(void);
 void vendorInit(void);
 

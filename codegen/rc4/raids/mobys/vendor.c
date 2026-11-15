@@ -28,6 +28,8 @@
 #include <libdl/color.h>
 #include <libdl/utils.h>
 #include <libdl/random.h>
+#include <libdl/radar.h>
+#include <libdl/team.h>
 #include "utils.h"
 #include "shared.h"
 #include "mobys/vendor.h"
@@ -36,10 +38,60 @@
 extern char LocalPlayerStrBuffer[GAME_MAX_LOCALS][64];
 
 //--------------------------------------------------------------------------
+void vendorUpdateAnimation(Moby* moby)
+{
+  // open for any living player, regardless of ammo or interaction cooldown
+  int nearby = 0;
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (playerIsValid(player) && !playerIsDead(player)
+        && vector_sqrdistance(player->PlayerPosition, moby->Position)
+          < (VENDOR_INTERACT_RADIUS * VENDOR_INTERACT_RADIUS)) {
+      nearby = 1;
+      break;
+    }
+  }
+
+  int animation = moby->AnimSeqId;
+  int finished = moby->AnimSeq
+    && moby->AnimSeqT >= *(u8*)((u8*)moby->AnimSeq + 0x10) - 1;
+  if (nearby) {
+    if (animation == VENDOR_ANIM_CLOSED || animation == VENDOR_ANIM_CLOSING)
+      animation = VENDOR_ANIM_OPENING;
+    else if (animation == VENDOR_ANIM_OPENING && finished)
+      animation = VENDOR_ANIM_ACTIVE;
+  } else {
+    if (animation == VENDOR_ANIM_OPENING || animation == VENDOR_ANIM_ACTIVE)
+      animation = VENDOR_ANIM_CLOSING;
+    else if (animation == VENDOR_ANIM_CLOSING && finished)
+      animation = VENDOR_ANIM_CLOSED;
+  }
+
+  if (moby->AnimSeqId != animation)
+    mobyAnimTransition(moby, animation, 0, 0);
+  moby->AnimSpeed = 1;
+}
+
+//--------------------------------------------------------------------------
 void vendorUpdate(Moby* moby)
 {
   if (!MapConfig.State)
     return;
+
+  vendorUpdateAnimation(moby);
+
+  // use survival's green weapon vendor blip
+  int blipIdx = radarGetBlipIndex(moby);
+  if (blipIdx >= 0) {
+    RadarBlip* blip = radarGetBlips() + blipIdx;
+    blip->X = moby->Position[0];
+    blip->Y = moby->Position[1];
+    blip->Life = 31;
+    blip->Type = 4;
+    blip->Team = TEAM_GREEN;
+    blip->Moby = moby;
+  }
 
   VECTOR dt;
   int i;
@@ -90,7 +142,10 @@ void vendorInit(void)
       DPRINTF("found vendor %08X\n", (u32)moby);
 
       moby->PUpdate = vendorUpdate;
-      moby->ModeBits &= ~MOBY_MODE_BIT_NO_UPDATE;
+      moby->ModeBits &= ~(MOBY_MODE_BIT_NO_UPDATE | MOBY_MODE_BIT_NO_POST_UPDATE);
+      moby->UpdateDist = -1;
+      mobyAnimTransition(moby, VENDOR_ANIM_CLOSED, 0, 0);
+      moby->AnimSpeed = 1;
     }
 
 		++moby;
