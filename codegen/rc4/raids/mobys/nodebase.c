@@ -147,19 +147,10 @@ void nodebaseUpdate(Moby* moby)
   // match native bolt-crank nodes so the base cannot obstruct cranking
   moby->CollActive = 1;
   
-  // find or refresh the linked crank
+  // validate the cached crank without searching for unlinked nodes
   struct NodeBasePVar* pvars = (struct NodeBasePVar*)moby->PVar;
-  if (!nodebaseCrankIsValid(moby, pvars->Crank)) {
+  if (pvars->Crank && !nodebaseCrankIsValid(moby, pvars->Crank))
     pvars->Crank = NULL;
-    Moby* crank = mobyListGetStart();
-    while ((crank = mobyFindNextByOClass(crank, MOBY_ID_BOLT_CRANK_MP))) {
-      if (nodebaseCrankIsValid(moby, crank)) {
-        pvars->Crank = crank;
-        break;
-      }
-      ++crank;
-    }
-  }
 
   nodebaseUpdateCapture(moby);
   nodebaseUpdateGears(moby);
@@ -192,5 +183,19 @@ void nodebaseInit(void)
       nodebaseInitMoby(moby);
     }
     ++moby;
+  }
+
+  // resolve each crank's configured node uid once after the map has loaded
+  Moby* crank = mobyListGetStart();
+  while ((crank = mobyFindNextByOClass(crank, MOBY_ID_BOLT_CRANK_MP))) {
+    if (crank->PVar) {
+      struct NodeBaseCrankPVar* crankPVars = crank->PVar;
+      Moby* node = crankPVars->NodeUid >= 0 ? mobyFindByUID(crankPVars->NodeUid) : NULL;
+      if (node && !mobyIsDestroyed(node) && node->OClass == NODEBASE_OCLASS && node->PVar) {
+        struct NodeBasePVar* pvars = node->PVar;
+        if (!pvars->Crank) pvars->Crank = crank;
+      }
+    }
+    ++crank;
   }
 }

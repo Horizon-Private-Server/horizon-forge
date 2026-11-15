@@ -165,6 +165,9 @@ void npcPreUpdate(Moby* moby)
     
   struct NpcPVar* pvars = npcGetPVars(moby);
 
+  // maintain this npc's conversation and nominate local dialog focus
+  dialogSequenceNpcUpdate(moby);
+
   // decrement path target pos ticker
   decTimerU8(&pvars->Mob.MobVars.MoveVars.PathTicks);
   decTimerU8(&pvars->Mob.MobVars.MoveVars.PathCheckNearAndSeeTargetTicks);
@@ -317,6 +320,7 @@ void npcOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, char r
 //--------------------------------------------------------------------------
 void npcOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource source)
 {
+  dialogSequenceNpcClearFocus(moby);
   if (!moby || !moby->PVar)
     return;
 

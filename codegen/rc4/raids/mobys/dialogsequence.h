@@ -72,6 +72,8 @@ int dialogSequenceIsPlaying(Moby* sequence);
 Moby* dialogSequenceGetLocalNpc(void);
 Moby* dialogSequenceGetTarget(Moby* sequence);
 void dialogSequenceNpcInit(Moby* npc);
+void dialogSequenceNpcUpdate(Moby* npc);
+void dialogSequenceNpcClearFocus(Moby* npc);
 void dialogSequenceHandleEvent(Moby* npc, GuberEvent* event);
 void dialogSequenceInit(void);
 void dialogSequenceTick(void);

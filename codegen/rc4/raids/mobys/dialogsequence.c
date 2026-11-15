@@ -54,6 +54,10 @@ struct DialogSnapshot
 struct DialogSequenceState
 {
   Moby* Focus;
+  Moby* Candidate;
+  void* CandidatePVar;
+  int CandidateUid;
+  float CandidateScore;
   Moby* PlaybackSequence;
   u32 PlaybackRevision;
   int PlaybackItem;
@@ -63,7 +67,7 @@ struct DialogSequenceState
   int BlockFaceButtons;
 } dialogSequenceState;
 
-void dialogSequenceUpdateStates(void);
+void dialogSequenceUpdate(Moby* sequence);
 
 //--------------------------------------------------------------------------
 struct DialogSequencePVar* dialogSequenceGet(Moby* sequence)
@@ -123,7 +127,7 @@ void dialogSequenceChanged(Moby* npc)
 {
   struct NpcDialogState* state = dialogSequenceGetNpc(npc);
   ++state->Revision;
-  dialogSequenceUpdateStates();
+  dialogSequenceUpdate(state->ActiveSequence);
   dialogSequenceBroadcast(npc);
 }
 
@@ -142,8 +146,10 @@ int npcSetActiveDialogSequence(Moby* npc, Moby* sequence)
     return 0;
 
   // restart at the first item while retaining the interactor
+  Moby* previous = state->ActiveSequence;
   state->ActiveSequence = state->ObservedSequence = sequence;
   state->Item = 0;
+  dialogSequenceUpdate(previous);
   dialogSequenceChanged(npc);
   return 1;
 }
@@ -151,6 +157,7 @@ int npcSetActiveDialogSequence(Moby* npc, Moby* sequence)
 //--------------------------------------------------------------------------
 void dialogSequenceNpcInit(Moby* npc)
 {
+  dialogSequenceNpcClearFocus(npc);
   struct NpcDialogState* state = dialogSequenceGetNpc(npc);
   Moby* first = mobyGetFromIdxOrNull((int)state->DefaultSequence);
   Moby* active = mobyGetFromIdxOrNull((int)state->ActiveSequence);
@@ -350,13 +357,15 @@ void dialogSequenceHandleEvent(Moby* npc, GuberEvent* event)
       return;
 
     // apply the shared selection and progress
+    Moby* previous = state->ActiveSequence;
     state->ActiveSequence = state->ObservedSequence = active;
     state->Revision = snapshot.Revision;
     state->Item = snapshot.Item;
     state->PlayerId = snapshot.PlayerId;
     state->Closed = snapshot.Closed != 0;
     state->LastSyncTime = gameGetTime();
-    dialogSequenceUpdateStates();
+    dialogSequenceUpdate(previous);
+    dialogSequenceUpdate(active);
   } else if (type == DIALOG_EVENT_REQUEST && gameAmIHost()) {
     struct DialogRequest request;
     guberEventRead(event, &request, sizeof(request));
@@ -465,67 +474,75 @@ int dialogSequenceShouldDraw(Moby* sequence)
 }
 
 //--------------------------------------------------------------------------
-void dialogSequenceUpdateStates(void)
+void dialogSequenceUpdate(Moby* sequence)
 {
-  Moby* sequence = mobyListGetStart();
-  while ((sequence = mobyFindNextByOClass(sequence, DIALOGSEQUENCE_OCLASS))) {
+  // preserve controller changes to off and derive this sequence's drawing state
+  if (!dialogSequenceGet(sequence) || sequence->State == DIALOGSEQUENCE_STATE_OFF) return;
 
-    // preserve controller changes to off and derive the drawing state
-    if (dialogSequenceGet(sequence) && sequence->State != DIALOGSEQUENCE_STATE_OFF) {
-      int state = dialogSequenceShouldDraw(sequence) ? DIALOGSEQUENCE_STATE_DRAWING : DIALOGSEQUENCE_STATE_ON;
-      if (sequence->State != state)
-        mobySetState(sequence, state, -1);
-    }
-
-    ++sequence;
-  }
+  int state = dialogSequenceShouldDraw(sequence) ? DIALOGSEQUENCE_STATE_DRAWING : DIALOGSEQUENCE_STATE_ON;
+  if (sequence->State != state)
+    mobySetState(sequence, state, -1);
 }
 
 //--------------------------------------------------------------------------
-Moby* dialogSequenceFindFocus(void)
+int dialogSequenceGetFocusScore(Moby* npc, float* score, float minimumScore)
 {
-  if (!dialogSequenceAvailable())
-    return NULL;
+  if (!dialogSequenceAvailable()) return 0;
 
   Player* player = playerGetFromSlot(0);
   GameCamera* camera = cameraGetGameCamera(0);
-  if (!player || playerIsDead(player) || !camera)
-    return NULL;
+  if (!player || playerIsDead(player) || !camera) return 0;
 
-  // find the visible npc nearest the center of the view
-  Moby* best = NULL;
-  float bestScore = -2;
-  Moby* npc = mobyListGetStart();
-  while ((npc = mobyFindNextByOClass(npc, NPC_MOBY_OCLASS))) {
-    struct NpcDialogState* state = dialogSequenceGetNpc(npc);
-    struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
-    if (sequence && sequence->Npc == npc && npc->State != NPC_STATE_OFF
-        && npc->State != NPC_STATE_DIE && dialogSequenceInRange(npc, player)) {
-      VECTOR anchor, delta;
-      vector_add(anchor, npc->Position, sequence->AnchorOffset);
-      vector_subtract(delta, anchor, camera->pos);
+  struct NpcDialogState* state = dialogSequenceGetNpc(npc);
+  struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
+  if (!sequence || sequence->Npc != npc || npc->State == NPC_STATE_OFF
+      || npc->State == NPC_STATE_DIE || !dialogSequenceInRange(npc, player)) return 0;
 
-      float distance = vector_length(delta);
-      float facing = distance > 0.01f ? vector_innerproduct(delta, player->CameraForward) : 1;
-      float score = facing - vector_distance(player->PlayerPosition, npc->Position) * 0.002f;
-      int x, y;
+  // keep the look angle and line of sight relative to the camera
+  VECTOR anchor, delta;
+  vector_add(anchor, npc->Position, sequence->AnchorOffset);
+  vector_subtract(delta, anchor, camera->pos);
+  float distance = vector_length(delta);
+  float facing = distance > 0.01f ? vector_innerproduct(delta, player->CameraForward) : 1;
+  *score = facing - vector_distance(player->PlayerPosition, npc->Position) * 0.002f;
+  int x, y;
+  if (!(*score >= minimumScore) || facing < cosf(sequence->LookAngle * MATH_DEG2RAD)
+      || !gfxWorldSpaceToScreenSpace(anchor, &x, &y)) return 0;
 
-      // keep the look angle and line of sight relative to the camera
-      if (facing >= cosf(sequence->LookAngle * MATH_DEG2RAD)
-          && score > bestScore && gfxWorldSpaceToScreenSpace(anchor, &x, &y)) {
-        // ignore the hero when the camera passes through them during aiming
-        int blocked = CollLine_Fix(camera->pos, anchor, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, player->PlayerMoby, NULL);
-        Moby* hit = blocked ? CollLine_Fix_GetHitMoby() : NULL;
-        if (!blocked || (hit && (hit == npc || hit == npcGetPVars(npc)->Parameters.NpcMoby))) {
-          best = npc;
-          bestScore = score;
-        }
-      }
-    }
-    ++npc;
+  // ignore the hero when the camera passes through them during aiming
+  int blocked = CollLine_Fix(camera->pos, anchor, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, player->PlayerMoby, NULL);
+  Moby* hit = blocked ? CollLine_Fix_GetHitMoby() : NULL;
+  if (blocked && (!hit || (hit != npc && hit != npcGetPVars(npc)->Parameters.NpcMoby))) return 0;
+
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+void dialogSequenceConsiderFocus(Moby* npc)
+{
+  float score;
+  if (!dialogSequenceGetFocusScore(npc, &score, dialogSequenceState.CandidateScore)) return;
+  if (!(score > dialogSequenceState.CandidateScore)
+      && !(score == dialogSequenceState.CandidateScore && dialogSequenceState.Candidate
+        && npc < dialogSequenceState.Candidate)) return;
+
+  dialogSequenceState.Candidate = npc;
+  dialogSequenceState.CandidatePVar = npc->PVar;
+  dialogSequenceState.CandidateUid = npc->UID;
+  dialogSequenceState.CandidateScore = score;
+}
+
+//--------------------------------------------------------------------------
+void dialogSequenceNpcClearFocus(Moby* npc)
+{
+  if (dialogSequenceState.Focus == npc) {
+    dialogSequenceState.Focus = NULL;
+    dialogSequenceState.BlockFaceButtons = 0;
   }
-
-  return best;
+  if (dialogSequenceState.Candidate == npc) {
+    dialogSequenceState.Candidate = NULL;
+    dialogSequenceState.CandidateScore = -2;
+  }
 }
 
 //--------------------------------------------------------------------------
@@ -616,8 +633,23 @@ void dialogSequenceTick(void)
   Player* player = playerGetFromSlot(0);
   dialogSequenceState.BlockFaceButtons = 0;
 
-  // find the focused npc
-  dialogSequenceState.Focus = dialogSequenceFindFocus();
+  // select the winner from the completed npc update pass
+  Moby* previous = dialogSequenceState.Focus;
+  Moby* candidate = dialogSequenceState.Candidate;
+  float score;
+  if (!candidate || candidate->UID != dialogSequenceState.CandidateUid
+      || candidate->PVar != dialogSequenceState.CandidatePVar
+      || !dialogSequenceGetFocusScore(candidate, &score, -2)) candidate = NULL;
+  dialogSequenceState.Focus = candidate;
+
+  // collect candidates for the next pass without changing this frame's focus
+  dialogSequenceState.Candidate = NULL;
+  dialogSequenceState.CandidateScore = -2;
+
+  struct NpcDialogState* before = dialogSequenceGetNpc(previous);
+  struct NpcDialogState* after = dialogSequenceGetNpc(candidate);
+  if (before) dialogSequenceUpdate(before->ActiveSequence);
+  if (after) dialogSequenceUpdate(after->ActiveSequence);
 
   // handle dialog buttons
   struct NpcDialogState* focused = dialogSequenceGetNpc(dialogSequenceState.Focus);
@@ -639,51 +671,53 @@ void dialogSequenceTick(void)
         dialogSequenceRequest(dialogSequenceState.Focus, DIALOG_ACTION_SUBMIT);
     }
   }
+}
 
-  // update conversation state
-  Moby* npc = mobyListGetStart();
-  while ((npc = mobyFindNextByOClass(npc, NPC_MOBY_OCLASS))) {
-    struct NpcDialogState* state = dialogSequenceGetNpc(npc);
-    if (state) {
-      // apply external selection changes
-      if (state->ActiveSequence != state->ObservedSequence) {
-        Moby* active = state->ActiveSequence;
-        state->ActiveSequence = state->ObservedSequence;
-        npcSetActiveDialogSequence(npc, active);
-      }
+//--------------------------------------------------------------------------
+void dialogSequenceNpcUpdate(Moby* npc)
+{
+  if (!dialogSequenceState.Initialized) return;
+  Player* player = playerGetFromSlot(0);
 
-      if (state->Mode == NPC_DIALOG_LOCAL || gameAmIHost()) {
-        // release players who leave range, die, or disconnect
-        Player* driver = state->PlayerId >= 0 && state->PlayerId < GAME_MAX_PLAYERS
-          ? playerGetFromIndex(state->PlayerId) : NULL;
-        if (state->PlayerId >= 0 && dialogSequenceShouldRelease(npc, driver)) {
-          state->PlayerId = -1;
-          if (npcGetPVars(npc)->DialogueResetDistance >= 0)
-            state->Item = state->Closed = 0;
-          dialogSequenceChanged(npc);
-        }
-      }
+  struct NpcDialogState* state = dialogSequenceGetNpc(npc);
+  if (!state || (!state->ActiveSequence && !state->ObservedSequence && state->PlayerId < 0)) return;
 
-      if (state->Mode != NPC_DIALOG_LOCAL) {
-        if (gameAmIHost()) {
-          // periodically refresh clients with the current state
-          if (gameGetTime() - state->LastSyncTime >= TIME_SECOND)
-            dialogSequenceBroadcast(npc);
-        } else {
-          // retry release after an in-flight submission
-          if (player && state->PlayerId == player->PlayerId && dialogSequenceShouldRelease(npc, player)
-              && gameGetTime() - state->LastRequestTime > TIME_SECOND / 4)
-            dialogSequenceRequest(npc, DIALOG_ACTION_RELEASE);
-          else if (dialogSequenceState.Focus == npc && gameGetTime() - state->LastSyncTime > 2 * TIME_SECOND
-              && gameGetTime() - state->LastRequestTime > TIME_SECOND)
-            dialogSequenceRequest(npc, DIALOG_ACTION_SNAPSHOT);
-        }
-      }
-    }
-    ++npc;
+  // apply external selection changes
+  if (state->ActiveSequence != state->ObservedSequence) {
+    Moby* active = state->ActiveSequence;
+    state->ActiveSequence = state->ObservedSequence;
+    npcSetActiveDialogSequence(npc, active);
   }
 
-  dialogSequenceUpdateStates();
+  if (state->Mode == NPC_DIALOG_LOCAL || gameAmIHost()) {
+    // release players who leave range, die, or disconnect
+    Player* driver = state->PlayerId >= 0 && state->PlayerId < GAME_MAX_PLAYERS
+      ? playerGetFromIndex(state->PlayerId) : NULL;
+    if (state->PlayerId >= 0 && dialogSequenceShouldRelease(npc, driver)) {
+      state->PlayerId = -1;
+      if (npcGetPVars(npc)->DialogueResetDistance >= 0)
+        state->Item = state->Closed = 0;
+      dialogSequenceChanged(npc);
+    }
+  }
+
+  if (state->Mode != NPC_DIALOG_LOCAL) {
+    if (gameAmIHost()) {
+      // periodically refresh clients with the current state
+      if (gameGetTime() - state->LastSyncTime >= TIME_SECOND)
+        dialogSequenceBroadcast(npc);
+    } else {
+      // retry release after an in-flight submission
+      if (player && state->PlayerId == player->PlayerId && dialogSequenceShouldRelease(npc, player)
+          && gameGetTime() - state->LastRequestTime > TIME_SECOND / 4)
+        dialogSequenceRequest(npc, DIALOG_ACTION_RELEASE);
+      else if (dialogSequenceState.Focus == npc && gameGetTime() - state->LastSyncTime > 2 * TIME_SECOND
+          && gameGetTime() - state->LastRequestTime > TIME_SECOND)
+        dialogSequenceRequest(npc, DIALOG_ACTION_SNAPSHOT);
+    }
+  }
+
+  dialogSequenceConsiderFocus(npc);
 }
 
 //--------------------------------------------------------------------------
@@ -821,6 +855,7 @@ void dialogSequenceDraw(void)
 void dialogSequenceInit(void)
 {
   memset(&dialogSequenceState, 0, sizeof(dialogSequenceState));
+  dialogSequenceState.CandidateScore = -2;
 
   // filter every Pad_MappedPad return after the game's control scheme remapping
   // tail jumps pass the mapped result in a2 and preserve the caller's ra
@@ -859,6 +894,8 @@ void dialogSequenceInit(void)
         item->CloseLabel = item->CloseLabel ? (char*)pvars + (u32)item->CloseLabel : "";
       }
 
+      sequence->PUpdate = &dialogSequenceUpdate;
+      sequence->UpdateDist = -1;
       sequence->ModeBits = MOBY_MODE_BIT_HIDDEN | MOBY_MODE_BIT_NO_POST_UPDATE;
       mobySetState(sequence, pvars->DefaultState == DIALOGSEQUENCE_STATE_OFF
         ? DIALOGSEQUENCE_STATE_OFF : DIALOGSEQUENCE_STATE_ON, -1);
