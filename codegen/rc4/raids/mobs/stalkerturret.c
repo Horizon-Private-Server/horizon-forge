@@ -130,10 +130,23 @@ void stalkerturretPreUpdate(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+void stalkerturretUpdateScale(Moby* moby, int initial)
+{
+  if (!moby || !moby->PVar) return;
+
+  struct MobPVar* pvars = moby->PVar;
+  float scale = mobGetScaleMultiplier(moby);
+  mobUpdateScale(moby, 0.1 * scale, initial);
+  pvars->TargetVars.targetHeight = 0.75 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void stalkerturretPostUpdate(Moby* moby)
 {
   if (!moby || !moby->PVar)
     return;
+
+  stalkerturretUpdateScale(moby, 0);
     
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   StalkerTurretMobVars_t* turretVars = (StalkerTurretMobVars_t*)pvars->AdditionalMobVarsPtr;
@@ -147,7 +160,13 @@ void stalkerturretPostUpdate(Moby* moby)
     decTimerU8(&turretVars->GatlingDelay2);
 
   // apply draw dist
-  if (turretVars->BaseMoby) turretVars->BaseMoby->DrawDist = moby->DrawDist;
+  if (turretVars->BaseMoby) {
+    turretVars->BaseMoby->DrawDist = moby->DrawDist;
+    if (turretVars->BaseMoby->Scale != moby->Scale) {
+      turretVars->BaseMoby->Scale = moby->Scale;
+      mobyUpdateTransform(turretVars->BaseMoby);
+    }
+  }
   if (turretVars->TurretMoby) turretVars->TurretMoby->DrawDist = moby->DrawDist;
 
   // apply omega mod FX to color
@@ -190,12 +209,8 @@ void stalkerturretOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromU
   struct MobSpawnParams* params = &MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx];
 
   // set scale
-  float scale = pvars->MobVars.Config.Scale;
-  moby->Scale = 0.1 * scale;
+  stalkerturretUpdateScale(moby, 1);
 
-  // targeting
-	pvars->TargetVars.targetHeight = 0.75 + (scale * 0.25);
-  
   turretVars->GatlingDelay1 = mobGetInt(moby, STALKERTURRET_PARAM_FIRE_SHOT_DELAY);
   turretVars->GatlingDelay2 = mobGetInt(moby, STALKERTURRET_PARAM_FIRE_SHOT_DELAY);
   turretVars->Team = params->TeamPalette;
@@ -230,7 +245,7 @@ void stalkerturretOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromU
   if (baseMoby) {
     vector_copy(baseMoby->Position, position);
     baseMoby->Rotation[2] = moby->Rotation[2];
-    baseMoby->Scale = 0.1 * scale;
+    baseMoby->Scale = moby->Scale;
     baseMoby->PUpdate = NULL;
     baseMoby->GlowRGBA = mobGetSpawnParams(moby)->GlowColor;
     baseMoby->DrawDist = moby->DrawDist;

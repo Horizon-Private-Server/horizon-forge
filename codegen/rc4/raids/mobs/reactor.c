@@ -151,11 +151,24 @@ void reactorPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void reactorUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.6 * scale, initial);
+	pvars->TargetVars.targetHeight = 1.0 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void reactorPostUpdate(Moby *moby)
 {
 	MATRIX mtx;
 	if (!moby || !moby->PVar)
 		return;
+
+	reactorUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
@@ -270,17 +283,15 @@ void reactorOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, ch
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(ReactorMobVars_t));
 	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.6 * scale;
+	reactorUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 1.0 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 	// move step

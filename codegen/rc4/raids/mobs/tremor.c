@@ -131,10 +131,23 @@ void tremorPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void tremorUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void tremorPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	tremorUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -200,20 +213,18 @@ void tremorMove(Moby* moby)
 void tremorOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, char random, struct MobSpawnEventArgs *e)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	float scale = mobGetScaleMultiplier(moby);
 	int i;
 
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(TremorMobVars_t));
 
 	// set scale
-	moby->Scale = 0.256339 * scale;
+	tremorUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES

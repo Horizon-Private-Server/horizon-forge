@@ -156,10 +156,23 @@ void leviathanPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void leviathanUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = leviathanGetScale(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void leviathanPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	leviathanUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	// float scale = leviathanGetScale(moby);
@@ -247,15 +260,13 @@ void leviathanOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, 
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(LeviathanMobVars_t));
 
 	// set scale
-	float scale = leviathanGetScale(moby);
-	moby->Scale = 0.256339 * scale;
+	leviathanUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.25);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES

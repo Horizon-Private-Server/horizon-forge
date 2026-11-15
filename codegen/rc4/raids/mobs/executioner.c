@@ -100,10 +100,23 @@ void executionerPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void executionerUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.35 * scale, initial);
+	pvars->TargetVars.targetHeight = 1.5 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void executionerPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	executionerUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -170,17 +183,15 @@ void executionerOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(ExecutionerMobVars_t));
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.35 * scale;
+	executionerUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 1.5 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES

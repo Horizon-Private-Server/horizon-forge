@@ -140,16 +140,34 @@ void dzstrikerPreUpdate(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+void dzstrikerUpdateScale(Moby* moby, int initial)
+{
+  if (!moby || !moby->PVar) return;
+
+  struct MobPVar* pvars = moby->PVar;
+  float scale = mobGetScaleMultiplier(moby);
+  mobUpdateScale(moby, 0.256339 * scale, initial);
+
+  MATRIX hips;
+  mobyUpdateTransform(moby);
+  mobyGetJointMatrix(moby, DZSTRIKER_LEGS_SUBSKELETON_JOINT_HIPS, hips);
+  pvars->TargetVars.targetHeight = hips[14] - moby->Position[2];
+}
+
+//--------------------------------------------------------------------------
 void dzstrikerPostUpdate(Moby* moby)
 {
   if (!moby || !moby->PVar)
     return;
+
+  dzstrikerUpdateScale(moby, 0);
     
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   float scale = pvars->MobVars.Config.Scale;
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
   Moby* torsoMoby = dzstrikerVars->TorsoMoby;
   if (!torsoMoby) return;
+  torsoMoby->Scale = moby->Scale;
 
   // apply omega mod FX to color
   if (pvars->MobVars.AcidEffectActiveTicks > 0) {
@@ -228,8 +246,7 @@ void dzstrikerOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, 
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
 
   // set scale
-  float scale = pvars->MobVars.Config.Scale;
-  moby->Scale = 0.256339 * scale;
+  dzstrikerUpdateScale(moby, 1);
 
   // colors by mob type
 	moby->GlowRGBA = mobGetSpawnParams(moby)->GlowColor;
@@ -238,12 +255,6 @@ void dzstrikerOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, 
   // set hold position to start position
   vector_copy(dzstrikerVars->HoldPosition, moby->Position);
 
-  // targeting
-  MATRIX m;
-  mobyUpdateTransform(moby);
-  mobyGetJointMatrix(moby, DZSTRIKER_LEGS_SUBSKELETON_JOINT_HIPS, m);
-	pvars->TargetVars.targetHeight = (m[14] - moby->Position[2]);
-  
 #if MOB_DAMAGETYPES
   pvars->TargetVars.damageTypes = MOB_DAMAGETYPES;
 #endif

@@ -2039,6 +2039,25 @@ float mobGetScaleMultiplier(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+void mobUpdateScale(Moby* moby, float modelScale, int initial)
+{
+  if (!moby || !moby->PVar || !(modelScale > 0)) return;
+  if (!initial && moby->Scale == modelScale) return;
+
+  struct MobPVar* pvars = moby->PVar;
+
+  // preserve configured spawn radii, then follow later scale changes by ratio
+  if (!initial && moby->Scale > 0) {
+    float ratio = modelScale / moby->Scale;
+    pvars->MobVars.Config.CollRadius *= ratio;
+    pvars->MobVars.MoveVars.CollRadius *= ratio;
+  }
+
+  moby->Scale = modelScale;
+  if (!initial) mobyUpdateTransform(moby);
+}
+
+//--------------------------------------------------------------------------
 u32 mobGetDamageFlags(Moby* moby, u32 flags)
 {
   return flags;

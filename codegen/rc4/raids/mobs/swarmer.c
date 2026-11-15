@@ -101,10 +101,23 @@ void swarmerPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void swarmerUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 1 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void swarmerPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	swarmerUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -186,15 +199,13 @@ void swarmerOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, ch
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(SwarmerMobVars_t));
 
 	// set scale
-	float scale = mobGetScaleMultiplier(moby);
-	moby->Scale = 0.256339 * scale;
+	swarmerUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 1 + (scale * 0.25);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
