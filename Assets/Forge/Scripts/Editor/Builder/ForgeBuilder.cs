@@ -386,6 +386,7 @@ public static class ForgeBuilder
         var wadPath = Path.Combine(binFolder, FolderNames.GetLevelWadFilename(baseMap, ctx.RacVersion));
         var worldPath = ctx.RacVersion == RCVER.DL ? null : Path.Combine(binFolder, FolderNames.GetWorldWadFilename(baseMap, ctx.RacVersion));
         var soundPath = Path.Combine(binFolder, FolderNames.GetSoundWadFilename(baseMap, ctx.RacVersion));
+        DeadlockedAllocationCalculator.ValidateBuild(ctx, binFolder, baseMap);
         var bgPngPath = AssetDatabase.GetAssetPath(mapConfig.DLLoadingScreen);
         var thumbPngPath = ctx.RacVersion == RCVER.DL ? AssetDatabase.GetAssetPath(mapConfig.DLThumbnail) : AssetDatabase.GetAssetPath(mapConfig.UYAThumbnail);
         var minimapPngPath = ctx.RacVersion == RCVER.DL ? AssetDatabase.GetAssetPath(mapConfig.DLMinimap) : AssetDatabase.GetAssetPath(mapConfig.UYAMinimap);
@@ -2040,6 +2041,7 @@ public static class ForgeBuilder
                 var state = new CodeGenState() { Debug = codeGenBuildDebug };
                 if (codeManager.Generate(ctx, state))
                 {
+                    ctx.SeparateCodeFile = state.SeparateCodeFile;
                     if (await codeManager.Build(ctx.MapSceneName, ctx.RacVersion))
                     {
                         codeManager.PostBuild(state);
@@ -2183,6 +2185,7 @@ public static class ForgeBuilder
         public int RacVersion;
         public GameRegion Region;
         public bool IsFullRebuild;
+        public bool? SeparateCodeFile;
         public List<int> MobyOClasses = new List<int>();
         public bool Cancel;
     }

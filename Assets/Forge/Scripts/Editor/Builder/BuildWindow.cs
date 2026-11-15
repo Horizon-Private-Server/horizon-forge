@@ -378,10 +378,11 @@ public class BuildWindow : EditorWindow
                 if (forceRebuildAll || togglePackLevel.value) packOps |= PackerHelper.PACKER_PACK_OPS.PACK_LEVEL_WAD;
                 if (forceRebuildAll || togglePackSound.value) packOps |= PackerHelper.PACKER_PACK_OPS.PACK_SOUND_WAD;
 
+                var result = PackerHelper.Pack(binFolder, baseMap, racVersion, packOps, (p) => EditorUtility.DisplayProgressBar($"Rebuilding Level (rc{racVersion} {region})", "Packing", p));
+
                 // pass to build hook
                 IBuildHook.Run(state, BuildStateStage.AfterPack);
 
-                var result = PackerHelper.Pack(binFolder, baseMap, racVersion, packOps, (p) => EditorUtility.DisplayProgressBar($"Rebuilding Level (rc{racVersion} {region})", "Packing", p));
                 if (result != PackerHelper.PACKER_STATUS_CODES.SUCCESS)
                 {
                     Debug.LogError($"Pack returned {result}");
