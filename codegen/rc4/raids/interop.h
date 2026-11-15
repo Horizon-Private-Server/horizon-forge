@@ -65,6 +65,7 @@ typedef void (*MapMobBlowCorn_func)(Moby* moby, int bangles);
 typedef void (*MapOnTrackerDrawHud_func)(float x, float y);
 typedef void (*MapSpawnBoltReward_func)(VECTOR position, u32 amount, int difficulty);
 typedef void (*MapPayoutBoltRewardsForWorldHop_func)(void);
+typedef void (*MapOnPlayerDamaged_func)(Player* player, float healthLost);
 
 struct RaidsInteropTable
 {
@@ -104,13 +105,14 @@ struct RaidsInteropTable
   MapOnTrackerDrawHud_func OnTrackerDrawHudFunc;
   MapSpawnBoltReward_func SpawnBoltRewardFunc;
   MapPayoutBoltRewardsForWorldHop_func PayoutBoltRewardsForWorldHopFunc;
+  MapOnPlayerDamaged_func OnPlayerDamagedFunc;
 
   // Reserved for future callbacks.
   void* PlaceholderForFutureUseFuncs[15];
 };
 
 typedef char RaidsInteropPointerSizeCheck[sizeof(void*) == 4 ? 1 : -1];
-typedef char RaidsInteropSizeCheck[sizeof(struct RaidsInteropTable) == 192 ? 1 : -1];
+typedef char RaidsInteropSizeCheck[sizeof(struct RaidsInteropTable) == 196 ? 1 : -1];
 typedef char RaidsInteropMapOffsetCheck[offsetof(struct RaidsInteropTable, OnMobCreateFunc) == 56 ? 1 : -1];
 typedef char RaidsInteropPlayerDamageOffsetCheck[offsetof(struct RaidsInteropTable, ModeProcessPlayerDamageFunc) == 48 ? 1 : -1];
 typedef char RaidsInteropDrawHudOffsetCheck[offsetof(struct RaidsInteropTable, ModeDrawHudFunc) == 52 ? 1 : -1];
@@ -118,7 +120,8 @@ typedef char RaidsInteropMobBlowCornOffsetCheck[offsetof(struct RaidsInteropTabl
 typedef char RaidsInteropTrackerHudOffsetCheck[offsetof(struct RaidsInteropTable, OnTrackerDrawHudFunc) == 120 ? 1 : -1];
 typedef char RaidsInteropSpawnBoltRewardOffsetCheck[offsetof(struct RaidsInteropTable, SpawnBoltRewardFunc) == 124 ? 1 : -1];
 typedef char RaidsInteropPayoutBoltRewardsOffsetCheck[offsetof(struct RaidsInteropTable, PayoutBoltRewardsForWorldHopFunc) == 128 ? 1 : -1];
-typedef char RaidsInteropReservedOffsetCheck[offsetof(struct RaidsInteropTable, PlaceholderForFutureUseFuncs) == 132 ? 1 : -1];
+typedef char RaidsInteropPlayerDamagedOffsetCheck[offsetof(struct RaidsInteropTable, OnPlayerDamagedFunc) == 132 ? 1 : -1];
+typedef char RaidsInteropReservedOffsetCheck[offsetof(struct RaidsInteropTable, PlaceholderForFutureUseFuncs) == 136 ? 1 : -1];
 
 void mapDrawHud(void);
 void interopInit(void);

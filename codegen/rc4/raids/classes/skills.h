@@ -94,7 +94,7 @@ void skillsDrawCooldowns(void);
 void skillsResetPlayer(Player* player);
 void skillsOnPlayerUpdate(Player* player);
 void skillsTick(void);
-void skillsFrameTick(void);
+void skillsDraw(void);
 void skillsInit(void);
 void skillsCleanup(void);
 

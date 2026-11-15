@@ -224,6 +224,7 @@ void interopInit(void)
   MapConfig.Functions.OnTrackerDrawHudFunc = &mapOnTrackerDrawHud;
   MapConfig.Functions.SpawnBoltRewardFunc = &boltsSpawnReward;
   MapConfig.Functions.PayoutBoltRewardsForWorldHopFunc = &boltsPayoutForWorldHop;
+  MapConfig.Functions.OnPlayerDamagedFunc = NULL;
 }
 
 //--------------------------------------------------------------------------

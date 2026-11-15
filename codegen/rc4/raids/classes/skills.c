@@ -1,55 +1,54 @@
 #include <float.h>
-#include <libdl/stdio.h>
-#include <libdl/math.h>
-#include <libdl/math3d.h>
-#include <libdl/random.h>
-#include <libdl/game.h>
-#include <libdl/moby.h>
-#include <libdl/pad.h>
-#include <libdl/string.h>
-#include <libdl/utils.h>
-#include <libdl/time.h>
-#include <libdl/player.h>
-#include <libdl/weapon.h>
-#include <libdl/vehicle.h>
+
 #include <libdl/collision.h>
+#include <libdl/color.h>
+#include <libdl/game.h>
 #include <libdl/graphics.h>
 #include <libdl/hud.h>
-#include <libdl/color.h>
+#include <libdl/math.h>
+#include <libdl/math3d.h>
+#include <libdl/moby.h>
+#include <libdl/pad.h>
+#include <libdl/player.h>
+#include <libdl/random.h>
+#include <libdl/stdio.h>
+#include <libdl/string.h>
+#include <libdl/time.h>
+#include <libdl/utils.h>
+#include <libdl/vehicle.h>
+#include <libdl/weapon.h>
 
 #include "classes/skills.h"
-#include "game.h"
+#include "classes/powerups.h"
+#include "classes/visibomb.h"
+#include "classes/wallwalk.h"
 #include "bank/bank.h"
+#include "game.h"
 #include "utils.h"
 #include "maputils.h"
 #include "common.h"
+#include "menus/menu.h"
 #include "mobys/collectible.h"
 #include "mobys/skillfield.h"
-#include "classes/wallwalk.h"
-#include "classes/visibomb.h"
-#include "menus/menu.h"
-#include "classes/powerups.h"
 
-#define SKILLS_FIELD_RADIUS (5.0)
-#define SKILLS_FIELD_DURATION_MS (10 * TIME_SECOND)
-#define SKILLS_FIELD_COOLDOWN_MS (30 * TIME_SECOND)
-#define SKILLS_HEALTH_PICKUP_FRACTION (0.25f)
-#define SKILLS_HEALTH_PICKUP_MIN (50.0f)
-#define SKILLS_GOLD_BOLT_CACHE_TICKS (6)
-#define SKILLS_COOLDOWN_HUD_ICON_SIZE (24)
-#define SKILLS_COOLDOWN_HUD_SPACING (4)
-#define SKILLS_COOLDOWN_HUD_BOTTOM (5)
+#define SKILLS_FIELD_RADIUS               (5.0)
+#define SKILLS_FIELD_DURATION_MS          (10 * TIME_SECOND)
+#define SKILLS_FIELD_COOLDOWN_MS          (30 * TIME_SECOND)
+#define SKILLS_HEALTH_PICKUP_FRACTION     (0.25f)
+#define SKILLS_HEALTH_PICKUP_MIN          (50.0f)
+#define SKILLS_GOLD_BOLT_CACHE_TICKS      (6)
+#define SKILLS_COOLDOWN_HUD_ICON_SIZE     (24)
+#define SKILLS_COOLDOWN_HUD_SPACING       (4)
+#define SKILLS_COOLDOWN_HUD_BOTTOM        (5)
 
-int skillsPlayerHasMovementInput(Player* player);
-
-// Read-only view of the native Fusion shooter's pointer.
+// native fusion shooter pointer
 struct SkillsFusionProjectileVars
 {
   u8 Native00[0x64];
   Player* Player;         // 0x64: shooter, including remote players
 };
 
-// Native B6 ball PVars used by the flight and detonation hooks.
+// native b6 ball pvars for flight and detonation hooks
 struct SkillsB6ProjectileVars
 {
   u8 Sticky[0x40];
@@ -64,7 +63,7 @@ struct SkillsB6ProjectileVars
   int NapalmArg;          // 0xA8: forwarded to the native napalm constructor
 };
 
-// Movement skills have per-player, per-class transient state.
+// movement budgets reset when the player or class changes
 struct SkillsMovementState
 {
   Player* Player;
@@ -76,7 +75,7 @@ struct SkillsMovementState
   int ChargebootExtraTicks;
 } skillsMovementStates[GAME_MAX_PLAYERS];
 
-// Damage Immunity tracks the extended timer, never a particular countdown value.
+// track timer increases so each hit receives one immunity extension
 struct SkillsImmunityState
 {
   Player* Player;
@@ -84,7 +83,7 @@ struct SkillsImmunityState
   int LastTimer;
 } skillsImmunityStates[GAME_MAX_PLAYERS];
 
-// Fractional field ammo and pickup bonuses are transient, never saved equipment.
+// keep fractional field and pickup ammo outside saved equipment
 struct SkillsAmmoState
 {
   Player* Player;
@@ -94,7 +93,7 @@ struct SkillsAmmoState
   float Remainder[WEAPON_SLOT_COUNT];
 } skillsAmmoStates[GAME_MAX_PLAYERS];
 
-// Vehicle tuning is map-owned and shared by both vehicle skills.
+// shared tuning for vehicle damage and health skills
 struct SkillsVehicleTuning
 {
   float HealthMultiplier;
@@ -118,7 +117,7 @@ struct SkillsVehicleState
   float BaseMaxHealth;
 } skillsVehicleStates[GAME_MAX_PLAYERS * 2];
 
-// Cooldowns belong to the caster; active fields own their state in their PVars.
+// caster cooldowns persist independently of active field pvars
 struct SkillsFieldCasterState
 {
   int CooldownMask;
@@ -126,7 +125,7 @@ struct SkillsFieldCasterState
   int AmmoActivatedAt;
 } skillsFieldCasters[GAME_MAX_PLAYERS];
 
-// One entry per skill keeps ordering stable and repeated registration replaces it.
+// one entry per skill keeps hud ordering stable across registrations
 struct SkillsCooldownHudEntry
 {
   int Registered;
@@ -139,13 +138,15 @@ struct SkillsCooldownHudEntry
   int Active;
 } skillsCooldownHud[RAIDS_CLASS_SKILL_COUNT];
 
-// Cache both proximity results; collection changes invalidate immediately.
+// cache proximity until the timer expires or the collection mask changes
 struct SkillsGoldBoltState
 {
   u32 CollectiblesMask;
   int CacheTicks;
   int HasNearby;
 } skillsGoldBoltState;
+
+// skill ranks and display
 
 //--------------------------------------------------------------------------
 float skillsGetFactor(enum RaidsClassSkillId skillId, int skillPoints, float multiplier)
@@ -182,10 +183,10 @@ float skillsGetFactor(enum RaidsClassSkillId skillId, int skillPoints, float mul
     case RAIDS_CLASS_SKILL_BLAST_REACH:
       return maxf(0.0f, 1.0f - 0.25f * skillPoints * multiplier);
     case RAIDS_CLASS_SKILL_STEALTH:
-      // Ordinary vision and proximity detection only. Existing targets, retaliation,
-      // and map-authored forced aggro remain effective.
+      // reduce vision and proximity detection; retain existing targets and forced aggro
       return maxf(0.5f, 1.0f - 0.20f * skillPoints * multiplier);
-    default: return 1.0f;
+    default:
+      return 1.0f;
   }
 }
 
@@ -218,24 +219,34 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
     case RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY:
     case RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY:
       return skillPoints;
-    case RAIDS_CLASS_SKILL_HEALING_FIELD: return 10.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_AMMO_FIELD:
-      // Fraction of maximum ammo restored per pulse.
-      return 0.075f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE: return 10.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_CRITICAL_CHANCE: return 5.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_DEADEYE:
-      // Chance to upgrade a normal crit while stationary with Fusion.
+    case RAIDS_CLASS_SKILL_HEALING_FIELD:
       return 10.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY: return floorf(15.0f * skillPoints * multiplier);
-    case RAIDS_CLASS_SKILL_HOVERBOOTS: return 1.5f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_WALL_WALKING: return 1.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_SECOND_WIND: return 5.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_BLOOD_FRENZY: return 3.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_IRONCLAD: return 3.0f * skillPoints * multiplier;
-    case RAIDS_CLASS_SKILL_COMBAT_MEDIC: return 50.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_AMMO_FIELD:
+      // fraction of maximum ammo restored per pulse
+      return 0.075f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE:
+      return 10.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_CRITICAL_CHANCE:
+      return 5.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_DEADEYE:
+      // chance to upgrade a normal crit while stationary with fusion
+      return 10.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY:
+      return floorf(15.0f * skillPoints * multiplier);
+    case RAIDS_CLASS_SKILL_HOVERBOOTS:
+      return 1.5f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_WALL_WALKING:
+      return 1.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_SECOND_WIND:
+      return 5.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_BLOOD_FRENZY:
+      return 3.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_IRONCLAD:
+      return 3.0f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_COMBAT_MEDIC:
+      return 50.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CLUSTER_BOMBS:
-      // Primary B6 explosions only; secondary bombs must not produce more clusters.
+      // limit clusters to primary b6 explosions
       return minf(2.0f, floorf(skillPoints * multiplier));
     case RAIDS_CLASS_SKILL_FLINCH_IMMUNITY:
     case RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH:
@@ -243,7 +254,8 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
     case RAIDS_CLASS_SKILL_VISIBOMB:
     case RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR:
       return 1.0f;
-    default: return 0.0f;
+    default:
+      return 0.0f;
   }
 }
 
@@ -485,8 +497,10 @@ char* skillsGetDescription(enum RaidsClassSkillId skillId)
   }
 }
 
+// player skill access
+
 //--------------------------------------------------------------------------
-// Runtime skills use confirmed, effective bank ranks (including mastery).
+// use confirmed bank ranks, including mastery
 int skillsPlayerIsReady(Player* player)
 {
   if (!MapConfig.State || !playerIsValid(player) || !playerIsConnected(player)) return 0;
@@ -513,63 +527,6 @@ float skillsGetPlayerFactor(Player* player, enum RaidsClassSkillId skillId)
 }
 
 //--------------------------------------------------------------------------
-float skillsGetExplosionMinDamage(Player* player, int weaponId, float fullDamage, float minDamage)
-{
-  if (weaponId != WEAPON_ID_ARBITER && weaponId != WEAPON_ID_MINE_LAUNCHER && weaponId != WEAPON_ID_B6)
-    return minDamage;
-
-  float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_BLAST_REACH);
-  if (factor >= 1.0f || minDamage >= fullDamage) return minDamage;
-
-  // Native explosions interpolate between full and minimum damage by distance.
-  // Raising only this shooter's minimum reduces the loss without changing radius.
-  return minDamage + (fullDamage - minDamage) * (1.0f - factor);
-}
-
-//--------------------------------------------------------------------------
-Moby* skillsViperShotSpawn(float damage, Moby* weaponMoby, Player* player, VECTOR position,
-  VECTOR velocity, int damageFlags, int jointId, int specialShot, int immediateHit, int ricochetMode)
-{
-  VECTOR scaledVelocity;
-  float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED);
-  if (factor > 1.0f) {
-    vector_scale(scaledVelocity, velocity, factor);
-    velocity = scaledVelocity;
-  }
-
-  // Scale primary shots only; V10 secondary shots inherit their parent's speed.
-  return ((Moby* (*)(float, Moby*, Player*, VECTOR, VECTOR, int, int, int, int, int))0x003C08E8)(
-    damage, weaponMoby, player, position, velocity, damageFlags, jointId, specialShot, immediateHit, ricochetMode);
-}
-
-//--------------------------------------------------------------------------
-void skillsB6ProjectileMove(Moby* moby)
-{
-  struct SkillsB6ProjectileVars* pvars = (struct SkillsB6ProjectileVars*)moby->PVar;
-  float factor = skillsGetPlayerFactor(pvars->Player, RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED);
-  if (!(factor > 1.0f)) {
-    ((void (*)(Moby*))0x003F61F0)(moby);
-    return;
-  }
-
-  // Advance this ball's flight time, retaining native aiming, gravity direction,
-  // previous position (for collision sweeps), and external velocity orientation.
-  vector_scale(pvars->Velocity, pvars->Velocity, factor);
-  ((void (*)(Moby*))0x003F61F0)(moby);
-
-  // Native integration is p += v; v += g. Its arc is p(t) = p0 + t*v0
-  // + t*(t-1)*g/2. Advance by factor ticks, then store velocity in native units
-  // again so boosts never compound and rank changes need no saved state.
-  float positionCorrection = 0.5f * factor * (factor - 1.0f);
-  float velocityCorrection = factor * factor - 1.0f;
-  int i;
-  for (i = 0; i < 3; ++i) {
-    moby->Position[i] += positionCorrection * pvars->Gravity[i];
-    pvars->Velocity[i] = (pvars->Velocity[i] + velocityCorrection * pvars->Gravity[i]) / factor;
-  }
-}
-
-//--------------------------------------------------------------------------
 float skillsGetPlayerBonus(Player* player, enum RaidsClassSkillId skillId)
 {
   if (!skillsPlayerIsReady(player)) return 0;
@@ -579,105 +536,26 @@ float skillsGetPlayerBonus(Player* player, enum RaidsClassSkillId skillId)
 }
 
 //--------------------------------------------------------------------------
-int skillsFusionGetHits(Moby* shot, u128 from, u128 to)
+int skillsPlayerHasMovementInput(Player* player)
 {
-  int count = ((int (*)(Moby*, u128, u128))0x003FBBE8)(shot, from, to);
-  const struct SkillsFusionProjectileVars* pvars = (const struct SkillsFusionProjectileVars*)shot->PVar;
-  Player* shooter = pvars->Player;
-  float heal = skillsGetPlayerBonus(shooter, RAIDS_CLASS_SKILL_COMBAT_MEDIC);
-  if (!(heal > 0)) return count;
+  return skillsPlayerIsReady(player) && player->IsLocal && !playerIsDead(player)
+    && player->Health > 0 && !player->InVehicle && !player->timers.noInput
+    && MapConfig.State->MenuOpen == RAIDS_CUSTOM_MENU_NONE && !shouldCloseMenu();
+}
 
-  // Raids already uses the native piercing beam query, clipped by world geometry.
-  // Its list includes teammates; leave it intact for native damage and networking.
-  // Each recipient's owner heals; every client shows the healing splash.
-  Moby** hits = (Moby**)0x00373BF0;
-  VECTOR* hitPositions = (VECTOR*)0x00373B50;
-  Player** players = playerGetAll();
-  int i, j;
-  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
-    Player* target = players[i];
-    if (!playerIsValid(target) || target == shooter
-        || target->PlayerId < 0 || target->PlayerId >= GAME_MAX_PLAYERS
-        || playerIsDead(target) || target->Health <= 0
-        || (shot->Xp & (1 << target->PlayerId)))
-      continue;
+// player stats and combat
 
-    for (j = 0; j < count; ++j) {
-      if (hits[j] != target->PlayerMoby) continue;
+//--------------------------------------------------------------------------
+void skillsModifyPlayerStats(Player* player, struct RaidsPlayerStats* stats)
+{
+  if (!stats) return;
 
-      // Fusion leaves Xp (0xB6) unused; native spawning clears the whole Moby.
-      // Its 16 bits deduplicate both owner healing and feedback on each client.
-      shot->Xp |= 1 << target->PlayerId;
-      if (target->Health < target->MaxHealth) {
-        if (target->IsLocal)
-          playerSetHealth(target, minf(target->MaxHealth, target->Health + heal));
-        spawnExplosion(hitPositions[j], 1.5f, 0x8000E080);
-      }
-      break;
-    }
-  }
-  return count;
+  stats->Speed *= skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_MOVEMENT_SPEED);
+  stats->MaxHealth *= skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_MAX_HEALTH);
 }
 
 //--------------------------------------------------------------------------
-void skillsB6SecondaryUpdate(Moby* moby)
-{
-  // Callback identity marks this ball as secondary without borrowing native PVars.
-  ((void (*)(Moby*))0x003F6298)(moby);
-}
-
-//--------------------------------------------------------------------------
-void skillsB6OnExplode(Moby* moby)
-{
-  struct SkillsB6ProjectileVars* pvars = (struct SkillsB6ProjectileVars*)moby->PVar;
-  int count = moby->PUpdate == &skillsB6SecondaryUpdate ? 0
-    : (int)skillsGetPlayerBonus(pvars->Player, RAIDS_CLASS_SKILL_CLUSTER_BOMBS);
-
-  if (count > 0) {
-    VECTOR normal = {0, 0, 1, 0};
-    VECTOR position, velocity;
-    float startAngle = randRadian();
-
-    if (vector_sqrmag(pvars->ImpactNormal) > 0.0001f) {
-      vector_normalize(normal, pvars->ImpactNormal);
-    }
-
-    int i, j;
-    for (i = 0; i < count; ++i) {
-      // Randomize the first heading, then space bombs evenly around vertical.
-      float angle = startAngle + i * (MATH_TAU / count);
-      vector_fromyaw(velocity, angle);
-      vector_scale(velocity, velocity, 0.08f);
-      velocity[2] = 0.12f;
-
-      vector_copy(position, moby->Position);
-      for (j = 0; j < 3; ++j) {
-        position[j] += 0.25f * normal[j];
-      }
-
-      Moby* secondary = ((Moby* (*)(Moby*, VECTOR, VECTOR, int, Moby*, Player*, int, int))0x003F5F80)(
-        moby->PParent, position, velocity, pvars->ShotUID, pvars->PlayerMoby, pvars->Player, pvars->NapalmArg, 0);
-      if (secondary) {
-        secondary->PUpdate = &skillsB6SecondaryUpdate;
-      }
-    }
-  }
-
-  // This call site runs once after all native primary/V10 explosion work.
-  ((void (*)(Moby*))0x003F6170)(moby);
-}
-
-//--------------------------------------------------------------------------
-// Skill bonuses add percentage points to personal ammo-drop progress.
-float skillsGetAmmoDropChance(Player* player, float baseChance)
-{
-  if (!(baseChance >= 0 && baseChance <= FLT_MAX)) baseChance = 0;
-  return clamp(minf(baseChance, 1.0f)
-    + skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE) / 100.0f, 0, 1);
-}
-
-//--------------------------------------------------------------------------
-// Add applicable class damage bonuses, then multiply the incoming damage once.
+// add class damage bonuses before applying the combined factor
 void skillsFinalizePlayerDamage(struct RaidsPlayerDamageContext* context)
 {
   if (!context) return;
@@ -698,24 +576,15 @@ void skillsFinalizePlayerDamage(struct RaidsPlayerDamageContext* context)
 
   if (context->WeaponId == WEAPON_ID_WRENCH)
     damageFactor += skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_WRENCH_DAMAGE) - 1;
-  
+
   if (!player->InVehicle && !player->Ground.onGood)
     damageFactor += skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_AIR_SUPERIORITY) - 1;
-  
+
   context->Damage *= damageFactor;
 }
 
 //--------------------------------------------------------------------------
-void skillsModifyPlayerStats(Player* player, struct RaidsPlayerStats* stats)
-{
-  if (!stats) return;
-
-  stats->Speed *= skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_MOVEMENT_SPEED);
-  stats->MaxHealth *= skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_MAX_HEALTH);
-}
-
-//--------------------------------------------------------------------------
-// Critical chance bonuses are percentage points, not multipliers.
+// critical chance bonuses use percentage points
 void skillsModifyPlayerCritChance(struct RaidsPlayerDamageContext* context)
 {
   if (!context) return;
@@ -762,9 +631,16 @@ int skillsGetAlphaModBonus(Player* player, int alphaModId)
     case ALPHA_MOD_IMPACT:
       skillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT;
       break;
-    default: return 0;
+    default:
+      return 0;
   }
   return (int)skillsGetPlayerBonus(player, skillId);
+}
+
+//--------------------------------------------------------------------------
+float skillsGetDetectionFactor(Player* player)
+{
+  return skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_STEALTH);
 }
 
 //--------------------------------------------------------------------------
@@ -783,12 +659,6 @@ void skillsOnMobKilled(Moby* moby, int killedByPlayerId)
 }
 
 //--------------------------------------------------------------------------
-float skillsGetDetectionFactor(Player* player)
-{
-  return skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_STEALTH);
-}
-
-//--------------------------------------------------------------------------
 void skillsOnPlayerGetHit(Player* player, int stateId, int a2, int a3, int t0)
 {
   PlayerVTable* vtable = playerGetVTable(player);
@@ -797,7 +667,8 @@ void skillsOnPlayerGetHit(Player* player, int stateId, int a2, int a3, int t0)
   float health = player->Health;
   float maxHealth = player->MaxHealth;
   int enemyDamage = 0;
-  // The owner measures actual HP lost; remote state updates follow that owner.
+
+  // measure health loss on the owner; remote players follow its state updates
   if (stateId == PLAYER_STATE_GET_HIT && player->IsLocal && !playerIsDead(player)
       && player->PlayerMoby && (u8)player->PlayerMoby->CollDamage != 0xFF) {
     float threshold = skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_FLINCH_IMMUNITY);
@@ -808,11 +679,16 @@ void skillsOnPlayerGetHit(Player* player, int stateId, int a2, int a3, int t0)
     MobyColDamage* damage = threshold > 0 || hasIronclad ? mobyGetDamage(player->PlayerMoby, 1, 0) : NULL;
     enemyDamage = damage && hasIronclad && powerupsIsEnemyDamage(damage->Damager);
     if (damage && threshold > 0) {
-      // Native GET_HIT (0x00605724) applies damage as part of entering the state.
-      // Measure its final damage, including armor/scaling/rounding, exactly once.
+      // native GET_HIT (0x00605724) applies damage when entering the state
+      // apply it first to measure final health loss before deciding whether to flinch
       playerDecHealth(player, damage->DamageHp);
       player->PlayerMoby->CollDamage = -1;
-      // Consume this loss once, even when the native flinch transition is skipped.
+
+      // notify before healing can hide the health loss
+      if (health > player->Health && MapConfig.Functions.OnPlayerDamagedFunc)
+        MapConfig.Functions.OnPlayerDamagedFunc(player, health - player->Health);
+
+      // count the loss even when flinch immunity skips the native transition
       if (enemyDamage) powerupsOnPlayerDamaged(player, health - player->Health, maxHealth);
       enemyDamage = 0;
       if (player->Health > 0 && health - player->Health < threshold) {
@@ -820,11 +696,14 @@ void skillsOnPlayerGetHit(Player* player, int stateId, int a2, int a3, int t0)
         return;
       }
 
-      // Unprotected and lethal hits retain native flinch/death handling with damage consumed.
+      // continue native flinch or death handling with the damage already consumed
     }
   }
 
+  float healthBeforeUpdate = player->Health;
   vtable->UpdateState(player, stateId, a2, a3, t0);
+  if (player->IsLocal && healthBeforeUpdate > player->Health && MapConfig.Functions.OnPlayerDamagedFunc)
+    MapConfig.Functions.OnPlayerDamagedFunc(player, healthBeforeUpdate - player->Health);
   if (enemyDamage) powerupsOnPlayerDamaged(player, health - player->Health, maxHealth);
 }
 
@@ -836,6 +715,8 @@ void skillsDamageImmunityUpdate(Player* player)
   struct SkillsImmunityState* state = &skillsImmunityStates[player->PlayerId];
   int classType = bankGetPlayerEquippedClass(player->PlayerId)->ClassType;
   int timer = player->timers.postHitInvinc;
+
+  // extend new hit timers without extending an existing countdown again
   if (state->Player != player || state->ClassType != classType) {
     state->Player = player;
     state->ClassType = classType;
@@ -845,6 +726,161 @@ void skillsDamageImmunityUpdate(Player* player)
     player->timers.postHitInvinc = timer;
   }
   state->LastTimer = timer;
+}
+
+// weapon projectile hooks
+
+//--------------------------------------------------------------------------
+float skillsGetExplosionMinDamage(Player* player, int weaponId, float fullDamage, float minDamage)
+{
+  if (weaponId != WEAPON_ID_ARBITER && weaponId != WEAPON_ID_MINE_LAUNCHER && weaponId != WEAPON_ID_B6)
+    return minDamage;
+
+  float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_BLAST_REACH);
+  if (factor >= 1.0f || minDamage >= fullDamage) return minDamage;
+
+  // raise the shooter's minimum explosion damage without changing the blast radius
+  return minDamage + (fullDamage - minDamage) * (1.0f - factor);
+}
+
+//--------------------------------------------------------------------------
+Moby* skillsViperShotSpawn(float damage, Moby* weaponMoby, Player* player, VECTOR position,
+  VECTOR velocity, int damageFlags, int jointId, int specialShot, int immediateHit, int ricochetMode)
+{
+  VECTOR scaledVelocity;
+  float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED);
+  if (factor > 1.0f) {
+    vector_scale(scaledVelocity, velocity, factor);
+    velocity = scaledVelocity;
+  }
+
+  // scale primary shots; v10 secondary shots inherit their parent's speed
+  return ((Moby* (*)(float, Moby*, Player*, VECTOR, VECTOR, int, int, int, int, int))0x003C08E8)(
+    damage, weaponMoby, player, position, velocity, damageFlags, jointId, specialShot, immediateHit, ricochetMode);
+}
+
+//--------------------------------------------------------------------------
+int skillsFusionGetHits(Moby* shot, u128 from, u128 to)
+{
+  int count = ((int (*)(Moby*, u128, u128))0x003FBBE8)(shot, from, to);
+  const struct SkillsFusionProjectileVars* pvars = (const struct SkillsFusionProjectileVars*)shot->PVar;
+  Player* shooter = pvars->Player;
+  float heal = skillsGetPlayerBonus(shooter, RAIDS_CLASS_SKILL_COMBAT_MEDIC);
+  if (!(heal > 0)) return count;
+
+  // reuse native beam hits, including teammates, without changing damage or networking
+  // the recipient's owner applies healing; every client shows the splash
+  Moby** hits = (Moby**)0x00373BF0;
+  VECTOR* hitPositions = (VECTOR*)0x00373B50;
+  Player** players = playerGetAll();
+  int i, j;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* target = players[i];
+    if (!playerIsValid(target) || target == shooter
+        || target->PlayerId < 0 || target->PlayerId >= GAME_MAX_PLAYERS
+        || playerIsDead(target) || target->Health <= 0
+        || (shot->Xp & (1 << target->PlayerId)))
+      continue;
+
+    for (j = 0; j < count; ++j) {
+      if (hits[j] != target->PlayerMoby) continue;
+
+      // fusion leaves Xp (0xB6) unused and native spawning clears it
+      // track recipients in its 16 bits to apply healing and feedback once per shot
+      shot->Xp |= 1 << target->PlayerId;
+      if (target->Health < target->MaxHealth) {
+        if (target->IsLocal)
+          playerSetHealth(target, minf(target->MaxHealth, target->Health + heal));
+        spawnExplosion(hitPositions[j], 1.5f, 0x8000E080);
+      }
+      break;
+    }
+  }
+  return count;
+}
+
+//--------------------------------------------------------------------------
+void skillsB6ProjectileMove(Moby* moby)
+{
+  struct SkillsB6ProjectileVars* pvars = (struct SkillsB6ProjectileVars*)moby->PVar;
+  float factor = skillsGetPlayerFactor(pvars->Player, RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED);
+  if (!(factor > 1.0f)) {
+    ((void (*)(Moby*))0x003F61F0)(moby);
+    return;
+  }
+
+  // advance native flight while preserving aiming and collision sweeps
+  vector_scale(pvars->Velocity, pvars->Velocity, factor);
+  ((void (*)(Moby*))0x003F61F0)(moby);
+
+  // native integration uses p += v; v += g, giving p(t) = p0 + t*v0 + t*(t-1)*g/2
+  // correct gravity for the extra flight time, then restore native velocity units
+  float positionCorrection = 0.5f * factor * (factor - 1.0f);
+  float velocityCorrection = factor * factor - 1.0f;
+  int i;
+  for (i = 0; i < 3; ++i) {
+    moby->Position[i] += positionCorrection * pvars->Gravity[i];
+    pvars->Velocity[i] = (pvars->Velocity[i] + velocityCorrection * pvars->Gravity[i]) / factor;
+  }
+}
+
+//--------------------------------------------------------------------------
+void skillsB6SecondaryUpdate(Moby* moby)
+{
+  // identify secondary balls by callback without changing native pvars
+  ((void (*)(Moby*))0x003F6298)(moby);
+}
+
+//--------------------------------------------------------------------------
+void skillsB6OnExplode(Moby* moby)
+{
+  struct SkillsB6ProjectileVars* pvars = (struct SkillsB6ProjectileVars*)moby->PVar;
+  int count = moby->PUpdate == &skillsB6SecondaryUpdate ? 0
+    : (int)skillsGetPlayerBonus(pvars->Player, RAIDS_CLASS_SKILL_CLUSTER_BOMBS);
+
+  if (count > 0) {
+    VECTOR normal = {0, 0, 1, 0};
+    VECTOR position, velocity;
+    float startAngle = randRadian();
+
+    if (vector_sqrmag(pvars->ImpactNormal) > 0.0001f) {
+      vector_normalize(normal, pvars->ImpactNormal);
+    }
+
+    int i, j;
+    for (i = 0; i < count; ++i) {
+      // randomize the first heading and space bombs evenly around vertical
+      float angle = startAngle + i * (MATH_TAU / count);
+      vector_fromyaw(velocity, angle);
+      vector_scale(velocity, velocity, 0.08f);
+      velocity[2] = 0.12f;
+
+      vector_copy(position, moby->Position);
+      for (j = 0; j < 3; ++j) {
+        position[j] += 0.25f * normal[j];
+      }
+
+      Moby* secondary = ((Moby* (*)(Moby*, VECTOR, VECTOR, int, Moby*, Player*, int, int))0x003F5F80)(
+        moby->PParent, position, velocity, pvars->ShotUID, pvars->PlayerMoby, pvars->Player, pvars->NapalmArg, 0);
+      if (secondary) {
+        secondary->PUpdate = &skillsB6SecondaryUpdate;
+      }
+    }
+  }
+
+  // finish after native primary and v10 explosion handling
+  ((void (*)(Moby*))0x003F6170)(moby);
+}
+
+// ammo and health pickups
+
+//--------------------------------------------------------------------------
+// add percentage points to personal ammo-drop progress
+float skillsGetAmmoDropChance(Player* player, float baseChance)
+{
+  if (!(baseChance >= 0 && baseChance <= FLT_MAX)) baseChance = 0;
+  return clamp(minf(baseChance, 1.0f)
+    + skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE) / 100.0f, 0, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -886,6 +922,7 @@ void skillsGiveAmmo(Player* player, int weaponId, float amount)
   }
 
   amount = minf(maxAmmo - ammo, amount + state->Remainder[slot]);
+  // retain fractional ammo until a later pulse or pickup
   int whole = (int)amount;
   player->GadgetBox->Gadgets[weaponId].Ammo = ammo + whole;
   state->Remainder[slot] = ammo + whole >= maxAmmo ? 0 : amount - whole;
@@ -909,6 +946,8 @@ void skillsOnHealthboxHeal(Player* player, float amount)
   amount = maxf(SKILLS_HEALTH_PICKUP_MIN, player->MaxHealth * fraction);
   playerSetHealth(player, minf(player->MaxHealth, player->Health + amount));
 }
+
+// vehicle skills
 
 //--------------------------------------------------------------------------
 int skillsVehicleIsSupported(Vehicle* vehicle)
@@ -1016,7 +1055,7 @@ void skillsVehiclesTick(void)
   for (i = 0; i < COUNT_OF(skillsVehicleStates); ++i)
     skillsUpdateVehicle(&skillsVehicleStates[i]);
 
-  // Empty vehicles have already had their bonuses removed and can be evicted.
+  // release empty vehicles after removing their bonuses
   for (i = 0; i < COUNT_OF(skillsVehicleStates); ++i) {
     struct SkillsVehicleState* state = &skillsVehicleStates[i];
     if (state->Vehicle && !skillsGetVehicleOccupant(state->Vehicle, state->Vehicle->pDriver)
@@ -1024,6 +1063,8 @@ void skillsVehiclesTick(void)
       memset(state, 0, sizeof(*state));
   }
 }
+
+// hyperstrike fields
 
 //--------------------------------------------------------------------------
 void skillsFieldsActivate(Player* player)
@@ -1043,8 +1084,8 @@ void skillsFieldsActivate(Player* player)
   };
 
   VECTOR position;
-  VECTOR from = {0,0,1,0};
-  VECTOR to = {0,0,-10,0};
+  VECTOR from = {0, 0, 1, 0};
+  VECTOR to = {0, 0, -10, 0};
   vector_copy(position, player->PlayerPosition);
   vector_add(from, position, from);
   vector_add(to, position, to);
@@ -1104,6 +1145,8 @@ void skillsFieldsRegisterCooldowns(Player* player)
     skillsRegisterCooldown(fields[i].SkillId, fields[i].IconTexId, fields[i].Color, cooldown, 1);
   }
 }
+
+// gold bolt indicator and cooldown hud
 
 //--------------------------------------------------------------------------
 int skillsHasNearbyGoldBolt(Player* player)
@@ -1186,7 +1229,7 @@ void skillsDrawCooldowns(void)
   float iconSize = SKILLS_COOLDOWN_HUD_ICON_SIZE;
   float spacing = SKILLS_COOLDOWN_HUD_SPACING;
   float barHeight = 2;
-  // Wrap additional skills into rows while preserving left-to-right ordering.
+  // wrap icons into rows in skill order
   int columns = (int)((SCREEN_WIDTH - 40 + spacing) / (iconSize + spacing));
   if (columns < 1) columns = 1;
   if (columns > count) columns = count;
@@ -1220,19 +1263,7 @@ void skillsDrawCooldowns(void)
   }
 }
 
-//--------------------------------------------------------------------------
-void skillsFrameTick(void)
-{
-  Player* player = playerGetFromSlot(0);
-  PlayerHUDFlags* hudFlags = hudGetPlayerFlags(0);
-  if (!skillsPlayerIsReady(player) || !player->IsLocal || playerIsDead(player) || player->Health <= 0
-      || !hudFlags || !hudFlags->Flags.Raw || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE || shouldCloseMenu())
-    return;
-
-  gfxSetupGifPaging(0);
-  skillsDrawCooldowns();
-  gfxDoGifPaging();
-}
+// movement skills
 
 //--------------------------------------------------------------------------
 void skillsResetPlayer(Player* player)
@@ -1247,7 +1278,7 @@ void skillsResetPlayer(Player* player)
   struct SkillsMovementState* state = &skillsMovementStates[player->PlayerId];
   memset(state, 0, sizeof(*state));
   state->ClassType = -1;
-  state->HoverTicks = -1; // Landing arms hover; switching classes in midair does not.
+  state->HoverTicks = -1; // landing arms hover; changing class in midair does not
 }
 
 //--------------------------------------------------------------------------
@@ -1262,7 +1293,7 @@ struct SkillsMovementState* skillsSyncMovementState(Player* player)
 
   if (state->Player != player || state->ClassType != playerClass->ClassType
       || state->ExtraJumpLimit != extraJumps || state->HoverDuration != hoverDuration) {
-    // Movement-rank refreshes must not refill wall walking in midair.
+    // preserve the wall-walk budget when movement ranks change in midair
     if (state->Player != player || state->ClassType != playerClass->ClassType)
       skillsResetPlayer(player);
     else {
@@ -1283,7 +1314,7 @@ struct SkillsMovementState* skillsSyncMovementState(Player* player)
 void skillsChargebootUpdate(Player* player, struct SkillsMovementState* state)
 {
   if (player->PlayerState != PLAYER_STATE_CHARGE) {
-    state->ChargebootExtraTicks = -1; // Only a new charge can receive a fresh budget.
+    state->ChargebootExtraTicks = -1; // refill the budget on the next charge
     return;
   }
 
@@ -1292,7 +1323,7 @@ void skillsChargebootUpdate(Player* player, struct SkillsMovementState* state)
     state->ChargebootExtraTicks = (int)floorf(TPS * (factor - 1.0f) + 0.5f);
   }
 
-  // The ramp ends at 50 and the normal exit is at 61. Extend full-speed travel.
+  // extend full-speed travel between the native ramp at 50 and exit at 61
   if (state->ChargebootExtraTicks > 0 && player->timers.state > 55 && player->timers.state < 61) {
     int ticks = player->timers.state - 55;
     if (ticks > state->ChargebootExtraTicks)
@@ -1300,14 +1331,6 @@ void skillsChargebootUpdate(Player* player, struct SkillsMovementState* state)
     player->timers.state -= ticks;
     state->ChargebootExtraTicks -= ticks;
   }
-}
-
-//--------------------------------------------------------------------------
-int skillsPlayerHasMovementInput(Player* player)
-{
-  return skillsPlayerIsReady(player) && player->IsLocal && !playerIsDead(player)
-    && player->Health > 0 && !player->InVehicle && !player->timers.noInput
-    && MapConfig.State->MenuOpen == RAIDS_CUSTOM_MENU_NONE && !shouldCloseMenu();
 }
 
 //--------------------------------------------------------------------------
@@ -1321,7 +1344,7 @@ void skillsExtraJumpsOnDoubleJump(Player* player, int stateId, int a2, int a3, i
   if (state && state->ExtraJumpLimit > 0
       && (player->PlayerState == PLAYER_STATE_JUMP || player->PlayerState == PLAYER_STATE_RUN_JUMP)
       && (state->ExtraJumps < state->ExtraJumpLimit || player->timers.state < 6)) {
-    POKE_U8((u32)player + 0x1CA0 + 0xFF, 0); // Survival's double-jump/flip flag.
+    POKE_U8((u32)player + 0x1CA0 + 0xFF, 0); // native double-jump/flip flag
     return;
   }
   if (state)
@@ -1386,6 +1409,19 @@ void skillsHoverbootsUpdate(Player* player, struct SkillsMovementState* state)
 }
 
 //--------------------------------------------------------------------------
+void skillsWallWalkTick(Player* player, struct SkillsMovementState* state)
+{
+  float duration = skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_WALL_WALKING);
+  wallwalkUpdate(player, state->ClassType, duration, skillsPlayerHasMovementInput(player));
+
+  if (player->IsLocal && player->Health > 0 && duration > 0)
+    skillsRegisterCooldown(RAIDS_CLASS_SKILL_WALL_WALKING, 60, 0x80FFB060,
+      wallwalkGetCooldown(player), 1);
+}
+
+// player updates and map lifecycle
+
+//--------------------------------------------------------------------------
 void skillsOnPlayerUpdate(Player* player)
 {
   if (!skillsPlayerIsReady(player) || playerIsDead(player)) {
@@ -1407,20 +1443,9 @@ void skillsOnPlayerUpdate(Player* player)
 }
 
 //--------------------------------------------------------------------------
-void skillsWallWalkTick(Player* player, struct SkillsMovementState* state)
-{
-  float duration = skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_WALL_WALKING);
-  wallwalkUpdate(player, state->ClassType, duration, skillsPlayerHasMovementInput(player));
-
-  if (player->IsLocal && player->Health > 0 && duration > 0)
-    skillsRegisterCooldown(RAIDS_CLASS_SKILL_WALL_WALKING, 60, 0x80FFB060,
-      wallwalkGetCooldown(player), 1);
-}
-
-//--------------------------------------------------------------------------
 void skillsTick(void)
 {
-  // reset each tick
+  // rebuild cooldown registrations each tick
   memset(skillsCooldownHud, 0, sizeof(skillsCooldownHud));
 
   // iterate each player
@@ -1443,7 +1468,7 @@ void skillsTick(void)
     struct SkillsMovementState* state = skillsSyncMovementState(player);
     skillsWallWalkTick(player, state);
     if (skillsPlayerHasMovementInput(player)) {
-      // Poll in the map tick, before dlPostUpdate advances the map's pad history.
+      // poll before dlPostUpdate advances the map's pad history
       skillsExtraJumpsUpdate(player, state);
     }
   }
@@ -1456,10 +1481,24 @@ void skillsTick(void)
     skillsGoldIndicatorTick(localPlayer);
   }
 
-  // misc ticks
+  // update shared skill systems
   powerupsTick();
   visibombTick();
   skillsVehiclesTick();
+}
+
+//--------------------------------------------------------------------------
+void skillsDraw(void)
+{
+  Player* player = playerGetFromSlot(0);
+  PlayerHUDFlags* hudFlags = hudGetPlayerFlags(0);
+  if (!skillsPlayerIsReady(player) || !player->IsLocal || playerIsDead(player) || player->Health <= 0
+      || !hudFlags || !hudFlags->Flags.Raw || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE || shouldCloseMenu())
+    return;
+
+  gfxSetupGifPaging(0);
+  skillsDrawCooldowns();
+  gfxDoGifPaging();
 }
 
 //--------------------------------------------------------------------------
@@ -1490,7 +1529,7 @@ void skillsCleanup(void)
 {
   wallwalkCleanup();
   powerupsCleanup();
-  
+
   memset(skillsFieldCasters, 0, sizeof(skillsFieldCasters));
   memset(skillsImmunityStates, 0, sizeof(skillsImmunityStates));
   memset(skillsAmmoStates, 0, sizeof(skillsAmmoStates));
