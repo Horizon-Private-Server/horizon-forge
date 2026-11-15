@@ -30,8 +30,8 @@
 #define BOLTS_EXTRAS_PER_SECOND (128)
 #define BOLTS_EXTRAS_MAX_BURST (32)
 
-// native homing movement and spin per tick
-#define BOLTS_FLIGHT_STEP (0.25f)
+// double-speed native homing movement and native spin per tick
+#define BOLTS_FLIGHT_STEP (0.5f)
 #define BOLTS_PICKUP_RADIUS_SQUARED (0.25f)
 #define BOLTS_FLIGHT_ANGLE_MIN (0.261799395f)
 #define BOLTS_FLIGHT_ANGLE_MAX (0.523598790f)
