@@ -13,7 +13,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public static readonly int RAIDS_VERSION = 10;
     public const int MAX_ACTIONS_PER_MOB = 8;
     public const int MAX_PARAMS_PER_MOB = 16;
-    public static readonly int[] DEFAULT_CLASS_XP_REWARDS = new int[] { 250, 750, 1500, 2500, 4000 };
+    public static readonly int[] DEFAULT_CLASS_XP_REWARDS = new int[] { 250, 750, 2000, 4000, 7000 };
     [NonSerialized] private SpriteContainer _buildSprites;
     private const string QUAD_ICON_PATH = "Assets/Forge/Textures/Raids/quad.png";
     private const string SHIELD_ICON_PATH = "Assets/Forge/Textures/Raids/shield.png";
