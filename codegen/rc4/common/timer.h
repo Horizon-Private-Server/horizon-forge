@@ -39,6 +39,7 @@ struct TimerPVar
   struct TimerRuntimeState State;
 };
 
+int timerGetRemainingMs(struct TimerPVar* pvars);
 void timerSetState(Moby* moby, int state, u32 time);
 void timerDraw(void);
 void timerStart(void);
