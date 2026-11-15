@@ -709,7 +709,7 @@ void npcDoAction(Moby* moby)
       mobStand(moby);
       
       if (pvars->Mob.MobVars.CurrentActionForTicks >= (pvars->Parameters.DeathAnim.Length * TPS)) {
-        pvars->Mob.MobVars.Destroy = 1;
+        pvars->Mob.MobVars.Destroy = MOB_DESTROY_KILLED;
       }
       break;
     }

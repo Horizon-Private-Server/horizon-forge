@@ -15,6 +15,7 @@
 #include <libdl/time.h>
 #include <libdl/net.h>
 #include <libdl/game.h>
+#include <libdl/guber.h>
 #include <libdl/string.h>
 #include <libdl/math.h>
 #include <libdl/math3d.h>
@@ -48,6 +49,8 @@ int spawnerInitializedTicks = 0;
 int spawnerNumLastActive = 0;
 int spawnerNumActive = 0;
 u32 spawnerSpawnPressureTicks = 0;
+u32 spawnerSuspendDespawnTicks = 0;
+Moby* spawnerSuspendPendingMoby = NULL;
 float spawnerMinClosestDistToPlayerSqr = -1;
 float spawnerMaxClosestDistToPlayerSqr = 0;
 int spawnerSpawnRequestsCount = 0;
@@ -118,6 +121,7 @@ void spawnerSaveStateUnlink(int idx)
 //--------------------------------------------------------------------------
 void spawnerSaveStateAddMob(Moby* moby, Moby* mobMoby)
 {
+  if (!gameAmIHost()) return;
   if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED || moby->State == SPAWNER_STATE_RESETTING) return;
 
   int idx = spawnerSaveStateFreeHead;
@@ -365,7 +369,7 @@ int spawnerDestroyMob(Moby* moby, Moby* mobMoby, u32 userdata, int markAsKilled,
   struct MobPVar* mobPVars = (struct MobPVar*)mobMoby->PVar;
 
   if (!mobPVars->MobVars.Destroy) {
-    mobPVars->MobVars.Destroy = 2;
+    mobPVars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
     if (!markAsKilled) {
       pvars->State.NumSpawned[mobPVars->MobVars.Userdata]--;
       pvars->State.NumTotalSpawned--;
@@ -443,8 +447,9 @@ int spawnerGetRandomSpawnPoint(Moby* moby, int mobParamsIdx, VECTOR outPos, floa
 //--------------------------------------------------------------------------
 int spawnerSpawn(Moby* moby, int mobParamsIdx, int fromUid)
 {
-  if (moby->State == SPAWNER_STATE_RESETTING) return 0;
+  if (moby->State == SPAWNER_STATE_RESETTING || moby->State == SPAWNER_STATE_SUSPENDED) return 0;
   if (!MapConfig.Functions.ModeTryCreateMobFunc) return 0;
+
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
   struct SpawnerMobParams* mobParams = &pvars->SpawnableMobParam[mobParamsIdx];
   struct MobSpawnParams* mobSpawnParams = &MapConfig.MobSpawnParams[mobParams->MobParamIdx];
@@ -601,9 +606,10 @@ void spawnerOnStateChanged(Moby* moby)
 
   switch (moby->State)
   {
+    case SPAWNER_STATE_SUSPENDED:
     case SPAWNER_STATE_RESETTING:
     {
-      // cancel queued spawns and saved mobs, keeping counts until destruction finishes
+      // cancel queued spawns, keeping counts until destruction finishes
       int i, count = 0;
       for (i = 0; i < spawnerSpawnRequestsCount; ++i) {
         if (spawnerSpawnRequests[i].Spawner != moby) {
@@ -611,7 +617,7 @@ void spawnerOnStateChanged(Moby* moby)
         }
       }
       spawnerSpawnRequestsCount = count;
-      spawnerSaveStateClear(moby);
+      if (moby->State == SPAWNER_STATE_RESETTING) spawnerSaveStateClear(moby);
       break;
     }
     case SPAWNER_STATE_COMPLETED:
@@ -671,6 +677,9 @@ void spawnerUpdate(Moby* moby)
   }
 
   if (!gameAmIHost()) return;
+
+  // retain saved mobs and progress until reactivated
+  if (moby->State == SPAWNER_STATE_SUSPENDED) return;
 
   // wait for existing mobs and in-flight spawn events before returning to off
   if (moby->State == SPAWNER_STATE_RESETTING) {
@@ -745,6 +754,11 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
   // force path graph
   childPVars->MobVars.MoveVars.PathGraphIdx = pvars->PathGraphIdx;
 
+  // suspended children wait for the host's throttled despawn event
+  if (moby->State == SPAWNER_STATE_SUSPENDED) {
+    return;
+  }
+
   // destroy if spawner has completed or is resetting
   if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_RESETTING) {
     spawnerDestroyMob(moby, childMoby, userdata, 1, 0);
@@ -808,11 +822,19 @@ void spawnerOnChildMobSpawned(Moby* moby, Moby* childMoby, u32 userdata)
 void spawnerOnChildMobDestroyed(Moby* moby, Moby* childMoby, u32 userdata)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
+  struct MobPVar* childPVars = childMoby->PVar;
+  if (childMoby == spawnerSuspendPendingMoby) spawnerSuspendPendingMoby = NULL;
 
   pvars->State.NumTotalAlive--;
   pvars->State.NumAlive[userdata]--;
-  pvars->State.NumTotalKilled++;
-  pvars->State.NumKilled[userdata]++;
+  if (childPVars->MobVars.Destroy == MOB_DESTROY_DESPAWN) {
+    spawnerSaveStateAddMob(moby, childMoby);
+    pvars->State.NumTotalSpawned--;
+    pvars->State.NumSpawned[userdata]--;
+  } else {
+    pvars->State.NumTotalKilled++;
+    pvars->State.NumKilled[userdata]++;
+  }
 
   DLOG(moby, "SPAWNER %08X: ONDESTROY %08X (spawned:%d alive:%d killed:%d)\n", (u32)moby, (u32)childMoby, pvars->State.NumTotalSpawned, pvars->State.NumTotalAlive, pvars->State.NumTotalKilled);
   //DLOG(moby, "DESTROY MOB%d: spawned:%d alive:%d killed:%d\n", userdata, pvars->State.NumSpawned[userdata], pvars->State.NumAlive[userdata], pvars->State.NumKilled[userdata]);
@@ -1043,6 +1065,7 @@ void spawnerTryDespawnMob(Moby* moby, float maxMobsAllocatedPerSpawner)
   
     Moby* parent = mob->PParent;
     if (parent && parent->OClass == SPAWNER_OCLASS) {
+      if (parent->State == SPAWNER_STATE_SUSPENDED) continue;
 
       struct SpawnerPVar* parentPVars = (struct SpawnerPVar*)parent->PVar;
       struct MobPVar* mobPVars = (struct MobPVar*)mob->PVar;
@@ -1079,9 +1102,56 @@ void spawnerTryDespawnMob(Moby* moby, float maxMobsAllocatedPerSpawner)
 }
 
 //--------------------------------------------------------------------------
+void spawnerDespawnSuspendedMob(void)
+{
+  if (!gameAmIHost() || !MapConfig.State || !MapConfig.State->AllMobsSorted) return;
+
+  // share one despawn interval across all suspended spawners
+  decTimerU32(&spawnerSuspendDespawnTicks);
+
+  // wait for the previous event before selecting another child
+  Moby* pending = spawnerSuspendPendingMoby;
+  if (pending && !mobyIsDestroyed(pending)) return;
+  spawnerSuspendPendingMoby = NULL;
+
+  if (spawnerSuspendDespawnTicks) return;
+
+  // find a live child of a suspended spawner
+  Moby** mobs = MapConfig.State->AllMobsSorted;
+  int i;
+  for (i = 0; i < MapConfig.State->AllMobsSortedCount; ++i) {
+    Moby* child = mobs[i];
+    if (!child || mobyIsDestroyed(child) || !mobyIsMob(child)
+        || !child->PVar || !child->Guber) continue;
+
+    Moby* parent = child->PParent;
+    if (!parent || mobyIsDestroyed(parent) || !parent->PVar || parent->OClass != SPAWNER_OCLASS
+        || parent->State != SPAWNER_STATE_SUSPENDED) continue;
+
+    struct MobPVar* pvars = child->PVar;
+    if (pvars->MobVars.Destroy || pvars->MobVars.Destroyed) continue;
+
+    // mark the normal destroy event as a despawn; the host saves it on receipt
+    GuberEvent* event = guberCreateEvent(child, MOB_EVENT_DESTROY);
+    if (event) {
+      char killedByPlayerId = MOB_DESTROY_PLAYER_ID_DESPAWN;
+      char sourceId = -1;
+      guberEventWrite(event, &killedByPlayerId, sizeof(killedByPlayerId));
+      guberEventWrite(event, &sourceId, sizeof(sourceId));
+
+      spawnerSuspendPendingMoby = child;
+      spawnerSuspendDespawnTicks = SPAWNER_SUSPEND_DESPAWN_INTERVAL_TICKS;
+    }
+
+    return;
+  }
+}
+
+//--------------------------------------------------------------------------
 void spawnerStart(void)
 {
   decTimerU32(&spawnerInitializedTicks);
+  spawnerDespawnSuspendedMob();
 
   // keep distant spawns blocked until there is sustained spare capacity
   int totalAlive = MapConfig.State ? (MapConfig.State->MobStats.TotalAlive + MapConfig.State->MobStats.TotalSpawning) : 0;
@@ -1122,7 +1192,7 @@ void spawnerStart(void)
     struct MobCreateArgs mobCreateArgs;
     memcpy(&mobCreateArgs, &request->SpawnArgs, sizeof(struct MobCreateArgs));
 
-    if (moby->State == SPAWNER_STATE_RESETTING) continue;
+    if (moby->State == SPAWNER_STATE_RESETTING || moby->State == SPAWNER_STATE_SUSPENDED) continue;
 
     // respawn mob bypasses spawn logic
     int isRespawn = mobCreateArgs.SpawnFromUID > 0;
@@ -1296,6 +1366,9 @@ void spawnerInit(void)
 
   memset(spawnerSpawnRequests, 0, sizeof(spawnerSpawnRequests));
   spawnerSpawnRequestsCount = 0;
+
+  spawnerSuspendDespawnTicks = 0;
+  spawnerSuspendPendingMoby = NULL;
 
   // init despawn list
   spawnerSaveStateFreeHead = 0;

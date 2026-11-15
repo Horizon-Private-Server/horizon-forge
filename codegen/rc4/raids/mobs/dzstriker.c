@@ -268,7 +268,7 @@ void dzstrikerOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, 
   // create torso
   Moby* torsoMoby = dzstrikerVars->TorsoMoby = mobySpawn(MOBY_ID_DZ_STRIKER_TORSO_RED, sizeof(DZStrikerTorsoPVar_t));
   if (!torsoMoby) {
-    pvars->MobVars.Destroy = 2;
+    pvars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
     return;
   }
 
@@ -1050,7 +1050,7 @@ void dzstrikerForceLocalAction(Moby* moby, int action)
 		}
 		case DZSTRIKER_ACTION_DIE:
 		{
-      pvars->MobVars.Destroy = 1;
+      pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 			break;
 		}
 		case DZSTRIKER_ACTION_AIM:

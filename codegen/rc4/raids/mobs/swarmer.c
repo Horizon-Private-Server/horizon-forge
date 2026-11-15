@@ -711,7 +711,7 @@ case SWARMER_ACTION_DODGE:
 
       mobTransAnimLerp(moby, SWARMER_ANIM_FLINCH_BACKFLIP_AND_STAND, 5, 0, &pvars->MobVars.AnimationReset, &pvars->MobVars.AnimationLooped);
       if (moby->AnimSeqId == SWARMER_ANIM_FLINCH_BACKFLIP_AND_STAND && moby->AnimSeqT > 25) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       //mobStand(moby);

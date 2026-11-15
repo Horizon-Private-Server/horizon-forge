@@ -33,6 +33,17 @@
 #define MOB_CORN_MIN_FREE_MOBYS (128)
 #define MOB_HIT_SOUND_COOLDOWN_TICKS (10)
 
+// shared with the patch runtime; despawns use the existing destroy event payload
+#define MOB_DESTROY_PLAYER_ID_DESPAWN (-2)
+
+enum MobDestroyType
+{
+  MOB_DESTROY_NONE = 0,
+  MOB_DESTROY_KILLED = 1,
+  MOB_DESTROY_UNCREDITED = 2,
+  MOB_DESTROY_DESPAWN = 3,
+};
+
 enum MobEvent
 {
 	MOB_EVENT_SPAWN,

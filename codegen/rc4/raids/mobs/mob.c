@@ -918,7 +918,7 @@ void mobForceIntoMapBounds(Moby* moby)
     if (mobyIsNpc(moby) || (moby->PParent && moby->PParent->OClass == SPAWNER_OCLASS))
       pvars->MobVars.Respawn = 1;
     else
-      pvars->MobVars.Destroy = 2;
+      pvars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
   }
 }
 
@@ -1087,7 +1087,7 @@ void mobMove(Moby* moby)
 
           // check if we've hit death barrier
           if (isOwner && mobCollisionIdIsLethal(CollLine_Fix_GetHitCollisionId())) {
-            pvars->MobVars.Destroy = 2;
+            pvars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
           } else if (!mobCollisionIdIsWalkable(CollLine_Fix_GetHitCollisionId())) {
             nextPosHasSafeGround = 1; // disable ledge if we're already on 
           }

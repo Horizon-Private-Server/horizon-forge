@@ -697,7 +697,7 @@ case EXECUTIONER_ACTION_ATTACK:
       mobTransAnim(moby, EXECUTIONER_ANIM_FLINCH_FALL_DOWN, 0);
       
       if (moby->AnimSeqId == EXECUTIONER_ANIM_FLINCH_FALL_DOWN && moby->AnimSeqT > 7) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
       break;
     }

@@ -621,7 +621,7 @@ case SWAMPER_ACTION_ATTACK:
 
       mobTransAnimLerp(moby, SWAMPER_ANIM_FALL_BACKWARDS, 5, 0, &pvars->MobVars.AnimationReset, &pvars->MobVars.AnimationLooped);
       if (moby->AnimSeqId == SWAMPER_ANIM_FALL_BACKWARDS && moby->AnimSeqT > 25) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       //mobStand(moby);
@@ -682,7 +682,7 @@ void swamperForceLocalAction(Moby *moby, int action)
 	}
 	case SWAMPER_ACTION_DIE:
 	{
-		pvars->MobVars.Destroy = 1;
+		pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 		break;
 	}
 	case SWAMPER_ACTION_ATTACK:

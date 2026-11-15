@@ -846,7 +846,7 @@ void reactorDoAction(Moby *moby)
 
 		if (moby->AnimSeqId == REACTOR_ANIM_DIE && moby->AnimSeqT > REACTOR_DIE_ANIM_COMPLETE_FRAME)
 		{
-			pvars->MobVars.Destroy = 1;
+			pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 		}
 
 		mobStand(moby);

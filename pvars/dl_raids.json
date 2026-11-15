@@ -151,6 +151,7 @@
       "Paused": 1,
       "On": 2,
       "Reset": 3,
+      "Suspended": 4,
       "Complete": 127
     },
     "Overlay": [

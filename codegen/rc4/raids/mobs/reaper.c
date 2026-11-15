@@ -711,7 +711,7 @@ case REAPER_ACTION_AGGRO:
     {
       mobTransAnim(moby, REAPER_ANIM_FALL_AND_DIE, 0);
       if (moby->AnimSeqId == REAPER_ANIM_FALL_AND_DIE && pvars->MobVars.AnimationLooped) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       mobStand(moby);

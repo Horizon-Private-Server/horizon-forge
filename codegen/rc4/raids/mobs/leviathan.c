@@ -1030,7 +1030,7 @@ case LEVIATHAN_ACTION_CHASE:
       mobStand(moby);
 
       if (moby->AnimSeqId == LEVIATHAN_ANIM_DIE && pvars->MobVars.AnimationLooped) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
       break;
     }

@@ -1002,7 +1002,7 @@ void zombieForceLocalAction(Moby *moby, int action)
 	}
 	case ZOMBIE_ACTION_DIE:
 	{
-		pvars->MobVars.Destroy = 1;
+		pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 		break;
 	}
 	case ZOMBIE_ACTION_ATTACK:

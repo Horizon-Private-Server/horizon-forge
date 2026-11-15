@@ -709,7 +709,7 @@ void stalkerturretForceLocalAction(Moby* moby, int action)
     }
 		case STALKERTURRET_ACTION_DIE:
 		{
-      pvars->MobVars.Destroy = 1;
+      pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 			break;
 		}
 		case STALKERTURRET_ACTION_ATTACK:

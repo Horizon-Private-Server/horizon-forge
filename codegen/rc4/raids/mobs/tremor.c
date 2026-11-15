@@ -689,7 +689,7 @@ case TREMOR_ACTION_ATTACK:
 			mobTransAnim(moby, TREMOR_ANIM_FLINCH_BACK_FLIP_FALL, 0);
 
       if (moby->AnimSeqId == TREMOR_ANIM_FLINCH_BACK_FLIP_FALL && moby->AnimSeqT > 15) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       mobStand(moby);
