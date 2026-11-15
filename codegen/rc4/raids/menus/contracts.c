@@ -46,6 +46,8 @@ struct ContractsState
   int RewardPopupPending;
 } contractsState;
 
+extern int mapContractRulesCount;
+
 #if DEBUG
 //--------------------------------------------------------------------------
 RaidsContract_t* contractsGetRerollContract(void)
@@ -84,22 +86,23 @@ int contractsIsContractExpired(RaidsContract_t* contract)
 }
 
 //--------------------------------------------------------------------------
-int contractsGetMapMissionType(CustomMapDef_t* def)
+int contractsReadMapExtraData(CustomMapDef_t* def, struct RaidsCustomMapExtraData* extra)
 {
   if (!def || !PATCH_INTEROP || !PATCH_INTEROP->ReadCustomMapExtraData
       || def->ForcedCustomModeId != CUSTOM_MODE_RAIDS || !(def->CustomModeExtraDataMask & (1 << CUSTOM_MODE_RAIDS)))
-    return -1;
+    return 0;
 
-  // read only the compatibility header, not the full map data
-  struct {
-    int Version;
-    int MissionType;
-  } header;
-  if (PATCH_INTEROP->ReadCustomMapExtraData(def->Filename, &header, sizeof(header), CUSTOM_MODE_RAIDS) != sizeof(header)
-      || header.Version != RAIDS_VERSION)
-    return -1;
+  // the fixed header includes the enabled contract rule count
+  return PATCH_INTEROP->ReadCustomMapExtraData(def->Filename, extra, sizeof(*extra), CUSTOM_MODE_RAIDS) == sizeof(*extra)
+    && extra->RaidsVersion == RAIDS_VERSION
+    && extra->MissionType >= RAIDS_MISSION_HUB && extra->MissionType <= RAIDS_MISSION_MINIGAME;
+}
 
-  return header.MissionType;
+//--------------------------------------------------------------------------
+int contractsGetMapMissionType(CustomMapDef_t* def)
+{
+  struct RaidsCustomMapExtraData extra;
+  return contractsReadMapExtraData(def, &extra) ? extra.MissionType : -1;
 }
 
 //--------------------------------------------------------------------------
@@ -108,8 +111,9 @@ int contractsMapIsCompatible(int index)
   if (!PATCH_INTEROP || !PATCH_INTEROP->GetCustomMapDef)
     return 0;
 
-  int missionType = contractsGetMapMissionType(PATCH_INTEROP->GetCustomMapDef(index));
-  return missionType == RAIDS_MISSION_RAID || missionType == RAIDS_MISSION_OPEN_WORLD;
+  struct RaidsCustomMapExtraData extra;
+  return contractsReadMapExtraData(PATCH_INTEROP->GetCustomMapDef(index), &extra)
+    && extra.ContractRulesCount > 0 && extra.ContractRulesCount <= RAIDS_CONTRACT_MAX_RULES;
 }
 
 //--------------------------------------------------------------------------
@@ -128,7 +132,7 @@ void contractsRefreshMaps(void)
   if (!contractsState.Maps)
     return;
 
-  // the browser includes raids and open worlds with matching extra-data versions
+  // include only compatible maps with enabled contract rules
   int i;
   for (i = 0; i < count; ++i) {
     if (contractsMapIsCompatible(i))
@@ -178,6 +182,8 @@ void contractsSelectMap(int direction)
 
   // remember the selection before requesting its board
   contractsState.MissionType = contractsGetMapMissionType(def);
+  if (contractsState.MissionType == RAIDS_MISSION_MINIGAME)
+    contractsState.Difficulty = 0;
   contractsSaveBoard(def);
   bankSelectContractMap(def ? def->Filename : NULL, contractsState.Difficulty, 0);
 }
@@ -185,7 +191,8 @@ void contractsSelectMap(int direction)
 //--------------------------------------------------------------------------
 void contractsOpen(void)
 {
-  if (!MapConfig.State || shouldCloseMenu() || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE)
+  if (!MapConfig.State || (!isOnHubWorld() && !mapContractRulesCount)
+      || shouldCloseMenu() || MapConfig.State->MenuOpen != RAIDS_CUSTOM_MENU_NONE)
     return;
 
   MapConfig.State->MenuOpen = RAIDS_CUSTOM_MENU_CONTRACTS;
@@ -280,7 +287,7 @@ void contractsDrawMapTabs(Window_t* window)
       menuDrawSelection(&tab, 0, 0, tab.Width, tab.Height, 1);
     menuDrawFittedText(&tab, 6, 4, tab.Width - 12, 0.7, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
     menuDrawFittedText(&tab, 6, 18, tab.Width - 12, 0.5, RAIDS_MENU_SECONDARY_COLOR,
-      def->Subsort / 10000 == RAIDS_MISSION_RAID ? "Raid" : "Planet", TEXT_ALIGN_TOPLEFT);
+      levelselectGetMissionTypeName(def->Subsort / 10000), TEXT_ALIGN_TOPLEFT);
   }
 
   if (contractsState.MapTabOffset > 0)
@@ -489,7 +496,8 @@ void contractsDrawHud(float x, float y)
   struct RaidsState* state = MapConfig.State;
   if (!state || !isInGame() || gameHasEnded())
     return;
-  if (state->MissionType != RAIDS_MISSION_RAID && state->MissionType != RAIDS_MISSION_OPEN_WORLD)
+  if (state->MissionType != RAIDS_MISSION_RAID && state->MissionType != RAIDS_MISSION_OPEN_WORLD
+      && state->MissionType != RAIDS_MISSION_MINIGAME)
     return;
   if (state->Settings && !(state->Settings->Flags & RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS))
     return;
@@ -731,12 +739,12 @@ void contractsFrameTick(void)
       mapTabs.Height - RAIDS_MENU_SHADOW_OFFSET, RAIDS_MENU_OPTION_COLOR);
     menuDrawFittedText(&mapTabs, 8, 4, mapTabs.Width - 16, 0.8, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
     menuDrawFittedText(&mapTabs, 8, 18, mapTabs.Width - 16, 0.5, RAIDS_MENU_SECONDARY_COLOR,
-      contractsState.MissionType == RAIDS_MISSION_RAID ? "Raid" : "Planet", TEXT_ALIGN_TOPLEFT);
+      levelselectGetMissionTypeName(contractsState.MissionType), TEXT_ALIGN_TOPLEFT);
   }
 
   // draw a loading state or one card for each board slot
   windowCreateFrom(&body, &window, 8, bodyY, window.Width - 16, bodyHeight, TEXT_ALIGN_TOPLEFT);
-  char* bodyStatus = noMaps ? "No compatible maps"
+  char* bodyStatus = noMaps ? "No maps with contracts"
     : !bankGetHasAccount() || !bankGetHasContracts() ? "Loading contracts..." : NULL;
   if (bodyStatus) {
     menuDrawShadowedBox(&body, 0, body.Height/2 - 14, body.Width - RAIDS_MENU_SHADOW_OFFSET, 28, RAIDS_MENU_OPTION_COLOR);

@@ -50,6 +50,7 @@ typedef struct LevelselectDrawState
   };
 } LevelselectDrawState_t;
 
+char* levelselectGetMissionTypeName(int missionType);
 void levelselectOpen(void);
 void levelselectClose(void);
 void levelselectFrameTick(void);

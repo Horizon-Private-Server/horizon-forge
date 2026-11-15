@@ -144,7 +144,7 @@ int bankContractsIsPendingPage(void)
 int bankContractsReadyForMap(void)
 {
   return MapConfig.State && MapConfig.State->CurrentMapDef && bankGetHasContracts()
-    && !isOnHubWorld() && !bankContractsIsPendingPage()
+    && !isOnHubWorld() && mapContractRulesCount > 0 && !bankContractsIsPendingPage()
     && strncmp(bankLocalBank.ContractPage.MapFilename, MapConfig.State->CurrentMapDef->Filename, 64) == 0;
 }
 
@@ -304,6 +304,7 @@ int bankPublishContractRules(char* filename)
   int length = PATCH_INTEROP->ReadCustomMapExtraData(filename, buffer, sizeof(buffer), CUSTOM_MODE_RAIDS);
   struct RaidsCustomMapExtraData* extra = (struct RaidsCustomMapExtraData*)buffer;
   if (length < (int)sizeof(*extra) || extra->RaidsVersion != RAIDS_VERSION
+      || extra->MissionType < RAIDS_MISSION_HUB || extra->MissionType > RAIDS_MISSION_MINIGAME
       || extra->ContractRulesCount > RAIDS_CONTRACT_MAX_RULES
       || extra->ContractRulesOffset < sizeof(*extra) || (extra->ContractRulesOffset & 3)
       || extra->ContractRulesOffset > length)
@@ -885,7 +886,7 @@ void bankContractsTick(void)
     bankSendContractAction(NULL, RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS);
   }
 
-  // select the loaded map when entering a raid or open world
+  // select empty maps too so old boards and server rules are cleared
   if (!bankContracts.Initialized && MapConfig.State->CurrentMapDef && !isOnHubWorld()) {
     bankSelectContractMap(MapConfig.State->CurrentMapDef->Filename, MapConfig.State->DifficultyStars, 0);
     bankContracts.Initialized = 1;

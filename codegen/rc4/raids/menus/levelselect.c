@@ -39,6 +39,7 @@ char* levelselectMissionTypes[] = {
   [RAIDS_MISSION_HUB] "Hub",
   [RAIDS_MISSION_OPEN_WORLD] "Planet",
   [RAIDS_MISSION_RAID] "Raid",
+  [RAIDS_MISSION_MINIGAME] "Minigame",
 };
 
 //--------------------------------------------------------------------------
@@ -261,7 +262,7 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
 //--------------------------------------------------------------------------
 char* levelselectGetMissionTypeName(int missionType)
 {
-  if (missionType < RAIDS_MISSION_HUB || missionType > RAIDS_MISSION_RAID) return "Unknown";
+  if (missionType < RAIDS_MISSION_HUB || missionType > RAIDS_MISSION_MINIGAME) return "Unknown";
   return levelselectMissionTypes[missionType];
 }
 
@@ -576,10 +577,12 @@ void levelselectHandleInput(void)
   // handle input
   int previousSelection = levelselectDrawState.SelectedIdx;
   int previousDifficulty = levelselectDrawState.SelectedDifficulty;
-  if (padGetButtonDown(0, PAD_LEFT) > 0) {                                                      // NAV LEFT
+  int canSelectDifficulty = levelselectDrawState.SelectedMapDef
+    && levelselectDrawState.SelectedMapExtraData.MissionType == RAIDS_MISSION_RAID;
+  if (canSelectDifficulty && padGetButtonDown(0, PAD_LEFT) > 0) {                                                      // NAV LEFT
     levelselectDrawState.SelectedDifficulty = (levelselectDrawState.SelectedDifficulty-1) % RAIDS_DIFFICULTY_COUNT;
     if (levelselectDrawState.SelectedDifficulty < 0) levelselectDrawState.SelectedDifficulty = RAIDS_DIFFICULTY_COUNT - 1;
-  } else if (padGetButtonDown(0, PAD_RIGHT) > 0) {                                              // NAV RIGHT
+  } else if (canSelectDifficulty && padGetButtonDown(0, PAD_RIGHT) > 0) {                                              // NAV RIGHT
     levelselectDrawState.SelectedDifficulty = (levelselectDrawState.SelectedDifficulty+1) % RAIDS_DIFFICULTY_COUNT;
   } else if (levelselectDrawState.NumPlanets > 0 && padGetButtonDown(0, PAD_DOWN) > 0) {                       // NAV DOWN
     levelselectDrawState.SelectedIdx = (levelselectDrawState.SelectedIdx+1) % levelselectDrawState.NumPlanets;

@@ -28,7 +28,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     {
         Hub,
         OpenWorld,
-        Raid
+        Raid,
+        Minigame = 3
     }
 
     public override DLCustomModeIds CustomMode => DLCustomModeIds.Raids;
@@ -181,7 +182,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var srcFolder = Path.Combine(buildFolder, FolderNames.CodeBuildSrcFolder);
         var includeFolder = Path.Combine(buildFolder, FolderNames.CodeBuildIncludeFolder);
         var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled);
-        var hasPartyOverlay = MissionType == RAIDS_MISSION_TYPES.Hub || MissionType == RAIDS_MISSION_TYPES.OpenWorld;
+        var hasPartyOverlay = MissionType == RAIDS_MISSION_TYPES.Hub || MissionType == RAIDS_MISSION_TYPES.OpenWorld || MissionType == RAIDS_MISSION_TYPES.Minigame;
 
         state.SeparateCodeFile = true;
 

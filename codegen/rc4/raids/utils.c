@@ -180,13 +180,19 @@ int missionIsComplete(void)
 //--------------------------------------------------------------------------
 int missionIsActive(void)
 {
-  return !isOnHubWorld() && !hasPendingWorldHop() && MapConfig.State && MapConfig.State->MissionStatus == RAIDS_MISSION_ACTIVE;
+  return !isOnHubWorld() && !missionIsMinigame() && !hasPendingWorldHop() && MapConfig.State && MapConfig.State->MissionStatus == RAIDS_MISSION_ACTIVE;
 }
 
 //--------------------------------------------------------------------------
 int missionIsBossRaid(void)
 {
   return MapConfig.State && MapConfig.State->MissionType == RAIDS_MISSION_RAID;
+}
+
+//--------------------------------------------------------------------------
+int missionIsMinigame(void)
+{
+  return MapConfig.State && MapConfig.State->MissionType == RAIDS_MISSION_MINIGAME;
 }
 
 //--------------------------------------------------------------------------

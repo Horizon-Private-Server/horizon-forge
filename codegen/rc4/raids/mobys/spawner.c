@@ -708,8 +708,8 @@ void spawnerUpdate(Moby* moby)
     return;
   }
 
-  // only allow during active mission or if on hub world
-  if (!missionIsActive() && !isOnHubWorld()) return;
+  // allow map-controlled encounters on hubs and minigames
+  if (!missionIsActive() && !isOnHubWorld() && !missionIsMinigame()) return;
   if (moby->State != SPAWNER_STATE_ACTIVATED) return;
 
   // update closest player dist

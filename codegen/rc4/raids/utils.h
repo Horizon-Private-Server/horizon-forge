@@ -44,6 +44,7 @@ void restoreInputAfterMenu(void);
 int missionIsFailed(void);
 int missionIsComplete(void);
 int missionIsActive(void);
+int missionIsMinigame(void);
 int missionIsBossRaid(void);
 int missionIsOpenWorld(void);
 
