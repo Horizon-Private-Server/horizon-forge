@@ -29,6 +29,13 @@
 #define ANNOUNCERS_DIALOG_QUIET_MS         (5 * TIME_SECOND)
 #define ANNOUNCERS_COMBAT_WINDOW_MS        (8 * TIME_SECOND)
 #define ANNOUNCERS_EVENT_LIFETIME_MS       (12 * TIME_SECOND)
+#define ANNOUNCERS_CHECKPOINT_LIFETIME_MS  (45 * TIME_SECOND)
+#define ANNOUNCERS_HEALTH_GAP_MS           (15 * TIME_SECOND)
+#define ANNOUNCERS_CHECKPOINT_MIN_GAP_MS   (20 * TIME_SECOND)
+#define ANNOUNCERS_CHECKPOINT_MAX_GAP_MS   (30 * TIME_SECOND)
+#define ANNOUNCERS_FLAVOR_MIN_GAP_MS       (60 * TIME_SECOND)
+#define ANNOUNCERS_FLAVOR_MAX_GAP_MS       (90 * TIME_SECOND)
+#define ANNOUNCERS_BANTER_FOLLOWUP_MS      (10 * TIME_SECOND)
 #define ANNOUNCERS_BUSY_RETRY_MS           (8 * TIME_SECOND)
 #define ANNOUNCERS_KILL_CHANCE             (5)
 #define ANNOUNCERS_STREAK_KILLS            (5)
@@ -46,6 +53,7 @@ enum AnnouncerCategory
   ANNOUNCER_STREAK,
   ANNOUNCER_KILL,
   ANNOUNCER_BANTER,
+  ANNOUNCER_DEFEAT,
   ANNOUNCER_CATEGORY_COUNT
 };
 
@@ -65,6 +73,7 @@ struct AnnouncerExchange
   u8 Count;
   u8 LandstalkerOnly;
   short DialogIds[ANNOUNCERS_MAX_DIALOGS];
+  int FollowupDelayMs;
 };
 
 // play each exchange in dialog order
@@ -122,8 +131,10 @@ const struct AnnouncerExchange announcerExchanges[] = {
   { ANNOUNCER_CHECKPOINT, 1, 0, { DIALOG_ID_DALLAS_LADIES_AND_GENTLEMEN_THAT_WAS_A_CLOSE_ONE } },
 
   // idle banter
-  { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_PARENTS_WITH_IMPRESSIONABLE_CHILDREN_MAY_WANT_TO_TURN } },
-  { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_JUANITA_CHILDREN_WITH_IMPRESSIONABLE_PARENTS_MAY_WANT_TO_PRETEND } },
+  { ANNOUNCER_BANTER, 2, 0, {
+    DIALOG_ID_DALLAS_PARENTS_WITH_IMPRESSIONABLE_CHILDREN_MAY_WANT_TO_TURN,
+    DIALOG_ID_JUANITA_CHILDREN_WITH_IMPRESSIONABLE_PARENTS_MAY_WANT_TO_PRETEND
+  }, ANNOUNCERS_BANTER_FOLLOWUP_MS },
   { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_YOU_KNOW_SOMETIMES_I_THINK_I_SHOULD_HAVE } },
   { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_REMEMBER_DONT_TRY_ANY_OF_THIS_AT_HOME } },
   { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_DONT_FORGET_TO_ORDER_THE_DREADZONE_HOME_GAME } },
@@ -135,7 +146,7 @@ const struct AnnouncerExchange announcerExchanges[] = {
   { ANNOUNCER_BANTER, 2, 0, {
     DIALOG_ID_DALLAS_I_GOTTA_TELL_YOU_JUANITA_I_DONT_THINK,
     DIALOG_ID_DALLAS_ON_SECOND_THOUGHT_THIS_PLACE_WOULDNT_BE_HALF
-  } },
+  }, ANNOUNCERS_BANTER_FOLLOWUP_MS },
   { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_JUANITA_WHATS_THAT_SMELL_ARE_YOU_POURING_ACID } },
   { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_THEY_SAY_WAR_IS_HELL_JUANITA_BUT_WHERE } },
   { ANNOUNCER_BANTER, 1, 0, { DIALOG_ID_DALLAS_THIS_GUY_NEEDS_A_CATCHY_LITTLE_KIND } },
@@ -167,6 +178,9 @@ const struct AnnouncerExchange announcerExchanges[] = {
     DIALOG_ID_DALLAS_HE_SURVIVED_SIMPLY_UNBELIEVABLE_ILL_TELL_YOU_JUANITA,
     DIALOG_ID_JUANITA_DONT_FORGET_DALLAS_THE_AVERAGE_LIFE_EXPECTANCY
   } },
+
+  // mission failed
+  { ANNOUNCER_DEFEAT, 1, 0, { DIALOG_ID_DALLAS_OH_MISSION_FAILED } },
 };
 
 #define ANNOUNCERS_EXCHANGE_COUNT ((int)(sizeof(announcerExchanges) / sizeof(announcerExchanges[0])))
@@ -209,6 +223,9 @@ struct AnnouncerState
   int MapLoadTime;
   int LastMissionStatus;
   int NextAt[ANNOUNCER_COOLDOWN_COUNT];
+  int NextHealthAt;
+  int NextCheckpointAt;
+  int NextFlavorAt;
   int LastTickTime;
   int DialogQuietUntil;
   int LastCombatTime;
@@ -251,7 +268,7 @@ int announcersAvailable(void)
 {
   return announcerState.Initialized && MapConfig.State && MapConfig.ClientsReady
     && isInGame() && !gameHasEnded() && !isOnHubWorld() && !hasPendingWorldHop()
-    && !missionIsFailed() && (missionIsOpenWorld() || missionIsBossRaid());
+    && (missionIsOpenWorld() || missionIsBossRaid());
 }
 
 //--------------------------------------------------------------------------
@@ -262,11 +279,36 @@ int announcersEnabled(void)
 }
 
 //--------------------------------------------------------------------------
+int announcersIsMissionResult(int category)
+{
+  return category == ANNOUNCER_VICTORY || category == ANNOUNCER_DEFEAT;
+}
+
+//--------------------------------------------------------------------------
+int announcersPacingReady(int category, int now)
+{
+  if (announcersIsMissionResult(category)) return 1;
+  if (category == ANNOUNCER_DEATH || category == ANNOUNCER_LOW_HEALTH)
+    return announcersTimeReached(now, announcerState.NextHealthAt);
+  if (category == ANNOUNCER_CHECKPOINT)
+    return announcersTimeReached(now, announcerState.NextCheckpointAt);
+  return announcersTimeReached(now, announcerState.NextFlavorAt);
+}
+
+//--------------------------------------------------------------------------
 void announcersDelayCategory(int category)
 {
   int cooldown = announcersCooldownForCategory(category);
   announcerState.NextAt[cooldown] = gameGetTime()
     + randRangeInt(ANNOUNCERS_MIN_SILENCE_MS, ANNOUNCERS_MAX_SILENCE_MS);
+
+  // every exchange leaves silence before another category can speak
+  int now = gameGetTime();
+  announcerState.NextHealthAt = now + ANNOUNCERS_HEALTH_GAP_MS;
+  announcerState.NextCheckpointAt = now
+    + randRangeInt(ANNOUNCERS_CHECKPOINT_MIN_GAP_MS, ANNOUNCERS_CHECKPOINT_MAX_GAP_MS);
+  announcerState.NextFlavorAt = now
+    + randRangeInt(ANNOUNCERS_FLAVOR_MIN_GAP_MS, ANNOUNCERS_FLAVOR_MAX_GAP_MS);
 }
 
 //--------------------------------------------------------------------------
@@ -300,7 +342,20 @@ void announcersBeforeDialog(void)
 {
   // give map dialog priority unless this is our own playback call
   if (announcerState.Initialized && !announcerState.StartingPlayback) {
-    announcersCancel();
+    if (announcerState.ActiveExchange >= 0
+        && (announcersIsMissionResult(announcerExchanges[announcerState.ActiveExchange].Category)
+          || announcerExchanges[announcerState.ActiveExchange].FollowupDelayMs > 0)) {
+      // preserve linked follow-ups and mission results through map dialog
+      if (announcerState.DialogHandle >= 0 && !dialogIsPlaying(announcerState.DialogHandle)) {
+        ++announcerState.DialogIndex;
+        announcerState.WaitingSince = gameGetTime()
+          + announcerExchanges[announcerState.ActiveExchange].FollowupDelayMs;
+      }
+      dialogStop(announcerState.DialogHandle, 0);
+      announcerState.DialogHandle = -1;
+    } else {
+      announcersCancel();
+    }
     announcerState.DialogQuietUntil = gameGetTime() + ANNOUNCERS_DIALOG_QUIET_MS;
   }
 }
@@ -377,6 +432,9 @@ int announcersUpdateContext(void)
       announcerState.NextAt[i] = gameGetTime() + (initial ? ANNOUNCERS_INITIAL_DELAY_MS
         : randRangeInt(ANNOUNCERS_MIN_SILENCE_MS, ANNOUNCERS_MAX_SILENCE_MS));
 
+    announcerState.NextHealthAt = announcerState.NextCheckpointAt = announcerState.NextFlavorAt
+      = gameGetTime() + ANNOUNCERS_INITIAL_DELAY_MS;
+
     // take fresh player baselines
     for (i = 0; i < GAME_MAX_PLAYERS; ++i)
       announcersObservePlayer(i);
@@ -403,6 +461,14 @@ void announcersUpdateTiming(void)
     if (announcersTimeReached(now, announcerState.DialogQuietUntil))
       elapsed = (u32)announcerState.DialogQuietUntil - (u32)previous;
   }
+
+  // pause shared pacing while speech or menus block commentary
+  if (!announcersTimeReached(previous, announcerState.NextHealthAt))
+    announcerState.NextHealthAt = (u32)announcerState.NextHealthAt + elapsed;
+  if (!announcersTimeReached(previous, announcerState.NextCheckpointAt))
+    announcerState.NextCheckpointAt = (u32)announcerState.NextCheckpointAt + elapsed;
+  if (!announcersTimeReached(previous, announcerState.NextFlavorAt))
+    announcerState.NextFlavorAt = (u32)announcerState.NextFlavorAt + elapsed;
 
   // pause unexpired cooldowns while speech or menus block commentary
   int i;
@@ -523,13 +589,16 @@ int announcersReactionValid(int category)
   struct AnnouncerReaction* reaction = &announcerState.Reactions[category];
   if (!reaction->Pending) return 0;
   if (category == ANNOUNCER_VICTORY) return missionIsComplete();
+  if (category == ANNOUNCER_DEFEAT) return missionIsFailed();
   if (!missionIsActive()) return 0;
 
   // expire reactions before they become stale
   u32 age = (u32)gameGetTime() - (u32)reaction->Time;
   if ((category == ANNOUNCER_KILL || category == ANNOUNCER_STREAK) && age > ANNOUNCERS_COMBAT_WINDOW_MS)
     return 0;
-  if ((category == ANNOUNCER_DEATH || category == ANNOUNCER_CHECKPOINT) && age > ANNOUNCERS_EVENT_LIFETIME_MS)
+  if (category == ANNOUNCER_DEATH && age > ANNOUNCERS_EVENT_LIFETIME_MS)
+    return 0;
+  if (category == ANNOUNCER_CHECKPOINT && age > ANNOUNCERS_CHECKPOINT_LIFETIME_MS)
     return 0;
   if (category == ANNOUNCER_BANTER
       && (u32)gameGetTime() - (u32)announcerState.LastCombatTime < ANNOUNCERS_COMBAT_WINDOW_MS)
@@ -578,6 +647,10 @@ void announcersBeginExchange(int exchange)
 //--------------------------------------------------------------------------
 void announcersAcceptExchange(int exchange)
 {
+  // mission results replace incidental commentary immediately
+  if (announcersIsMissionResult(announcerExchanges[exchange].Category))
+    announcersCancel();
+
   if (announcerState.ActiveExchange < 0) {
     announcersBeginExchange(exchange);
   } else {
@@ -608,9 +681,10 @@ int announcersOnExchangeRemote(void* connection, void* data)
   if (!announcersUpdateContext() || (s32)(msg.Sequence - announcerState.Sequence) <= 0)
     return sizeof(msg);
 
-  // discard late combat commentary after mission completion
+  // discard late incidental commentary after the mission ends
   announcerState.Sequence = msg.Sequence;
-  if (missionIsComplete() && announcerExchanges[msg.Exchange].Category != ANNOUNCER_VICTORY)
+  if ((missionIsComplete() || missionIsFailed())
+      && !announcersIsMissionResult(announcerExchanges[msg.Exchange].Category))
     return sizeof(msg);
 
   // apply the host's selection
@@ -635,7 +709,7 @@ void announcersPlaybackTick(void)
     int exchange = announcerState.QueuedExchange;
     announcerState.QueuedExchange = -1;
     if ((u32)now - (u32)announcerState.QueuedAt <= ANNOUNCERS_BUSY_RETRY_MS
-        && (!missionIsComplete() || announcerExchanges[exchange].Category == ANNOUNCER_VICTORY))
+        && (missionIsActive() || announcersIsMissionResult(announcerExchanges[exchange].Category)))
       announcersBeginExchange(exchange);
   }
   if (announcerState.ActiveExchange < 0) return;
@@ -647,7 +721,7 @@ void announcersPlaybackTick(void)
 
     announcerState.DialogHandle = -1;
     ++announcerState.DialogIndex;
-    announcerState.WaitingSince = now;
+    announcerState.WaitingSince = now + exchange->FollowupDelayMs;
   }
 
   // finish after the last clip or a busy timeout
@@ -655,7 +729,10 @@ void announcersPlaybackTick(void)
     announcersFinish();
     return;
   }
-  if ((u32)now - (u32)announcerState.WaitingSince > ANNOUNCERS_BUSY_RETRY_MS) {
+  // intentional pauses do not spend the busy retry window
+  if (!announcersTimeReached(now, announcerState.WaitingSince)) return;
+  if (!announcersIsMissionResult(exchange->Category) && exchange->FollowupDelayMs == 0
+      && (u32)now - (u32)announcerState.WaitingSince > ANNOUNCERS_BUSY_RETRY_MS) {
     announcersFinish();
     return;
   }
@@ -688,7 +765,7 @@ void announcersSchedule(void)
     }
     int cooldown = announcersCooldownForCategory(i);
     int ready = announcersTimeReached(now, announcerState.NextAt[cooldown]);
-    if (selected < 0 && (ready || i == ANNOUNCER_VICTORY))
+    if (selected < 0 && (ready || announcersIsMissionResult(i)) && announcersPacingReady(i, now))
       selected = i;
   }
 
@@ -696,7 +773,7 @@ void announcersSchedule(void)
       || !announcersTimeReached(now, announcerState.DialogQuietUntil)) return;
 
   // fill quiet stretches with banter
-  if (selected < 0 && banterReady && missionIsActive()
+  if (selected < 0 && banterReady && announcersPacingReady(ANNOUNCER_BANTER, now) && missionIsActive()
       && (u32)now - (u32)announcerState.LastCombatTime >= ANNOUNCERS_COMBAT_WINDOW_MS) {
     announcersQueue(ANNOUNCER_BANTER, -1, 0);
     selected = ANNOUNCER_BANTER;
@@ -748,7 +825,9 @@ void announcersTick(void)
 
     if (MapConfig.State->MissionStatus != announcerState.LastMissionStatus) {
       memset(announcerState.Reactions, 0, sizeof(announcerState.Reactions));
+      if (missionIsComplete() || missionIsFailed()) announcersCancel();
       if (missionIsComplete()) announcersQueue(ANNOUNCER_VICTORY, -1, 0);
+      if (missionIsFailed()) announcersQueue(ANNOUNCER_DEFEAT, -1, 0);
       announcerState.LastMissionStatus = MapConfig.State->MissionStatus;
     }
   }
