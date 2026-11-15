@@ -314,19 +314,20 @@ void spawnerRequestSpawn(Moby* moby, struct MobCreateArgs* args)
   int idx = spawnerSpawnRequestsCount;
   float despawnRadius = spawnerGetDespawnRadius(moby);
 
+  // replace this spawner's pending request even when the queue is full
+  int j;
+  for (j = 0; j < spawnerSpawnRequestsCount; ++j) {
+    if (spawnerSpawnRequests[j].Spawner == moby) {
+      idx = j;
+      break;
+    }
+  }
+
   // should iterate requests and replace the spawner the furthest from any player
   if (idx >= SPAWNER_MAX_SPAWN_REQUESTS) {
     for (idx = 0; idx < SPAWNER_MAX_SPAWN_REQUESTS; ++idx) {
       if (!spawnerIsPointNearPlayer(spawnerSpawnRequests[idx].SpawnArgs.Position, despawnRadius*0.8))
         break;
-    }
-  } else {
-    int j;
-    for (j = 0; j < spawnerSpawnRequestsCount; ++j) {
-      if (spawnerSpawnRequests[j].Spawner == moby) {
-        idx = j;
-        break;
-      }
     }
   }
 
@@ -1345,6 +1346,18 @@ void spawnerStart(void)
       pvars->State.NumAlive[mobCreateArgs.Userdata]++;
       pvars->State.NumTotalAlive++;
       DLOG(moby, "spawned %d\n", gameGetTime());
+
+      // end the burst for every mob type once the minimum is reached
+      struct SpawnerSpawnConfig config = spawnerGetConfig(moby);
+      if (config.MinAlive > 0 && pvars->State.NumTotalAlive == config.MinAlive
+          && config.UnderMinSpawnRateMultiplier > 1 && config.SpawnRateMultiplier > 0.000001) {
+        int j;
+        for (j = 0; j < SPAWNER_MAX_MOB_TYPES; ++j) {
+          u32 cooldown = pvars->SpawnableMobParam[j].CooldownTicks / config.SpawnRateMultiplier;
+          if (pvars->State.Cooldown[j] < cooldown)
+            pvars->State.Cooldown[j] = cooldown;
+        }
+      }
 
       // consume savestate after successful spawn
       if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
