@@ -12,6 +12,7 @@
 #include "pathfind.h"
 #include "mobys/spawner.h"
 #include "utils.h"
+#include "common.h"
 #include "shared.h"
 
 void dzstrikerPreUpdate(Moby* moby);
@@ -355,8 +356,8 @@ void dzstrikerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, DZSTRIKER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, DZSTRIKER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, DZSTRIKER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, DZSTRIKER_ACTION_FLINCH);
@@ -521,7 +522,7 @@ int dzstrikerGetPreferredAction(Moby* moby, int * delayTicks)
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
 
     // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
       return DZSTRIKER_ACTION_IDLE;
     }
   }
@@ -795,8 +796,8 @@ void dzstrikerDoAction(Moby* moby)
 		case DZSTRIKER_ACTION_IDLE:
 		{
       int torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE;
-      if (rand(1000) == 1) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_SPIN_GUN;
-      else if (rand(1000) == 1) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT;
+      if (rollChance(0.001f)) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_SPIN_GUN;
+      else if (rollChance(0.001f)) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT;
 
       dzstrikerTransAnim(moby, DZSTRIKER_LEGS_ANIM_IDLE, torsoIdleAnimId, 0);
       dzstrikerStand(moby);

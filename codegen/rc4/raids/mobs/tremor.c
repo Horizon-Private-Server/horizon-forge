@@ -10,6 +10,7 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
 #include "pathfind.h"
 #include "mobys/spawner.h"
@@ -307,8 +308,8 @@ void tremorOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, TREMOR_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, TREMOR_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, TREMOR_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, TREMOR_ACTION_FLINCH);
@@ -446,7 +447,7 @@ int tremorGetPreferredAction(Moby *moby, int *delayTicks)
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
     // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
       return TREMOR_ACTION_IDLE;
     }
   }
@@ -591,7 +592,7 @@ case TREMOR_ACTION_ATTACK:
 		case TREMOR_ACTION_IDLE:
 		{
       if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != TREMOR_ANIM_IDLE && moby->AnimSeqId != TREMOR_ANIM_IDLE_LOOK_AROUND)) {
-			  mobTransAnim(moby, (rand(1000) != 1) ? TREMOR_ANIM_IDLE : TREMOR_ANIM_IDLE_LOOK_AROUND, 0);
+			  mobTransAnim(moby, (!rollChance(0.001f)) ? TREMOR_ANIM_IDLE : TREMOR_ANIM_IDLE_LOOK_AROUND, 0);
       } else {
         mobTransAnim(moby, moby->AnimSeqId, 0);
       }

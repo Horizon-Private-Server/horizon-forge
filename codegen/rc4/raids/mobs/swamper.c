@@ -12,6 +12,7 @@
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
 #include "mobys/spawner.h"
 #include "shared.h"
@@ -281,8 +282,8 @@ void swamperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, SWAMPER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, SWAMPER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, SWAMPER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, SWAMPER_ACTION_FLINCH);
@@ -402,7 +403,7 @@ int swamperGetPreferredAction(Moby *moby, int *delayTicks)
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
     // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
       return SWAMPER_ACTION_IDLE;
     }
   }

@@ -602,7 +602,7 @@ void skillsModifyPlayerCritDamage(struct RaidsPlayerDamageContext* context)
       && player->WeaponHeldId == WEAPON_ID_FUSION_RIFLE && context->WeaponId == WEAPON_ID_FUSION_RIFLE
       && player->Velocity[0] * player->Velocity[0] + player->Velocity[1] * player->Velocity[1] < 0.0001f) {
     float chance = clamp(skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_DEADEYE) / 100.0f, 0, 1);
-    if (chance > 0 && randRange(0, 1) < chance) {
+    if (rollChance(chance)) {
       context->CritMultiplier = 6;
       context->DamageFlags |= RAIDS_DAMAGE_FLAG_SUPER_CRITICAL;
     }

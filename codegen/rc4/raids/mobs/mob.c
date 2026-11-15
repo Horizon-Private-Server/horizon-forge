@@ -22,6 +22,7 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "shared.h"
 #include "gate.h"
 #include "mobys/spawner.h"
@@ -1816,8 +1817,7 @@ void mobTickActionCooldowns(Moby *moby, int actionCount, u32 *actionCooldowns, u
 			{
 				// action is not queued
 				// run probability check
-				float roll = randRange(0, 1);
-				int success = roll < actionConfig->Probability;
+				int success = rollChance(actionConfig->Probability);
 				if (success)
 				{
 					// queue action
@@ -1940,9 +1940,9 @@ void mobHandleFlinch(Moby *moby, struct MobDamageEventArgs *e, int canFlinch, in
 		{
 			mobSetAction(moby, flinchState);
 		}
-		else if (randRange(0, 1) < probability)
+		else if (rollChance(probability))
 		{
-			if (randRange(0, 1) < powerFactor)
+			if (rollChance(powerFactor))
 			{
 				mobSetAction(moby, bigFlinchState);
 			}

@@ -12,6 +12,7 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
 #include "pathfind.h"
 #include "mobys/spawner.h"
@@ -417,7 +418,7 @@ void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 			playDialog(reactorOnReachHalfDamageDialogIds[rand(COUNT_OF(reactorOnReachHalfDamageDialogIds))], 1);
 			reactorVars->HealthLastDialog = newHp;
 		}
-		else if (randRange(0, 1) < probability)
+		else if (rollChance(probability))
 		{
 			reactorPlayDialog(moby, reactorOnDamageDialogIds[rand(COUNT_OF(reactorOnDamageDialogIds))]);
 			reactorVars->HealthLastDialog = newHp;
@@ -912,7 +913,7 @@ void reactorDoAction(Moby *moby)
 		{
 			if (pvars->MobVars.AnimationLooped)
 			{
-				if (rand(5) == 0)
+				if (rollChance(0.2f))
 					reactorPlayDialog(moby, DIALOG_ID_REACTOR_IM_GONNA_SMACK_THAT_STUPID_LOOK_OFF_YOUR_FACE);
 				nextAnimId = REACTOR_ANIM_SQUAT_PREPARE_FOR_DASH_FOOT_RUB_GROUND;
 			}
@@ -1091,7 +1092,7 @@ void reactorDoAction(Moby *moby)
 
 		if (!pvars->MobVars.CurrentActionForTicks)
 		{
-			if (rand(5) == 0)
+			if (rollChance(0.2f))
 				reactorPlayDialog(moby, DIALOG_ID_REACTOR_DODGE_THIS);
 			nextAnimId = REACTOR_ANIM_PREPPING_TWO_HAND_PULSE;
 		}
@@ -1190,7 +1191,7 @@ void reactorDoSmashDamage(Moby *moby, float radius, float amount, int damageFlag
 		}
 	}
 
-	if (hitPlayerFull && rand(5) == 0)
+	if (hitPlayerFull && rollChance(0.2f))
 	{
 		reactorPlayDialog(moby, reactorOnDamagePlayerDialogIds[rand(COUNT_OF(reactorOnDamagePlayerDialogIds))]);
 	}
@@ -1208,7 +1209,7 @@ void reactorDoChargeDamage(Moby *moby, float radius, float amount, int damageFla
 
 	if (mobDoSweepDamage(moby, moby, reactorVars->LastHipsPosition, &m[12], 1.0, radius * 2.0, amount, damageFlags, friendlyFire, 0, 0) & MOB_DO_DAMAGE_HIT_FLAG_HIT_PLAYER)
 	{
-		if (rand(5) == 0)
+		if (rollChance(0.2f))
 		{
 			reactorPlayDialog(moby, reactorOnDamagePlayerDialogIds[rand(COUNT_OF(reactorOnDamagePlayerDialogIds))]);
 		}
@@ -1227,7 +1228,7 @@ void reactorDoDamage(Moby *moby, float radius, float amount, int damageFlags, in
 
 	if (mobDoSweepDamage(moby, moby, reactorVars->LastRightHandPosition, &m[12], 1.0, radius, amount, damageFlags, friendlyFire, 1, 0) & MOB_DO_DAMAGE_HIT_FLAG_HIT_PLAYER)
 	{
-		if (rand(5) == 0)
+		if (rollChance(0.2f))
 		{
 			reactorPlayDialog(moby, reactorOnDamagePlayerDialogIds[rand(COUNT_OF(reactorOnDamagePlayerDialogIds))]);
 		}

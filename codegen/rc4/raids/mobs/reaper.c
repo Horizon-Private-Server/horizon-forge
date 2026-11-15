@@ -14,6 +14,7 @@
 #include "mobys/spawner.h"
 #include "shared.h"
 #include "utils.h"
+#include "common.h"
 
 void reaperResetActionCooldownTicks(Moby *moby, enum ReaperAttackActions action);
 int reaperGetActionReady(Moby *moby, enum ReaperAttackActions action);
@@ -278,8 +279,8 @@ void reaperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, REAPER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, REAPER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, REAPER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, REAPER_ACTION_FLINCH);
@@ -432,7 +433,7 @@ int reaperGetPreferredAction(Moby *moby, int *delayTicks)
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
     // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
       return REAPER_ACTION_IDLE;
     }
   }

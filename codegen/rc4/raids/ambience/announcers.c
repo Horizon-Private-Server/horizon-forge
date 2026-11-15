@@ -511,7 +511,7 @@ void announcersOnMobKilled(int playerId, int source)
     announcerState.Reactions[ANNOUNCER_KILL].Pending = 0;
   } else if (announcerState.ActiveExchange < 0
       && announcersTimeReached(now, announcerState.NextAt[ANNOUNCER_COOLDOWN_COMBAT])
-      && !announcerState.Reactions[ANNOUNCER_KILL].Pending && rand(ANNOUNCERS_KILL_CHANCE) == 0) {
+      && !announcerState.Reactions[ANNOUNCER_KILL].Pending && rollChance(1.0f / ANNOUNCERS_KILL_CHANCE)) {
     announcersQueue(ANNOUNCER_KILL, playerId, 0);
   }
 }

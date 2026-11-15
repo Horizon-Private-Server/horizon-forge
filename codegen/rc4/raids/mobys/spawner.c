@@ -32,6 +32,7 @@
 #include <libdl/utils.h>
 #include <libdl/random.h>
 #include "utils.h"
+#include "common.h"
 #include "shared.h"
 #include "mobys/spawner.h"
 #include "mobs/mob.h"
@@ -522,7 +523,7 @@ int spawnerSpawnRandom(Moby* moby)
   if (pvars->State.Cooldown[spawnerMobIdx] > 0)
     return 0;
 
-  if (randRange(0, 1) > mobParams->Probability)
+  if (!rollChance(mobParams->Probability))
     return 0;
 
   // spawn
@@ -1220,7 +1221,7 @@ void spawnerStart(void)
 
     // check priority
     float priority = (pvars->State.ClosestPlayerDistSqr - spawnerMinClosestDistToPlayerSqr) / ((spawnerMaxClosestDistToPlayerSqr-spawnerMinClosestDistToPlayerSqr) + 1);
-    int spawn = !restrictSpawning || randRange(0, 1) >= priority;
+    int spawn = !restrictSpawning || rollChance(1.0f - priority);
     if (!spawn) {
       DLOG(request->Spawner, "spawn %d failed, spawn restricted and low priority (%f of [%f - %f] => priority:%f)\n"
       , mobCreateArgs.Userdata

@@ -27,6 +27,7 @@
 #include "pathfind.h"
 #include "mobys/spawner.h"
 #include "utils.h"
+#include "common.h"
 #include "shared.h"
 
 #if DEBUG
@@ -541,7 +542,7 @@ int npcGetPreferredAction(Moby* moby, int * delayTicks)
     float dist = vector_length(t);
     
     // idle if near target or randomly
-    if (dist < pvars->Mob.MobVars.Config.AttackRadius || rand(10007) == 0) {
+    if (dist < pvars->Mob.MobVars.Config.AttackRadius || rollChance(1.0f / 10007.0f)) {
       return NPC_ACTION_IDLE;
     }
   }

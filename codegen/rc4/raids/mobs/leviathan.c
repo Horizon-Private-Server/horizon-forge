@@ -11,6 +11,7 @@
 #include "mobs/mob.h"
 #include "laserbeam.h"
 #include "maputils.h"
+#include "common.h"
 #include "pathfind.h"
 #include "mobys/spawner.h"
 #include "shared.h"
@@ -575,7 +576,7 @@ int leviathanGetPreferredAction(Moby *moby, int *delayTicks)
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
     // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
       return LEVIATHAN_ACTION_IDLE;
     }
   }
@@ -1317,7 +1318,7 @@ int leviathanShouldChase(Moby *moby)
 		return 0;
 	if (leviathanIsAggressive(moby))
 		return 1;
-	if (!chase && rand(101))
+	if (!chase && !rollChance(1.0f / 101.0f))
 		return 0;
 
 	// get distance to target
