@@ -599,7 +599,7 @@
         "Name": "Voicebox",
         "DataType": "MobyRef",
         "Offset": 164,
-        "Tooltip": "Optional voicebox that drives the Talking animation while its state is Playing. The NPC keeps facing its target and resumes its normal behavior when playback ends."
+        "Tooltip": "Optional voicebox that drives the Talking animation while its state is Playing. Local Only voiceboxes automatically start while the local player is within the NPC's Interact Range and finish their current line when the player leaves. Synced voiceboxes remain controller-driven. The NPC keeps facing its target and resumes its normal behavior when playback ends."
       },
       {
         "Name": "Dialogue",
@@ -629,7 +629,7 @@
           "Synced - Host": 1,
           "Synced - First Interactor": 2
         },
-        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they leave range, die, or disconnect. The host commits all shared changes. While a dialogue sequence is active, the NPC faces the local player, host, or first interactor according to this mode."
+        "Tooltip": "Local gives each player an independent conversation, ideal for hub vendors. Synced - Host shares progress and allows only the host to interact. Synced - First Interactor shares progress and lets the first player to submit control the conversation until they leave range, die, or disconnect. The host commits all shared changes. The NPC's Interact Range activates dialogue targeting and local speech independently of the camera. Idle and Looking at Target states automatically switch according to whether a nearby target exists. Camera angle and visibility only control the dialogue HUD and its input."
       },
       {
         "Name": "Dialogue Reset Distance",
@@ -637,7 +637,7 @@
         "Offset": 1152,
         "Default": "0",
         "Min": -1,
-        "Tooltip": "Extends the hero distance for releasing and resetting dialogue when greater than the sequence's Interact Range. -1 disables automatic release and reset."
+        "Tooltip": "Extends the hero distance for releasing and resetting dialogue when greater than the NPC controller's Interact Range. -1 disables automatic release and reset."
       },
       {
         "Name": "Movement",
@@ -651,7 +651,8 @@
       {
         "Name": "Interact Range",
         "DataType": "Float",
-        "Offset": 124
+        "Offset": 124,
+        "Tooltip": "Maximum hero distance for dialogue interaction, automatic look-at targeting, and local voicebox playback. Camera angle and visibility only control the dialogue HUD."
       },
       {
         "Name": "Speed",
@@ -964,7 +965,7 @@
     "Name": "Dialogue Sequence",
     "RCVersion": 4,
     "MobyOClass": 16405,
-    "Length": 64,
+    "Length": 48,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -992,24 +993,16 @@
           "Off": 0,
           "On": 1
         },
-        "Tooltip": "Initial availability of this sequence. Off hides the dialogue and disables interaction; On allows it to appear when selected by its NPC. Use Moby/Set State targets to turn it Off or On at runtime. Drawing (2) is set automatically while the panel is visible or a shared conversation is active, and returns to On when idle. Moby state conditions can test all three states."
+        "Tooltip": "Initial availability of this sequence. Off hides the dialogue and disables interaction; On allows it to appear when selected by its NPC. Use Moby/Set State targets to turn it Off or On at runtime. Drawing (2) is set automatically while the local panel is visible, and returns to On when the panel is hidden. Moby state conditions can test all three states."
       },
       {
         "Name": "Interaction",
         "DataType": "Label"
       },
       {
-        "Name": "Interact Range",
-        "DataType": "Float",
-        "Offset": 8,
-        "Default": "5",
-        "Min": 0.1,
-        "Tooltip": "Maximum distance in world units between the hero and the NPC controller for this dialogue to appear and accept interaction."
-      },
-      {
         "Name": "Look Angle",
         "DataType": "Float",
-        "Offset": 12,
+        "Offset": 8,
         "Default": "60",
         "Min": 1,
         "Max": 89,
@@ -1022,7 +1015,7 @@
       {
         "Name": "Title",
         "DataType": "VarString",
-        "Offset": 48,
+        "Offset": 32,
         "DataSize": 4,
         "Tooltip": "Speaker name or heading shown in the panel's title bar, such as Clank. Supports the standard text formatting codes. Maximum 63 characters after codes are converted.",
         "MaxLength": 63
@@ -1030,46 +1023,26 @@
       {
         "Name": "Panel Width",
         "DataType": "Float",
-        "Offset": 20,
+        "Offset": 12,
         "Default": "220",
         "Min": 120,
         "Max": 300,
-        "Tooltip": "Panel width in HUD pixels at the reference distance. Height adjusts to fit the current text and button hints. The whole panel scales with camera distance."
+        "Tooltip": "Panel width in HUD pixels before scaling. Height adjusts to fit the current text and button hints. The whole panel uses the fixed Scale Multiplier."
+      },
+      {
+        "Name": "Scale Multiplier",
+        "DataType": "Float",
+        "Offset": 40,
+        "Default": "1",
+        "Min": 0.1,
+        "Tooltip": "Fixed multiplier for the dialogue HUD size. 1 uses the base scale defined in code; 2 doubles the size. Camera distance does not affect the scale."
       },
       {
         "Name": "Anchor Offset",
         "DataType": "Vector3",
-        "Offset": 32,
+        "Offset": 16,
         "Default": "0|0|1",
         "Tooltip": "Offset from the NPC controller's position in game-world axes (Z is up). Place the anchor near the character's head; the dialogue panel extends above and to its left."
-      },
-      {
-        "Name": "Distance Scaling",
-        "DataType": "Label"
-      },
-      {
-        "Name": "Reference Distance",
-        "DataType": "Float",
-        "Offset": 16,
-        "Default": "8",
-        "Min": 0.1,
-        "Tooltip": "Camera distance from the dialogue anchor at which the panel reaches normal size (scale 1), subject to Minimum Scale and Maximum Scale. The panel grows as the camera approaches and shrinks as it moves away until it reaches those limits."
-      },
-      {
-        "Name": "Minimum Scale",
-        "DataType": "Float",
-        "Offset": 24,
-        "Default": "0.4",
-        "Min": 0.1,
-        "Tooltip": "Smallest panel scale as the camera moves away. 1 is normal size; 0.4 is 40% size. Set equal to Maximum Scale for a fixed-size panel."
-      },
-      {
-        "Name": "Maximum Scale",
-        "DataType": "Float",
-        "Offset": 28,
-        "Default": "1.4",
-        "Min": 0.1,
-        "Tooltip": "Largest panel scale as the camera approaches. 1 is normal size; 1.4 is 140% size. Values below Minimum Scale use Minimum Scale instead."
       },
       {
         "Name": "Dialogue",
@@ -1078,7 +1051,7 @@
       {
         "Name": "Playback Rate",
         "DataType": "Float",
-        "Offset": 52,
+        "Offset": 36,
         "Default": "50",
         "Tooltip": "Characters revealed per second for every item in this sequence. Zero or negative values show the full message instantly. Buttons become available after the full message is revealed unless the item's Allow Actions During Playback is enabled for its action button."
       },
@@ -1094,7 +1067,7 @@
       {
         "Name": "Items",
         "DataType": "Struct",
-        "Offset": 64,
+        "Offset": 48,
         "DataSize": 28,
         "Count": 16,
         "Fields": [

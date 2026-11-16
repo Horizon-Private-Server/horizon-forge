@@ -40,16 +40,13 @@ struct DialogSequencePVar {
   char DefaultState;
   u8 Count;
   char _pad[2];
-  float Range;
   float LookAngle;
-  float ReferenceDistance;
   float Width;
-  float MinScale;
-  float MaxScale;
   VECTOR AnchorOffset;
   char* Title;
   float PlaybackRate;
-  char _pad1[8];
+  float Scale;
+  char _pad1[4];
   struct DialogSequenceItem Items[0];
 };
 

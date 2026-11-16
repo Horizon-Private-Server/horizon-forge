@@ -34,6 +34,7 @@
 #define DIALOG_ACTION_RELEASE (2)
 #define DIALOG_ACTION_SNAPSHOT (3)
 #define DIALOGSEQUENCE_FAST_PLAYBACK_RATE (200.0f)
+#define DIALOGSEQUENCE_BASE_SCALE (1.0f)
 
 struct DialogRequest
 {
@@ -200,9 +201,9 @@ int dialogSequenceInRange(Moby* npc, Player* player)
   struct DialogSequencePVar* sequence = state ? dialogSequenceGet(state->ActiveSequence) : NULL;
 
   // interaction range follows the hero independently of the camera
-  return sequence && sequence->Npc == npc && player && !playerIsDead(player)
+  return sequence && sequence->Npc == npc && playerIsValid(player) && !playerIsDead(player)
     && state->ActiveSequence->State != DIALOGSEQUENCE_STATE_OFF && sequence->Count
-    && vector_distance(player->PlayerPosition, npc->Position) <= sequence->Range;
+    && vector_distance(player->PlayerPosition, npc->Position) <= npcGetPVars(npc)->Parameters.InteractRange;
 }
 
 //--------------------------------------------------------------------------
@@ -221,7 +222,7 @@ int dialogSequenceShouldRelease(Moby* npc, Player* player)
     return 1;
 
   // only extend the interaction range when a larger reset distance is configured
-  float range = maxf(sequence->Range, resetDistance);
+  float range = maxf(npcGetPVars(npc)->Parameters.InteractRange, resetDistance);
   return vector_distance(player->PlayerPosition, npc->Position) > range;
 }
 
@@ -407,7 +408,8 @@ int dialogSequenceAvailable(void)
 //--------------------------------------------------------------------------
 int dialogSequenceIsActive(Moby* sequence)
 {
-  return dialogSequenceGet(sequence) && sequence->State == DIALOGSEQUENCE_STATE_DRAWING;
+  // conversation activity follows the target independently of hud visibility
+  return dialogSequenceGetTarget(sequence) != NULL;
 }
 
 //--------------------------------------------------------------------------
@@ -432,7 +434,9 @@ Moby* dialogSequenceGetTarget(Moby* sequence)
 {
   struct DialogSequencePVar* pvars = dialogSequenceGet(sequence);
   struct NpcDialogState* state = pvars ? dialogSequenceGetNpc(pvars->Npc) : NULL;
-  if (!state || state->ActiveSequence != sequence || state->Closed || !dialogSequenceIsActive(sequence))
+  if (!state || state->ActiveSequence != sequence || state->Closed || sequence->State == DIALOGSEQUENCE_STATE_OFF
+      || pvars->Npc->State == NPC_STATE_OFF || pvars->Npc->State == NPC_STATE_DIE
+      || state->Item >= pvars->Count || state->Item >= DIALOGSEQUENCE_MAX_ITEMS)
     return NULL;
 
   Player* player = NULL;
@@ -449,11 +453,11 @@ Moby* dialogSequenceGetTarget(Moby* sequence)
   } else if (state->Mode == NPC_DIALOG_SYNC_FIRST_INTERACTOR && state->PlayerId >= 0) {
     player = playerGetFromIndex(state->PlayerId);
   } else {
-    // unclaimed conversations face the local player viewing the panel
+    // unclaimed conversations face the nearby local player
     player = playerGetFromSlot(0);
   }
 
-  return playerIsValid(player) && !playerIsDead(player) ? playerGetTargetMoby(player) : NULL;
+  return dialogSequenceInRange(pvars->Npc, player) ? playerGetTargetMoby(player) : NULL;
 }
 
 //--------------------------------------------------------------------------
@@ -465,11 +469,7 @@ int dialogSequenceShouldDraw(Moby* sequence)
       || state->Item >= pvars->Count || state->Item >= DIALOGSEQUENCE_MAX_ITEMS)
     return 0;
 
-  // shared conversations remain active for other clients watching the npc
-  if (state->Mode != NPC_DIALOG_LOCAL && state->PlayerId >= 0)
-    return 1;
-
-  // local conversations are active while their panel is visible
+  // camera focus only controls the local hud, including shared conversations
   return dialogSequenceAvailable() && dialogSequenceState.Focus == pvars->Npc;
 }
 
@@ -503,6 +503,8 @@ int dialogSequenceGetFocusScore(Moby* npc, float* score, float minimumScore)
   vector_add(anchor, npc->Position, sequence->AnchorOffset);
   vector_subtract(delta, anchor, camera->pos);
   float distance = vector_length(delta);
+  if (distance > 0.01f)
+    vector_scale(delta, delta, 1.0f / distance);
   float facing = distance > 0.01f ? vector_innerproduct(delta, player->CameraForward) : 1;
   *score = facing - vector_distance(player->PlayerPosition, npc->Position) * 0.002f;
   int x, y;
@@ -771,10 +773,8 @@ void dialogSequenceDraw(void)
   u32 footerTextColor = interactive ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
   float footerSize = footer ? (item->ActionButton && item->CloseButton ? 28 : 16) : 0;
 
-  // scale the panel by distance and measure the wrapped text
-  float minScale = sequence->MinScale > 0 ? sequence->MinScale : 0.4f;
-  float maxScale = maxf(minScale, sequence->MaxScale > 0 ? sequence->MaxScale : 1.4f);
-  float scale = clamp(sequence->ReferenceDistance / maxf(0.1f, vector_distance(camera->pos, anchor)), minScale, maxScale);
+  // apply the fixed panel scale and measure the wrapped text
+  float scale = DIALOGSEQUENCE_BASE_SCALE * (sequence->Scale > 0 ? sequence->Scale : 1.0f);
   float baseWidth = clamp(sequence->Width, 120, 300);
   // leave room for the frame, margins, and at least one line at large scales
   scale = minf(scale, minf((SCREEN_WIDTH - 16) / baseWidth, (SCREEN_HEIGHT - 16) / (52 + footerSize)));

@@ -12,6 +12,7 @@
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
 #include <libdl/moby.h>
+#include <libdl/player.h>
 #include <libdl/random.h>
 #include <libdl/sha1.h>
 #include <libdl/hud.h>
@@ -159,6 +160,35 @@ int npcGetCurrentAnimId(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+#if VOICEBOX
+void npcUpdateVoicebox(Moby* moby)
+{
+  struct NpcPVar* pvars = npcGetPVars(moby);
+  Moby* voicebox = pvars->Parameters.VoiceboxMoby;
+  if (!voicebox || mobyIsDestroyed(voicebox) || voicebox->OClass != VOICEBOX_OCLASS || !voicebox->PVar)
+    return;
+
+  struct VoiceboxPVar* voice = voicebox->PVar;
+  if (!voice->LocalOnly || !voice->State.Initialized)
+    return;
+
+  // local speech follows the listener independently of the npc's shared target
+  Player* player = playerGetFromSlot(0);
+  int inRange = moby->State != NPC_STATE_OFF && moby->State != NPC_STATE_DIE
+    && playerIsValid(player) && !playerIsDead(player)
+    && vector_distance(player->PlayerPosition, moby->Position) <= pvars->Parameters.InteractRange;
+  if (inRange) {
+    // returning before the current line finishes cancels the pending stop
+    voice->State.StopAfterPlayback = 0;
+    if (voicebox->State == VOICEBOX_STATE_OFF)
+      mobySetState(voicebox, VOICEBOX_STATE_ON, -1);
+  } else {
+    voiceboxStopAfterCurrentAudio(voicebox);
+  }
+}
+#endif
+
+//--------------------------------------------------------------------------
 void npcPreUpdate(Moby* moby)
 {
   if (!moby || !moby->PVar)
@@ -168,6 +198,18 @@ void npcPreUpdate(Moby* moby)
 
   // maintain this npc's conversation and nominate local dialog focus
   dialogSequenceNpcUpdate(moby);
+
+  // nearby targets switch idle npcs into looking without proximity controllers
+  if ((moby->State == NPC_STATE_IDLE || moby->State == NPC_STATE_LOOK_AT_TARGET)
+      && pvars->Mob.MobVars.Action != NPC_ACTION_DIE) {
+    int state = npcGetNextTarget(moby) ? NPC_STATE_LOOK_AT_TARGET : NPC_STATE_IDLE;
+    if (moby->State != state)
+      mobySetState(moby, state, -1);
+  }
+
+#if VOICEBOX
+  npcUpdateVoicebox(moby);
+#endif
 
   // decrement path target pos ticker
   decTimerU8(&pvars->Mob.MobVars.MoveVars.PathTicks);
@@ -466,16 +508,24 @@ Moby* npcGetNextTarget(Moby* moby)
     return NULL;
 
   // conversations override the configured target and normal movement state
-  if (dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
-    return dialogSequenceGetTarget(pvars->Dialog.ActiveSequence);
+  Moby* target = dialogSequenceGetTarget(pvars->Dialog.ActiveSequence);
+  if (target)
+    return target;
 
-  // check state if we should have a target
-  if (moby->State != NPC_STATE_LOOK_AT_TARGET && moby->State != NPC_STATE_WALK_TO_TARGET)
+  if (moby->State == NPC_STATE_IDLE || moby->State == NPC_STATE_LOOK_AT_TARGET
+      || moby->State == NPC_STATE_WALK_TO_TARGET) {
+    target = pvars->Parameters.TargetMoby;
+  }
+
+  if (!target || mobyIsDestroyed(target))
     return NULL;
 
-  if (pvars->Parameters.TargetMoby) return pvars->Parameters.TargetMoby;
+  // walking keeps its destination while idle and looking require a nearby target
+  if ((moby->State == NPC_STATE_IDLE || moby->State == NPC_STATE_LOOK_AT_TARGET)
+      && vector_distance(moby->Position, target->Position) > pvars->Parameters.InteractRange)
+    return NULL;
 
-  return NULL;
+  return target;
 }
 
 //--------------------------------------------------------------------------
@@ -640,8 +690,8 @@ void npcDoAction(Moby* moby)
     case NPC_ACTION_TALK:
     {
       // resolve locally each frame for independent conversations and driver changes
-      if (dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
-        target = dialogSequenceGetTarget(pvars->Dialog.ActiveSequence);
+      if (moby->State == NPC_STATE_LOOK_AT_TARGET || dialogSequenceIsActive(pvars->Dialog.ActiveSequence))
+        target = npcGetNextTarget(moby);
         
       mobStand(moby);
       if (target)
