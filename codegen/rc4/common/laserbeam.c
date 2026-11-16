@@ -249,7 +249,8 @@ Moby* laserbeamCreate(Moby* parent)
   Moby* moby = mobySpawn(LASERBEAM_OCLASS, sizeof(struct LaserbeamPVar));
   if (moby) {
     moby->PUpdate = &laserbeamUpdate;
-    moby->ModeBits &= ~(MOBY_MODE_BIT_NO_UPDATE);
+    // custom beam classes spawn disabled without a native class definition
+    moby->ModeBits &= ~(MOBY_MODE_BIT_NO_UPDATE | MOBY_MODE_BIT_DISABLED);
     moby->UpdateDist = 255;
     moby->PParent = parent;
   }
