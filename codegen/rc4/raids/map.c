@@ -408,6 +408,39 @@ void mapUpdateBossMeter(void)
 }
 
 //--------------------------------------------------------------------------
+void mapUpdateBoltCounter(void)
+{
+  static struct HUDWidgetTextObject* lastWidget = NULL;
+  static float baseScaleX = 0;
+  static float baseScaleY = 0;
+
+  // update the native animated balance before measuring its text
+  ((void (*)(void))0x00557BD8)();
+
+  u32 canvas = hudGetCurrentCanvas();
+  if (canvas != 0) return;
+
+  u32 id = hudPanelGetElement((void*)0x00222A50, 3);
+  struct HUDWidgetTextObject* widget = (struct HUDWidgetTextObject*)hudCanvasGetObject(hudGetCanvas(canvas), id);
+  if (!widget || !widget->ExternalStringMemory) return;
+
+  if (widget != lastWidget) {
+    lastWidget = widget;
+    baseScaleX = widget->iFrame.ScaleX;
+    baseScaleY = widget->iFrame.ScaleY;
+  }
+
+  // keep the original eight-digit width, including the native leading space
+  float maxWidth = gfxGetFontWidth(" 99,999,999", -1, 1.0f);
+  float textWidth = gfxGetFontWidth(widget->ExternalStringMemory, -1, 1.0f);
+  float scale = 1.0f;
+  if (maxWidth > 0 && textWidth > maxWidth)
+    scale = maxWidth / textWidth;
+
+  hudElementSetScale(id, baseScaleX * scale, baseScaleY * scale);
+}
+
+//--------------------------------------------------------------------------
 void mapTick(void)
 {
   mapApplyFixes();
@@ -423,6 +456,12 @@ void mapTickEnd(void)
 void mapInit(void)
 {
   int i;
+
+  // disable native bolt counter clamp at 99,999,999
+  POKE_U32(0x00598ADC, 0);
+
+  // fit the native bolt counter text after each balance update
+  HOOK_JAL(0x005579A4, &mapUpdateBoltCounter);
 
   // spawn area mod explosion on each ricochet of the v10 vipers
   HOOK_JAL(0x003C283C, &mapOnV10VipersHitSurface);
