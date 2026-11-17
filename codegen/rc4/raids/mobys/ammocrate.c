@@ -12,11 +12,35 @@
 #include <libdl/game.h>
 #include <libdl/guber.h>
 #include <libdl/moby.h>
+#include <libdl/math3d.h>
+#include <libdl/utils.h>
 #include "mobys/ammocrate.h"
 #include "mobys/ammodrop.h"
 #include "game.h"
 #include "maputils.h"
 #include "utils.h"
+
+//--------------------------------------------------------------------------
+void ammocrateGetDamageTarget(Moby* moby, VECTOR position, void* targetVars)
+{
+  // aim blast visibility checks inside the crate instead of at its floor-level pivot
+  if (moby->OClass == AMMOCRATE_OCLASS) {
+    vector_scale(position, moby->BSphere, 1.0f / 1024);
+    position[3] = 0;
+    return;
+  }
+
+  ((void (*)(Moby*, VECTOR, void*))0x00510FB0)(moby, position, targetVars);
+}
+
+//--------------------------------------------------------------------------
+int ammocrateFlailDamageLine(VECTOR from, VECTOR to, u64 flags, Moby* flail, Moby* target)
+{
+  if (target->OClass == AMMOCRATE_OCLASS)
+    ammocrateGetDamageTarget(target, to, NULL);
+
+  return ((int (*)(VECTOR, VECTOR, u64, Moby*, MobyColDamageIn*))0x005033A0)(from, to, flags, flail, NULL);
+}
 
 //--------------------------------------------------------------------------
 void ammocrateUpdateVisibility(Moby* moby)
@@ -190,6 +214,13 @@ int ammocrateHandleEvent(Moby* moby, GuberEvent* event)
 //--------------------------------------------------------------------------
 void ammocrateInit(void)
 {
+  // use the crate center for native b6 blast occlusion and falloff
+  HOOK_JAL(0x003B547C, &ammocrateGetDamageTarget);
+
+  // pass the flail's damage target in t0 instead of the unused null damage input
+  // move t0, s1
+  HOOK_JAL_OP(0x00434D1C, &ammocrateFlailDamageLine, 0x0220402D);
+
   // set update function for ammo crates
   Moby* moby = mobyListGetStart();
   while ((moby = mobyFindNextByOClass(moby, AMMOCRATE_OCLASS))) {
