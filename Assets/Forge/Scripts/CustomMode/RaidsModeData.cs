@@ -135,8 +135,17 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public Dictionary<string, long> GetContractOptions(bool asMask = false, bool tasksOnly = false)
     {
         var rules = GetContractRules();
-        var options = GetDefinitionOptions(rules.Select(x => x.Name).ToList(), asMask);
-        return tasksOnly ? options.Where(x => rules[(int)x.Value].Type == RaidsContractType.Task).ToDictionary(x => x.Key, x => x.Value) : options;
+        var options = new Dictionary<string, long>();
+        for (var i = 0; i < rules.Count; ++i)
+        {
+            if (tasksOnly && rules[i].Type != RaidsContractType.Task) continue;
+
+            // same-name variants share a selection while retaining their export indices
+            var name = rules[i].ExportName;
+            if (!options.ContainsKey(name)) options.Add(name, asMask ? 1L << i : i);
+            else if (asMask) options[name] |= 1L << i;
+        }
+        return options;
     }
 
     public Dictionary<string, long> GetZoneOptions()

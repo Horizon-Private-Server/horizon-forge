@@ -164,8 +164,18 @@ u32 bankGetContractTargetCount(RaidsContract_t* contract)
 int bankContractMatchesRules(RaidsContract_t* contract, unsigned int mask)
 {
   int index = contract->RuleIndex;
-  return index >= 0 && index < mapContractRulesCount && index < 16
-    && contract->Type == mapContractRules[index].Type && (mask & (1u << index)) != 0;
+  if (index < 0 || index >= mapContractRulesCount || index >= 16
+      || contract->Type != mapContractRules[index].Type)
+    return 0;
+
+  // stored indices keep working when a different same-name variant is offered
+  int i;
+  for (i = 0; i < mapContractRulesCount && i < 16; ++i) {
+    if ((mask & (1u << i)) && mapContractRules[i].Type == contract->Type
+        && strncmp(mapContractRules[i].Name, mapContractRules[index].Name, 32) == 0)
+      return 1;
+  }
+  return 0;
 }
 
 //--------------------------------------------------------------------------
@@ -193,21 +203,30 @@ RaidsContract_t* bankGetTaskContract(int ruleIdx)
 //--------------------------------------------------------------------------
 int bankStartTask(int ruleIdx)
 {
-  RaidsContract_t* contract = bankGetTaskContract(ruleIdx);
-  if (!gameAmIHost() || !contract || !contract->RemainingSeconds
-      || (contract->Flags & (RAIDS_CONTRACT_COMPLETE | RAIDS_CONTRACT_EXPIRED | RAIDS_CONTRACT_TASK_STARTED)))
+  if (!gameAmIHost() || !bankContractsReadyForMap()
+      || ruleIdx < 0 || ruleIdx >= mapContractRulesCount || ruleIdx >= 16)
     return 0;
 
-  // starting again must not reset progress
-  contract->Flags |= RAIDS_CONTRACT_TASK_STARTED;
-  bankSendContractStatsToServer();
-  return 1;
+  int i, changed = 0;
+  for (i = 0; i < bankLocalBank.ContractPage.Count; ++i) {
+    RaidsContract_t* contract = &bankLocalBank.ContractPage.Contracts[i];
+    if (!contract->Uid || contract->Type != RAIDS_CONTRACT_TASK || !contract->RemainingSeconds
+        || !bankContractMatchesRules(contract, 1u << ruleIdx)
+        || (contract->Flags & (RAIDS_CONTRACT_COMPLETE | RAIDS_CONTRACT_EXPIRED | RAIDS_CONTRACT_TASK_STARTED)))
+      continue;
+
+    // starting again must not reset progress
+    contract->Flags |= RAIDS_CONTRACT_TASK_STARTED;
+    ++changed;
+  }
+  if (changed)
+    bankSendContractStatsToServer();
+  return changed;
 }
 
 //--------------------------------------------------------------------------
-int bankUpdateContractCount(int ruleIdx, int op, float value)
+int bankUpdateContractCountValue(RaidsContract_t* contract, int op, float value)
 {
-  RaidsContract_t* contract = bankGetContractForRule(ruleIdx);
   if (!gameAmIHost() || !contract || !contract->RemainingSeconds
       || (contract->Type != RAIDS_CONTRACT_KILL && contract->Type != RAIDS_CONTRACT_TASK)
       || (contract->Type == RAIDS_CONTRACT_TASK && !(contract->Flags & RAIDS_CONTRACT_TASK_STARTED))
@@ -244,6 +263,22 @@ int bankUpdateContractCount(int ruleIdx, int op, float value)
   if (contract->Flags & RAIDS_CONTRACT_COMPLETE)
     bankSendContractStatsToServer();
   return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankUpdateContractCount(int ruleIdx, int op, float value)
+{
+  if (!gameAmIHost() || !bankContractsReadyForMap()
+      || ruleIdx < 0 || ruleIdx >= mapContractRulesCount || ruleIdx >= 16)
+    return 0;
+
+  int i, changed = 0;
+  for (i = 0; i < bankLocalBank.ContractPage.Count; ++i) {
+    RaidsContract_t* contract = &bankLocalBank.ContractPage.Contracts[i];
+    if (contract->Uid && bankContractMatchesRules(contract, 1u << ruleIdx))
+      changed += bankUpdateContractCountValue(contract, op, value);
+  }
+  return changed;
 }
 
 //--------------------------------------------------------------------------
