@@ -10,7 +10,7 @@
 
 #define SETTINGS_RETRY_TIME ((long)5 * TIME_SECOND * SYSTEM_TIME_TICKS_PER_MS)
 #define SETTINGS_SAVE_DELAY ((long)500 * SYSTEM_TIME_TICKS_PER_MS)
-#define SETTINGS_ROW_COUNT (7)
+#define SETTINGS_ROW_COUNT (8)
 
 // the patch owns the live values so they survive map hops
 RaidsUserSettings_t* settingsUserSettings = NULL;
@@ -28,6 +28,7 @@ long settingsLastSave = 0;
 long settingsLastEdit = 0;
 
 int settingsSelectedRow = 0;
+int settingsDrawFrom = 0;
 int settingsReturnPending = 0;
 
 char* settingsLodNames[] = {
@@ -44,7 +45,8 @@ char* settingsLabels[] = {
   "Contract Progress Bars",
   "Kill XP Popups",
   "Dallas and Juanita Commentary",
-  "Dialogue Playback Speed"
+  "Dialogue Playback Speed",
+  "Spawn Bolt Mobys"
 };
 
 char* settingsDescriptions[] = {
@@ -54,7 +56,8 @@ char* settingsDescriptions[] = {
   "Show contract bars above the tracker while the tracker is enabled.",
   "Show XP near the crosshair for your own kills.",
   "Play Dallas and Juanita commentary during planets and raids.",
-  "Choose Normal or Fast text playback. Instant dialogue stays instant."
+  "Choose Normal or Fast text playback. Instant dialogue stays instant.",
+  "Spawn bolts on mob death. When off, receive bolts immediately."
 };
 
 //--------------------------------------------------------------------------
@@ -179,6 +182,8 @@ void settingsHandleInput(void)
       flag = RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED;
     } else if (settingsSelectedRow == 6) {
       flag = RAIDS_USER_SETTINGS_FAST_DIALOGUE;
+    } else if (settingsSelectedRow == 7) {
+      flag = RAIDS_USER_SETTINGS_BOLT_MOBYS_DISABLED;
     }
 
     if (flag)
@@ -208,7 +213,7 @@ void settingsTick(void)
     if (settingsHasResponse) {
       // copy the response once so late retries cannot overwrite local edits
       // validate values before using them to index menu labels
-      if (settingsResponse.MapLod <= 3 && settingsResponse.MobLod <= 3 && !(settingsResponse.Flags & ~(RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS | RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS | RAIDS_USER_SETTINGS_KILL_XP_POPUPS | RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED | RAIDS_USER_SETTINGS_FAST_DIALOGUE))) {
+      if (settingsResponse.MapLod <= 3 && settingsResponse.MobLod <= 3 && !(settingsResponse.Flags & ~(RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS | RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS | RAIDS_USER_SETTINGS_KILL_XP_POPUPS | RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED | RAIDS_USER_SETTINGS_FAST_DIALOGUE | RAIDS_USER_SETTINGS_BOLT_MOBYS_DISABLED))) {
         *settingsUserSettings = settingsResponse;
         settingsLoaded = 1;
       } else {
@@ -272,9 +277,11 @@ void settingsFrameTick(void)
   float rowStride = menuGetListRowStride(descriptionY - 32 - RAIDS_MENU_LIST_SPACING, 20, &visibleRows);
   float rowHeight = rowStride - RAIDS_MENU_LIST_SPACING - RAIDS_MENU_SHADOW_OFFSET;
   menuDrawListRows(&window, 8, 32, rowWidth, rowHeight, rowStride, visibleRows);
+  if (settingsSelectedRow < settingsDrawFrom) settingsDrawFrom = settingsSelectedRow;
+  if (settingsSelectedRow >= settingsDrawFrom + visibleRows) settingsDrawFrom = settingsSelectedRow - visibleRows + 1;
   int i;
-  for (i = 0; i < SETTINGS_ROW_COUNT; ++i) {
-    float y = 36 + rowStride * i;
+  for (i = settingsDrawFrom; i < SETTINGS_ROW_COUNT && i < settingsDrawFrom + visibleRows; ++i) {
+    float y = 36 + rowStride * (i - settingsDrawFrom);
     if (i == settingsSelectedRow)
       menuDrawSelection(&window, 8, y - 4, rowWidth, rowHeight, 1);
 
@@ -288,6 +295,8 @@ void settingsFrameTick(void)
       value = current->Flags & RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED ? "Off" : "On";
     } else if (i == 6) {
       value = current->Flags & RAIDS_USER_SETTINGS_FAST_DIALOGUE ? "Fast" : "Normal";
+    } else if (i == 7) {
+      value = current->Flags & RAIDS_USER_SETTINGS_BOLT_MOBYS_DISABLED ? "Off" : "On";
     } else {
       int flag = i == 2 ? RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS
         : i == 3 ? RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS : RAIDS_USER_SETTINGS_KILL_XP_POPUPS;

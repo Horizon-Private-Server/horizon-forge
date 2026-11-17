@@ -364,8 +364,9 @@ void boltsSpawnReward(VECTOR position, u32 amount, int difficulty)
 {
   if (!amount || !boltsBankReady()) return;
 
-  // pay immediately during a hop or when gameplay needs the remaining mobys
-  if (hasPendingWorldHop() || mobyGetNumSpawnableMobys() <= BOLTS_MIN_FREE_MOBYS) {
+  // pay immediately when visuals are disabled, during a hop, or when mobys are low
+  if ((MapConfig.State->Settings && (MapConfig.State->Settings->Flags & RAIDS_USER_SETTINGS_BOLT_MOBYS_DISABLED))
+      || hasPendingWorldHop() || mobyGetNumSpawnableMobys() <= BOLTS_MIN_FREE_MOBYS) {
     bankAddBolts(amount);
     return;
   }
