@@ -795,7 +795,9 @@ public class PvarOverlayDef
                 }
             case "controllerconditionfunction":
             case "controllertargetfunction":
-                BitConverter.TryWriteBytes(buffer, ControllerCodeGen.GetIndex(value as string, DataType.ToLower() == "controllerconditionfunction"));
+                BitConverter.TryWriteBytes(buffer, ControllerCodeGen.GetIndex(value as string,
+                    DataType.ToLower() == "controllerconditionfunction",
+                    (args as UnityHelper.PVarMapDataContainer)?.ControllerCallbacks));
                 break;
             case "bool": buffer[0] = (byte)(((bool?)value ?? false) ? 1 : 0); break;
             case "byte": buffer[0] = (byte)((byte?)value ?? 0); break;

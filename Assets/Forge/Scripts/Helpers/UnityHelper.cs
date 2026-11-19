@@ -245,6 +245,19 @@ public static class UnityHelper
         public Spline[] Splines { get; set; }
         public Area[] Areas { get; set; }
         public PathGraph[] PathGraphs { get; set; }
+        public ControllerCodeGen.CallbackIndices ControllerCallbacks { get; set; }
+    }
+
+    public static PVarMapDataContainer CreatePVarMapData(MapConfig mapConfig, int racVersion, Moby[] mobys = null)
+    {
+        return new PVarMapDataContainer
+        {
+            Mobys = mobys ?? mapConfig.GetMobys(racVersion),
+            Cuboids = mapConfig.GetCuboids(),
+            Areas = mapConfig.GetAreas(),
+            Splines = mapConfig.GetSplines(),
+            PathGraphs = mapConfig.GetPathGraphs()
+        };
     }
 
     public static void PVarsPropertyField(PVarsPropertiesContainer properties, IPVarObject pvarObject, int racVersion, int? mobyClass = null, int? ambientSoundType = null, int? cameraType = null, string customMode = null, bool alwaysExpanded = false, bool showRawEditorIfNoOverlay = true)
@@ -362,20 +375,23 @@ public static class UnityHelper
         }
     }
 
-    public static void UpdatePVars(MapConfig mapConfig, IPVarObject pvarObject, int racVersion)
+    public static void UpdatePVars(MapConfig mapConfig, IPVarObject pvarObject, int racVersion, PVarMapDataContainer cachedMapData = null)
     {
         if (!mapConfig) return;
 
         var pvars = pvarObject.GetPVarData();
         var pvarValues = pvarObject.GetPVarValues();
         var pvarRefs = pvarObject.GetPVarReferences();
+        var sceneData = cachedMapData ?? CreatePVarMapData(mapConfig, racVersion);
+        // Share the scene arrays, but keep the mutable string cursor local to this object.
         var mapData = new PVarMapDataContainer()
         {
-            Mobys = mapConfig.GetMobys(racVersion),
-            Cuboids = mapConfig.GetCuboids(),
-            Areas = mapConfig.GetAreas(),
-            Splines = mapConfig.GetSplines(),
-            PathGraphs = mapConfig.GetPathGraphs(),
+            Mobys = sceneData.Mobys,
+            Cuboids = sceneData.Cuboids,
+            Areas = sceneData.Areas,
+            Splines = sceneData.Splines,
+            PathGraphs = sceneData.PathGraphs,
+            ControllerCallbacks = sceneData.ControllerCallbacks,
             StringOffset = pvarObject.GetPVarOverlay()?.GetFixedLength(pvarObject) ?? 0
         };
 

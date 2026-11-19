@@ -1583,6 +1583,11 @@ public static class ForgeBuilder
 
 
         // build mobys
+        // Reuse the export ordering instead of searching and sorting the scene for every instance.
+        var pvarMapData = UnityHelper.CreatePVarMapData(mapConfig, ctx.RacVersion, mobys);
+        if (ctx.RacVersion == RCVER.DL)
+            pvarMapData.ControllerCallbacks = new ControllerCodeGen.CallbackIndices(mobys);
+            
         int i = 0;
         foreach (var moby in mobys)
         {
@@ -1617,7 +1622,7 @@ public static class ForgeBuilder
             // create pvar.bin
             if (moby.PVars != null && moby.PVars.Length > 0)
             {
-                moby.UpdatePVars();
+                moby.UpdatePVars(mapConfig, pvarMapData);
                 WritePVarData(Path.Combine(mobyDir, "pvar.bin"), moby.PVars);
             }
 

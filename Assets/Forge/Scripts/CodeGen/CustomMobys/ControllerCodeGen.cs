@@ -8,14 +8,49 @@ using UnityEngine;
 
 public static class ControllerCodeGen
 {
+    // Owned by one build; Inspector edits and subsequent builds get fresh tables.
+    public sealed class CallbackIndices
+    {
+        private readonly Lazy<Dictionary<string, int>> conditions;
+        private readonly Lazy<Dictionary<string, int>> targets;
+
+        public CallbackIndices(Moby[] mobys)
+        {
+            conditions = new Lazy<Dictionary<string, int>>(() => CreateIndices(GetNames(true, mobys)));
+            targets = new Lazy<Dictionary<string, int>>(() => CreateIndices(GetNames(false, mobys)));
+        }
+
+        private static Dictionary<string, int> CreateIndices(string[] names)
+        {
+            var indices = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < names.Length; ++i)
+                indices.Add(names[i], i + 1);
+            return indices;
+        }
+
+        public int GetIndex(string name, bool condition)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            var indices = condition ? conditions.Value : targets.Value;
+            if (!indices.TryGetValue(name.Trim(), out var index))
+                throw new InvalidOperationException($"Controller callback '{name}' is not in this map's callback table.");
+            return index;
+        }
+    }
+
     public static string[] GetNames(bool condition)
     {
         var mapConfig = GameObject.FindObjectOfType<MapConfig>();
         if (!mapConfig) return Array.Empty<string>();
 
+        return GetNames(condition, mapConfig.GetMobys(RCVER.DL));
+    }
+
+    private static string[] GetNames(bool condition, IEnumerable<Moby> mobys)
+    {
         // keep callback indices consistent between pvars and generated tables
         var names = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var moby in mapConfig.GetMobys(RCVER.DL))
+        foreach (var moby in mobys)
         {
             var overlay = moby.GetPVarOverlay();
             if (overlay == null) continue;
@@ -42,8 +77,9 @@ public static class ControllerCodeGen
         return names.ToArray();
     }
 
-    public static int GetIndex(string name, bool condition)
+    public static int GetIndex(string name, bool condition, CallbackIndices cachedIndices = null)
     {
+        if (cachedIndices != null) return cachedIndices.GetIndex(name, condition);
         if (string.IsNullOrWhiteSpace(name)) return 0;
 
         var index = Array.IndexOf(GetNames(condition), name.Trim());
