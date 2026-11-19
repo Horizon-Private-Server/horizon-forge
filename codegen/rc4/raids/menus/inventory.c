@@ -783,12 +783,11 @@ void inventoryDrawPaging(Window_t* drawWindow)
   char strBuf[32];
   int hasPage = inventoryGetHasInventoryPage();
   int pageCount = inventoryGetPageCount();
-  u32 prevColor = hasPage && inventoryDrawState.PageIdx > 0 ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
-  u32 nextColor = hasPage && inventoryDrawState.PageIdx + 1 < pageCount ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
+  u32 pagingColor = hasPage && pageCount > 1 ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
 
   menuDrawShadowedBox(drawWindow, 0, 1, drawWindow->Width, drawWindow->Height - 3, RAIDS_MENU_FOOTER_COLOR);
-  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLELEFT, 4, 0, 0.55, prevColor, "\x16 Prev", -1, TEXT_ALIGN_MIDDLELEFT);
-  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLERIGHT, -4, 0, 0.55, nextColor, "Next \x17", -1, TEXT_ALIGN_MIDDLERIGHT);
+  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLELEFT, 4, 0, 0.55, pagingColor, "\x16 Prev", -1, TEXT_ALIGN_MIDDLELEFT);
+  windowDrawText(drawWindow, TEXT_ALIGN_MIDDLERIGHT, -4, 0, 0.55, pagingColor, "Next \x17", -1, TEXT_ALIGN_MIDDLERIGHT);
   if (hasPage)
     snprintf(strBuf, sizeof(strBuf), "Page %d/%d", inventoryDrawState.PageIdx + 1, pageCount);
   else
@@ -961,14 +960,15 @@ void inventoryHandleInput(void)
     int selIdx = inventoryDrawState.SelectedIdx;
     int previousPage = inventoryDrawState.PageIdx;
     int previousFilter = inventoryDrawState.FilterIdx;
+    int pageCount = inventoryGetPageCount();
     if (padGetButtonDown(0, PAD_L2) > 0) {                               // PAGE PREVIOUS
-      if (inventoryDrawState.PageIdx > 0) {
-        --inventoryDrawState.PageIdx;
+      if (pageCount > 1) {
+        inventoryDrawState.PageIdx = (inventoryDrawState.PageIdx + pageCount - 1) % pageCount;
         inventoryRequestPage();
       }
     } else if (padGetButtonDown(0, PAD_R2) > 0) {                        // PAGE NEXT
-      if (inventoryDrawState.PageIdx + 1 < inventoryGetPageCount()) {
-        ++inventoryDrawState.PageIdx;
+      if (pageCount > 1) {
+        inventoryDrawState.PageIdx = (inventoryDrawState.PageIdx + 1) % pageCount;
         inventoryRequestPage();
       }
     } else if (padGetButtonDown(0, PAD_LEFT) > 0) {                      // NAV LEFT
