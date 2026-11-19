@@ -274,8 +274,8 @@ int announcersAvailable(void)
 //--------------------------------------------------------------------------
 int announcersEnabled(void)
 {
-  return !MapConfig.State || !MapConfig.State->Settings
-    || !(MapConfig.State->Settings->Flags & RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED);
+  return MapConfig.State && MapConfig.State->Settings
+    && !(MapConfig.State->Settings->Flags & RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED);
 }
 
 //--------------------------------------------------------------------------
@@ -342,7 +342,7 @@ void announcersBeforeDialog(void)
 {
   // give map dialog priority unless this is our own playback call
   if (announcerState.Initialized && !announcerState.StartingPlayback) {
-    if (announcerState.ActiveExchange >= 0
+    if (announcersEnabled() && announcerState.ActiveExchange >= 0
         && (announcersIsMissionResult(announcerExchanges[announcerState.ActiveExchange].Category)
           || announcerExchanges[announcerState.ActiveExchange].FollowupDelayMs > 0)) {
       // preserve linked follow-ups and mission results through map dialog
@@ -638,6 +638,8 @@ int announcersSelectExchange(int category, int landstalker)
 //--------------------------------------------------------------------------
 void announcersBeginExchange(int exchange)
 {
+  if (!announcersEnabled()) return;
+
   announcerState.ActiveExchange = exchange;
   announcerState.DialogIndex = 0;
   announcerState.DialogHandle = -1;
@@ -647,6 +649,12 @@ void announcersBeginExchange(int exchange)
 //--------------------------------------------------------------------------
 void announcersAcceptExchange(int exchange)
 {
+  // apply the local setting to host and remote exchanges alike
+  if (!announcersEnabled()) {
+    announcersCancel();
+    return;
+  }
+
   // mission results replace incidental commentary immediately
   if (announcersIsMissionResult(announcerExchanges[exchange].Category))
     announcersCancel();
@@ -689,7 +697,7 @@ int announcersOnExchangeRemote(void* connection, void* data)
 
   // apply the host's selection
   announcerState.LastExchange[announcerExchanges[msg.Exchange].Category] = msg.Exchange;
-  if (announcersEnabled()) announcersAcceptExchange(msg.Exchange);
+  announcersAcceptExchange(msg.Exchange);
   return sizeof(msg);
 }
 

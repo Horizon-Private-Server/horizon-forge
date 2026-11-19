@@ -44,7 +44,7 @@ char* settingsLabels[] = {
   "Ammo Pickup Popups",
   "Contract Progress Bars",
   "Kill XP Popups",
-  "Dallas and Juanita Commentary",
+  "Automatic Dallas and Juanita",
   "Dialogue Playback Speed",
   "Spawn Bolt Mobys"
 };
@@ -55,7 +55,7 @@ char* settingsDescriptions[] = {
   "Show the ammo gained when you collect an ammo pickup.",
   "Show contract bars above the tracker while the tracker is enabled.",
   "Show XP near the crosshair for your own kills.",
-  "Play Dallas and Juanita commentary during planets and raids.",
+  "Toggle automatic commentary. Scripted map voice lines still play.",
   "Choose Normal or Fast text playback. Instant dialogue stays instant.",
   "Spawn bolts on mob death. When off, receive bolts immediately."
 };
