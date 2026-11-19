@@ -122,7 +122,7 @@
 #define MOB_MAX_FLINCH_PROBABILITY            (0.25)
 
 #define GAME_DEFAULT_AMMO_DROP_CHANCE         (0.1f)
-#define GAME_DEFAULT_LOOT_DROP_CHANCE         (0.001)
+#define GAME_DEFAULT_LOOT_DROP_CHANCE         (0.005)
 
 enum GameNetMessage
 {
