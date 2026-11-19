@@ -17,7 +17,8 @@
 #define DEBUGMENU_WEAPON_LEVEL (2)
 #define DEBUGMENU_CLASS_LEVEL  (DEBUGMENU_WEAPON_LEVEL + 1)
 #define DEBUGMENU_BOLTS        (DEBUGMENU_CLASS_LEVEL + 1)
-#define DEBUGMENU_LOOT         (DEBUGMENU_BOLTS + 1)
+#define DEBUGMENU_LOOT_DIFFICULTY (DEBUGMENU_BOLTS + 1)
+#define DEBUGMENU_LOOT         (DEBUGMENU_LOOT_DIFFICULTY + 1)
 #define DEBUGMENU_ACTION_COUNT (DEBUGMENU_LOOT + 1)
 
 enum DebugMenuPending
@@ -32,6 +33,7 @@ struct DebugMenuState
   int SelectedIndex;
   int ResetConfirm;
   int Pending;
+  int LootDifficultyStars;
   char Message[96];
 } debugmenuState;
 
@@ -41,12 +43,14 @@ char* debugmenuActions[] = {
   "Weapon proficiency +1",
   "Equipped class level +1",
   "Give 500,000 bolts",
+  "Loot difficulty",
   "Spawn random loot drop",
 };
 
 //--------------------------------------------------------------------------
 int debugmenuActionIsEnabled(int action)
 {
+  if (action == DEBUGMENU_LOOT_DIFFICULTY) return 1;
   if (debugmenuState.Pending || !bankGetHasAccount() || bankHasPendingAccountRequest() || !netGetLobbyServerConnection()) return 0;
   if (action == 1) return bankGetLevel() < LEVELUP_MAX_PLAYER_LEVEL;
   if (action == DEBUGMENU_WEAPON_LEVEL)
@@ -73,7 +77,9 @@ void debugmenuAction(int action)
 
   uiPlaySound(UI_SOUND_ID_CONFIRM, 0);
   RaidsPlayerBank_t* bank = bankGetLocalBank();
-  if (action == 0) {
+  if (action == DEBUGMENU_LOOT_DIFFICULTY) {
+    debugmenuState.LootDifficultyStars = (debugmenuState.LootDifficultyStars + 1) % RAIDS_DIFFICULTY_COUNT;
+  } else if (action == 0) {
     bankRequestAccountReset();
     // Do not upload pre-reset contract progress with the refresh request.
     memset(bank->ContractPage.Contracts, 0, sizeof(bank->ContractPage.Contracts));
@@ -105,8 +111,12 @@ void debugmenuAction(int action)
     bankSendAccountToServer();
     snprintf(debugmenuState.Message, sizeof(debugmenuState.Message), "Granted %'u bolts.", amount);
   } else if (action == DEBUGMENU_LOOT) {
-    MapConfig.Functions.ModeRequestLootFunc(weaponSlotToId(1 + rand(WEAPON_SLOT_COUNT - 1)));
-    safe_strcpy(debugmenuState.Message, "Random loot requested.", sizeof(debugmenuState.Message));
+    int gadgetId = weaponSlotToId(1 + rand(WEAPON_SLOT_COUNT - 1));
+    int previousDifficultyStars = MapConfig.State->DifficultyStars;
+    MapConfig.State->DifficultyStars = debugmenuState.LootDifficultyStars;
+    MapConfig.Functions.ModeRequestLootFunc(gadgetId);
+    MapConfig.State->DifficultyStars = previousDifficultyStars;
+    snprintf(debugmenuState.Message, sizeof(debugmenuState.Message), "Random loot requested at %d stars.", debugmenuState.LootDifficultyStars + 1);
   }
 }
 
@@ -172,13 +182,15 @@ void debugmenuDraw(void)
         else snprintf(value, sizeof(value), "%s%d -> %d", prefix, level, level + 1);
       }
     }
+    if (i == DEBUGMENU_LOOT_DIFFICULTY)
+      snprintf(value, sizeof(value), "%d stars", debugmenuState.LootDifficultyStars + 1);
     menuDrawFittedText(&window, 472, y + 2, 120, 0.6, color, value, TEXT_ALIGN_TOPRIGHT);
   }
   if (debugmenuState.Message[0])
     menuDrawShadowedBox(&window, 4, 260, 472 - RAIDS_MENU_SHADOW_OFFSET, 18, RAIDS_MENU_OPTION_COLOR);
   menuDrawFittedText(&window, 8, 264, 464, 0.6, RAIDS_MENU_HIGHLIGHT_COLOR, debugmenuState.Message, TEXT_ALIGN_TOPLEFT);
   windowCreateFrom(&footer, &window, 0, 0, 480, RAIDS_MENU_FOOTER_HEIGHT, TEXT_ALIGN_BOTTOMLEFT);
-  menuDrawFooter(&footer, "\x1D \x1C OPTION    \x10 APPLY    \x12 CLOSE");
+  menuDrawFooter(&footer, "\x1D \x1C OPTION    \x1B \x1A DIFFICULTY    \x10 APPLY    \x12 CLOSE");
   menuDrawFrameBorder(&window);
   if (debugmenuState.ResetConfirm)
     menuDrawPopup(&window, "Reset account?", "Reset all Raids progression, inventory and contracts?", "\x10 RESET    \x12 CANCEL", 340, 140);
@@ -238,6 +250,14 @@ void debugmenuTick(void)
   } else if (padGetButtonDown(0, PAD_DOWN) > 0 && debugmenuState.SelectedIndex < DEBUGMENU_ACTION_COUNT - 1) {
     ++debugmenuState.SelectedIndex;
     uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
+  } else if (debugmenuState.SelectedIndex == DEBUGMENU_LOOT_DIFFICULTY
+      && padGetButtonDown(0, PAD_LEFT) > 0) {
+    debugmenuState.LootDifficultyStars = (debugmenuState.LootDifficultyStars + RAIDS_DIFFICULTY_COUNT - 1) % RAIDS_DIFFICULTY_COUNT;
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
+  } else if (debugmenuState.SelectedIndex == DEBUGMENU_LOOT_DIFFICULTY
+      && padGetButtonDown(0, PAD_RIGHT) > 0) {
+    debugmenuState.LootDifficultyStars = (debugmenuState.LootDifficultyStars + 1) % RAIDS_DIFFICULTY_COUNT;
+    uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
   } else if (padGetButtonDown(0, PAD_CROSS) > 0) {
     if (debugmenuState.SelectedIndex == 0 && debugmenuActionIsEnabled(0)) {
       debugmenuState.ResetConfirm = 1;
@@ -256,6 +276,8 @@ void debugmenuFrameTick(void)
 void debugmenuInit(void)
 {
   memset(&debugmenuState, 0, sizeof(debugmenuState));
+  if (MapConfig.State && MapConfig.State->DifficultyStars >= 0 && MapConfig.State->DifficultyStars < RAIDS_DIFFICULTY_COUNT)
+    debugmenuState.LootDifficultyStars = MapConfig.State->DifficultyStars;
 }
 
 #endif
