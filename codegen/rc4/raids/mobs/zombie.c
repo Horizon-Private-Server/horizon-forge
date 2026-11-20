@@ -51,6 +51,7 @@ int zombieCreate(struct MobCreateArgs* args);
 int zombieIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable ZombieVTable = {
+  .Create = &zombieCreate,
   .PreUpdate = &zombiePreUpdate,
   .PostUpdate = &zombiePostUpdate,
   .PostDraw = &zombiePostDraw,

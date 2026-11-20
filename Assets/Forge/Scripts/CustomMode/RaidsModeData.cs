@@ -536,12 +536,16 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("#include \"mobs/mob.h\"");
         sb.AppendLine("");
 
+        foreach (var symbol in mobs.Select(x => x.MobVTableOverride).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
+            sb.AppendLine($"extern struct MobVTable {symbol};");
+        sb.AppendLine("");
+
         var rules = GetContractRules();
         sb.AppendLine($"int mapContractRulesCount = {rules.Count};");
         sb.AppendLine("struct RaidsContractRuleHeader mapContractRules[16] = {");
         foreach (var rule in rules)
         {
-            var name = string.Concat(Encoding.UTF8.GetBytes(rule.ExportName).Select(x => "\\" + Convert.ToString(x, 8).PadLeft(3, '0')));
+            var name = rule.ExportName.Escape();
             sb.AppendLine($"  {{ {(int)rule.Type}, {rule.GetMobMask(mobs)}, \"{name}\" }},");
         }
         sb.AppendLine("};");

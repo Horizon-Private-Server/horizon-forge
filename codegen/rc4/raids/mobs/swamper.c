@@ -47,6 +47,7 @@ int swamperCreate(struct MobCreateArgs* args);
 int swamperIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable SwamperVTable = {
+  .Create = &swamperCreate,
   .PreUpdate = &swamperPreUpdate,
   .PostUpdate = &swamperPostUpdate,
   .PostDraw = &swamperPostDraw,

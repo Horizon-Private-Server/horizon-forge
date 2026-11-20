@@ -47,6 +47,7 @@ int dzstrikerIsSniper(Moby* moby);
 int dzstrikerTorsoOnSpawn(Moby* mobMoby, Moby* torsoMoby);
 
 struct MobVTable DZStrikerVTable = {
+  .Create = &dzstrikerCreate,
   .PreUpdate = &dzstrikerPreUpdate,
   .PostUpdate = &dzstrikerPostUpdate,
   .PostDraw = &dzstrikerPostDraw,

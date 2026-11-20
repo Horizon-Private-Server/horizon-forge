@@ -46,6 +46,7 @@ int reaperCreate(struct MobCreateArgs* args);
 int reaperIsIdling(struct MobPVar* pvars);
 
 struct MobVTable ReaperVTable = {
+  .Create = &reaperCreate,
   .PreUpdate = &reaperPreUpdate,
   .PostUpdate = &reaperPostUpdate,
   .PostDraw = &reaperPostDraw,

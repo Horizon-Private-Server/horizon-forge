@@ -42,6 +42,7 @@ int stalkerturretCanShoot(struct MobPVar* pvars);
 int stalkerturretIsDying(Moby* moby);
 
 struct MobVTable StalkerTurretVTable = {
+  .Create = &stalkerturretCreate,
   .PreUpdate = &stalkerturretPreUpdate,
   .PostUpdate = &stalkerturretPostUpdate,
   //.PostDraw = &stalkerturretPostDraw,

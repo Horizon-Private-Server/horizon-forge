@@ -56,6 +56,7 @@ int leviathanCreate(struct MobCreateArgs* args);
 int leviathanIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable LeviathanVTable = {
+  .Create = &leviathanCreate,
   .PreUpdate = &leviathanPreUpdate,
   .PostUpdate = &leviathanPostUpdate,
   .PostDraw = &leviathanPostDraw,

@@ -48,6 +48,7 @@ int swarmerCreate(struct MobCreateArgs* args);
 int swarmerIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable SwarmerVTable = {
+  .Create = &swarmerCreate,
   .PreUpdate = &swarmerPreUpdate,
   .PostUpdate = &swarmerPostUpdate,
   .PostDraw = &swarmerPostDraw,

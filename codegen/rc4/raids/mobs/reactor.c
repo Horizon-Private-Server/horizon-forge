@@ -63,44 +63,28 @@ void reactorSendCustomEvent(Moby *moby, int customEventId, void *payload, int si
 int reactorCreate(struct MobCreateArgs* args);
 
 struct MobVTable ReactorVTable = {
-		.PreUpdate = &reactorPreUpdate,
-		.PostUpdate = &reactorPostUpdate,
-		.PostDraw = &reactorPostDraw,
-		.Move = &reactorMove,
-		.OnSpawn = &reactorOnSpawn,
-		.OnDestroy = &reactorOnDestroy,
-		.OnDamage = &reactorOnDamage,
-		.OnLocalDamage = &reactorOnLocalDamage,
-		.OnStateUpdate = &reactorOnStateUpdate,
-		.OnRespawn = &reactorOnRespawn,
-		.OnCustomEvent = &reactorOnCustomEvent,
-		.GetNextTarget = &reactorGetNextTarget,
-		.GetPreferredAction = &reactorGetPreferredAction,
-		.ForceLocalAction = &reactorForceLocalAction,
-		.DoAction = &reactorDoAction,
-		.DoDamage = &reactorDoDamage,
-		.GetArmor = &reactorGetArmor,
-		.IsAttacking = &reactorIsAttacking,
-		.CanNonOwnerTransitionToAction = &reactorCanNonOwnerTransitionToAction,
-		.ShouldForceStateUpdateOnAction = &reactorShouldForceStateUpdateOnAction,
+  .Create = &reactorCreate,
+  .PreUpdate = &reactorPreUpdate,
+  .PostUpdate = &reactorPostUpdate,
+  .PostDraw = &reactorPostDraw,
+  .Move = &reactorMove,
+  .OnSpawn = &reactorOnSpawn,
+  .OnDestroy = &reactorOnDestroy,
+  .OnDamage = &reactorOnDamage,
+  .OnLocalDamage = &reactorOnLocalDamage,
+  .OnStateUpdate = &reactorOnStateUpdate,
+  .OnRespawn = &reactorOnRespawn,
+  .OnCustomEvent = &reactorOnCustomEvent,
+  .GetNextTarget = &reactorGetNextTarget,
+  .GetPreferredAction = &reactorGetPreferredAction,
+  .ForceLocalAction = &reactorForceLocalAction,
+  .DoAction = &reactorDoAction,
+  .DoDamage = &reactorDoDamage,
+  .GetArmor = &reactorGetArmor,
+  .IsAttacking = &reactorIsAttacking,
+  .CanNonOwnerTransitionToAction = &reactorCanNonOwnerTransitionToAction,
+  .ShouldForceStateUpdateOnAction = &reactorShouldForceStateUpdateOnAction,
 };
-
-//--------------------------------------------------------------------------
-void reactorResetActionCooldownTicks(Moby *moby, enum ReactorAttackActions action)
-{
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	reactorVars->ActionCooldownTicks[action] = mobGetActionCooldownTicks(moby, action);
-	reactorVars->ActionQueuedForTicks[action] = 0;
-}
-
-//--------------------------------------------------------------------------
-int reactorGetActionReady(Moby *moby, enum ReactorAttackActions action)
-{
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	return reactorVars->ActionQueuedForTicks[action] > 0;
-}
 
 const int reactorOnSpawnDialogIds[] = {
 		DIALOG_ID_REACTOR_AFTER_THIS_YOU_GONNA_FEEL_DEAD_TIRED,
@@ -123,6 +107,22 @@ const int reactorOnDamagePlayerDialogIds[] = {
 		DIALOG_ID_REACTOR_THIS_IS_MY_HOUSE,
 };
 
+//--------------------------------------------------------------------------
+void reactorResetActionCooldownTicks(Moby *moby, enum ReactorAttackActions action)
+{
+	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
+	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
+	reactorVars->ActionCooldownTicks[action] = mobGetActionCooldownTicks(moby, action);
+	reactorVars->ActionQueuedForTicks[action] = 0;
+}
+
+//--------------------------------------------------------------------------
+int reactorGetActionReady(Moby *moby, enum ReactorAttackActions action)
+{
+	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
+	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
+	return reactorVars->ActionQueuedForTicks[action] > 0;
+}
 
 //--------------------------------------------------------------------------
 void reactorTransAnim(Moby *moby, int animId, float startOff)

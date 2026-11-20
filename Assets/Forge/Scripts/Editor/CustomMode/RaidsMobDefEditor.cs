@@ -38,6 +38,9 @@ public class RaidsMobDefEditor : Editor
         Section("Mob Settings");
         EditorGUILayout.PropertyField(serializedObject.FindProperty("SizeMultiplier"));
 
+        Section("Custom Mob Overrides");
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("MobVTableOverride"));
+
         Section("Perception");
         UnityHelper.FloatOverride(serializedObject.FindProperty("VisionRange"), null, defaults.VisionRange);
         var visionRect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);

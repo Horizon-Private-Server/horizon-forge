@@ -47,6 +47,7 @@ int executionerIsRoaming(struct MobPVar* pvars);
 int executionerIsIdling(struct MobPVar* pvars);
 
 struct MobVTable ExecutionerVTable = {
+  .Create = &executionerCreate,
   .PreUpdate = &executionerPreUpdate,
   .PostUpdate = &executionerPostUpdate,
   .PostDraw = &executionerPostDraw,

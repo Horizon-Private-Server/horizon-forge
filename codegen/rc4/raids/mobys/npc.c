@@ -62,6 +62,7 @@ int npcIsRoaming(struct NpcPVar* pvars);
 int npcIsIdling(struct NpcPVar* pvars);
 
 struct MobVTable NpcVTable = {
+  .Create = NULL,
   .PreUpdate = &npcPreUpdate,
   .PostUpdate = &npcPostUpdate,
   .PostDraw = &npcPostDraw,

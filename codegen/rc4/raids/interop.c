@@ -63,8 +63,8 @@ int mapCreateMob(struct MobCreateArgs* args)
   }
 
   struct MobSpawnParams* spawnParams = &MapConfig.MobSpawnParams[args->SpawnParamsIdx];
-  if (spawnParams->MobCreate)
-    return spawnParams->MobCreate(args);
+  if (spawnParams->MobVTable && spawnParams->MobVTable->Create)
+    return spawnParams->MobVTable->Create(args);
 
   DPRINTF("unhandled create spawnParamsIdx %d\n", args->SpawnParamsIdx);
   return 0;

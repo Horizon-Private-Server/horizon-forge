@@ -49,6 +49,7 @@ void tremorRenderPath(Moby* moby);
 int tremorCreate(struct MobCreateArgs* args);
 
 struct MobVTable TremorVTable = {
+  .Create = &tremorCreate,
   .PreUpdate = &tremorPreUpdate,
   .PostUpdate = &tremorPostUpdate,
   .PostDraw = &tremorPostDraw,
