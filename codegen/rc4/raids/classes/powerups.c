@@ -153,7 +153,7 @@ enum RaidsClassSkillId powerupsSkillId(int type)
 int powerupsDurationTicks(Player* player, int type)
 {
   float seconds = skillsGetPlayerBonus(player, powerupsSkillId(type));
-  return seconds > 0 && seconds <= 60 ? (int)(seconds * TPS) : 0;
+  return seconds > 0 ? (int)(seconds * TPS) : 0;
 }
 
 //--------------------------------------------------------------------------

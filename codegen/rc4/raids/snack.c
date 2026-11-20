@@ -8,6 +8,7 @@
 #include "utils.h"
 
 #define SNACK_ITEM_MAX_COUNT (16)
+#define SNACK_FADE_TICKS (25)
 
 struct RaidsSnackItem
 {
@@ -46,15 +47,21 @@ void snackPush(char* str, int ticksAlive, int localPlayerIdx)
 }
 
 //--------------------------------------------------------------------------
-void snackDrawDzo(int localPlayerIdx)
+void snackDrawForPlayer(int localPlayerIdx)
 {
   // dzo's custom hud commands draw on the primary local player's screen
+  // and raids only supports a single client
   if (localPlayerIdx != 0)
     return;
 
   Player* player = playerGetFromSlot(localPlayerIdx);
+  // native lower popups lose 0.04 opacity per tick after their last refresh
+  float opacity = clamp(1.0f + (float)snackItems[0].TicksAlive / SNACK_FADE_TICKS, 0, 1);
+  u32 alpha = (u32)(0x80 * opacity);
+  u32 textColor = (alpha << 24) | 0x00FFFFFF;
+  u32 borderColor = (alpha << 24) | 0x00A1A1A1;
   u32 backgroundColor = player ? hudGetTeamColor(player->Team, 0) : 0x80FFFFFF;
-  backgroundColor = (backgroundColor & 0x00FFFFFF) | 0x40000000;
+  backgroundColor = (backgroundColor & 0x00FFFFFF) | ((u32)(0x40 * opacity) << 24);
 
   float maxWidth = 360;
   float paddingX = 8;
@@ -63,7 +70,7 @@ void snackDrawDzo(int localPlayerIdx)
   float scale = 0.9f;
   char* text = snackItems[0].Str;
 
-  gfxHelperSetDrawTarget(COMMON_DRAW_TARGET_DZO);
+  gfxHelperSetDrawTarget(COMMON_DRAW_TARGET_BOTH);
 
   // fit the frame to the wrapped text instead of reserving the maximum width
   struct FontWindow fontWindow = {
@@ -89,50 +96,16 @@ void snackDrawDzo(int localPlayerIdx)
 
   // match the lower popup's translucent team background and gray frame
   gfxHelperDrawBox(anchorX, 0, x, y, width, boxHeight, backgroundColor, TEXT_ALIGN_TOPLEFT, 0);
-  gfxHelperDrawBox(anchorX, 0, x, y, width, border, 0x80A1A1A1, TEXT_ALIGN_TOPLEFT, 0);
-  gfxHelperDrawBox(anchorX, 0, x, y + boxHeight - border, width, border, 0x80A1A1A1, TEXT_ALIGN_TOPLEFT, 0);
-  gfxHelperDrawBox(anchorX, 0, x, y + border, border, boxHeight - border * 2, 0x80A1A1A1, TEXT_ALIGN_TOPLEFT, 0);
-  gfxHelperDrawBox(anchorX, 0, x + width - border, y + border, border, boxHeight - border * 2, 0x80A1A1A1, TEXT_ALIGN_TOPLEFT, 0);
+  gfxHelperDrawBox(anchorX, 0, x, y, width, border, borderColor, TEXT_ALIGN_TOPLEFT, 0);
+  gfxHelperDrawBox(anchorX, 0, x, y + boxHeight - border, width, border, borderColor, TEXT_ALIGN_TOPLEFT, 0);
+  gfxHelperDrawBox(anchorX, 0, x, y + border, border, boxHeight - border * 2, borderColor, TEXT_ALIGN_TOPLEFT, 0);
+  gfxHelperDrawBox(anchorX, 0, x + width - border, y + border, border, boxHeight - border * 2, borderColor, TEXT_ALIGN_TOPLEFT, 0);
 
-  // this command carries the full message instead of the native popup's 64 bytes
-  gfxHelperDrawTextWindow(anchorX, 0, 0, y + boxHeight * 0.5f, width - paddingX * 2,
-    height, 0, 0, scale, 0x80FFFFFF, text, -1, TEXT_ALIGN_MIDDLECENTER, FONT_WINDOW_FLAGS_NO_SCISSOR);
+  // keep the measured wrap width; shrinking it to the rounded text width can reflow lines
+  // centered text still fits the frame sized from the measured bounds
+  gfxHelperDrawTextWindow(anchorX, 0, 0, y + boxHeight * 0.5f, maxWidth - paddingX * 2,
+    height, 0, 0, scale, textColor, text, -1, TEXT_ALIGN_MIDDLECENTER, FONT_WINDOW_FLAGS_NO_SCISSOR);
   gfxHelperResetDrawTarget();
-}
-
-//--------------------------------------------------------------------------
-void snackDrawForPlayer(int localPlayerIdx)
-{
-  if (PATCH_INTEROP->Client == CLIENT_TYPE_DZO)
-  {
-    snackDrawDzo(localPlayerIdx);
-    return;
-  }
-
-  // keep the widget text valid when the queue advances after drawing
-  safe_strcpy(snackText[localPlayerIdx], snackItems[0].Str, sizeof(snackText[localPlayerIdx]));
-
-  // activate the native popup without formatting the snack into its small buffer
-  uiMsgString(0x2400)[0] = 0;
-  uiShowLowerPopup(localPlayerIdx, 0x2400);
-
-  u32 canvas = hudGetCurrentCanvas();
-  hudSetCurrentCanvas(localPlayerIdx);
-
-  float width = 0;
-  float height = 0;
-  float maxWidth = 0;
-  float unused = 0;
-
-  // use the native font, wrapping, background, and border for the full message
-  hudElementSetText(0xE0004, snackText[localPlayerIdx]);
-  hudElementGetTextSize(0xE0004, &width, &height);
-  hudElementGetScale(0xE0004, &maxWidth, &unused);
-  hudElementSetScale(0xE0004, maxWidth, height);
-  hudElementSetScale(0xE0005, width + 0.045f, height + 0.03f);
-  hudElementSetScale(0xE0006, width + 0.045f, height + 0.03f);
-
-  hudSetCurrentCanvas(canvas);
 }
 
 //--------------------------------------------------------------------------
@@ -153,8 +126,8 @@ void snackTick(void)
   if (!MapConfig.State || MapConfig.State->GameOver || snackItemsCount <= 0)
     return;
 
-  // retire the current snack on the next tick so it remains valid while drawing
-  if (snackItems[0].TicksAlive <= 0)
+  // keep the current snack through its fade before advancing the queue
+  if (snackItems[0].TicksAlive <= -SNACK_FADE_TICKS)
     snackPop();
   if (snackItemsCount > 0)
     --snackItems[0].TicksAlive;

@@ -325,7 +325,8 @@ float gfxHelperDrawTextWindow(float anchorX, float anchorY, float offsetX, float
   // keep layout measurements when native painting is disabled
   if (gfxHelperDrawTarget == COMMON_DRAW_TARGET_DZO)
     fontWindow.flags |= FONT_WINDOW_FLAGS_NO_DRAW;
-  gfxScreenSpaceTextWindow(&fontWindow, scale, scale, color, str, length, 0x80000000);
+  // fade the shadow with the text
+  gfxScreenSpaceTextWindow(&fontWindow, scale, scale, color, str, length, color & 0xFF000000);
 
   return fontWindow.maxHeight;
 }
