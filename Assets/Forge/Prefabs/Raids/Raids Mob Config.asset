@@ -967,6 +967,24 @@ MonoBehaviour:
         ThreeStars: 0
         FourStars: 0
         FiveStars: 0
+    - Name: Strafe Speed Multiplier
+      Description: Strafe movement speed relative to base movement speed.
+      ValueType: 0
+      DefaultValue:
+        OneStar: 1
+        TwoStars: 1
+        ThreeStars: 1
+        FourStars: 1
+        FiveStars: 1
+    - Name: Charge Speed Multiplier
+      Description: Charge movement speed relative to base movement speed.
+      ValueType: 0
+      DefaultValue:
+        OneStar: 2
+        TwoStars: 2
+        ThreeStars: 2
+        FourStars: 2
+        FiveStars: 2
     BaseColor: {r: 0.25, g: 0.25, b: 0.25, a: 1}
     GlowColor: {r: 0.1254902, g: 1, b: 0.1254902, a: 1}
     SpriteColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}
