@@ -185,8 +185,8 @@ void pushSnack(int localPlayerIdx, char* string, int ticksAlive)
   else
     uiShowPopup(localPlayerIdx, string);
 #elif RAIDS
-  if (MapConfig.Functions.ModePushSnackFunc)
-    MapConfig.Functions.ModePushSnackFunc(string, ticksAlive, localPlayerIdx);
+  if (MapConfig.Functions.PushSnackFunc)
+    MapConfig.Functions.PushSnackFunc(string, ticksAlive, localPlayerIdx);
   else
     uiShowPopup(localPlayerIdx, string);
 #else

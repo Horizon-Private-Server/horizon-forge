@@ -5,6 +5,7 @@
 #include <libdl/vehicle.h>
 #include "game.h"
 #include "interop.h"
+#include "snack.h"
 #include "classes/skills.h"
 #include "shared.h"
 #include "mobys/ammodrop.h"
@@ -225,6 +226,7 @@ void interopInit(void)
   MapConfig.Functions.SpawnBoltRewardFunc = &boltsSpawnReward;
   MapConfig.Functions.PayoutBoltRewardsForWorldHopFunc = &boltsPayoutForWorldHop;
   MapConfig.Functions.OnPlayerDamagedFunc = NULL;
+  MapConfig.Functions.PushSnackFunc = &snackPush;
 }
 
 //--------------------------------------------------------------------------

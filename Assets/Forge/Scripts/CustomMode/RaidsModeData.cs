@@ -226,6 +226,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/skillfield.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/holoshield.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/interop.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/snack.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/classes.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/collectible.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/bolts.o");
@@ -299,6 +300,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"menus/contracts.h\"");
         state.Includes.Add("#include \"classes/classes.h\"");
         state.Includes.Add("#include \"interop.h\"");
+        state.Includes.Add("#include \"snack.h\"");
         state.Includes.Add("#include \"classes/skills.h\"");
         state.Includes.Add("#include \"mobys/skillfield.h\"");
         state.Includes.Add("#include \"mobys/holoshield.h\"");
@@ -319,6 +321,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         // init
         {
             state.InitBody.Add($"configInit();");
+            state.InitBody.Add("snackInit();");
             state.InitBody.Add($"bankInit();");
             state.InitBody.Add($"inventoryInit();");
             state.InitBody.Add("settingsInit();");
@@ -379,6 +382,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         // draw functions
         {
             state.DrawBody.Insert(0, "mapDrawHud();");
+            state.DrawBody.Add("snackDraw();");
             if (hasPartyOverlay) state.DrawBody.Add("partyDraw();");
             state.DrawBody.Add("holoshieldDraw();");
             state.DrawBody.Add("levelselectFrameTick();");
@@ -406,6 +410,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             state.MainBody.Insert(0, "dialogSequenceTick();");
             state.MainBody.Add("mapTick();");
+            state.MainBody.Add("snackTick();");
             state.MainBody.Add("bankTick();");
             if (hasPartyOverlay) state.MainBody.Add("partyTick();");
             state.MainBody.Add("skillsTick();");
