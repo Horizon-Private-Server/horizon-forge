@@ -11,6 +11,39 @@
 #include "classes/skills.h"
 #include "common.h"
 
+#define BANK_TEMPORARY_SKILL_BATCH_SIZE          (60)
+
+struct BankTemporaryClassSkillUpdate
+{
+  int AccountId;
+  s16 SkillPoints;
+  u8 PlayerId;
+  u8 SkillId;
+};
+
+struct BankTemporaryClassSkillsMsg
+{
+  int MapLoadTime;
+  int ClientId;
+  int Count;
+  struct BankTemporaryClassSkillUpdate Updates[BANK_TEMPORARY_SKILL_BATCH_SIZE];
+};
+
+typedef char BankTemporaryClassSkillsMsgSizeCheck[sizeof(struct BankTemporaryClassSkillsMsg) <= 504 ? 1 : -1];
+
+// map-owned adjustments; never copied into saved class progression
+struct BankTemporaryClassSkillsState
+{
+  int Initialized;
+  int MapLoadTime;
+  int AccountIds[GAME_MAX_PLAYERS];
+  int KnownAccountIds[GAME_MAX_PLAYERS];
+  int LastClientsReady;
+  s16 SkillPoints[GAME_MAX_PLAYERS][RAIDS_CLASS_SKILL_COUNT];
+  u8 Dirty[GAME_MAX_PLAYERS][RAIDS_CLASS_SKILL_COUNT];
+  u8 LocallyWritten[GAME_MAX_PLAYERS][RAIDS_CLASS_SKILL_COUNT];
+} bankTemporaryClassSkills;
+
 RaidsPlayerClassProgress_t bankLocalPlayerClassProgress[BANK_MAX_CLASSES] = {};
 
 int bankHasEquippedClassProgress = 0;
@@ -47,6 +80,164 @@ struct {
 int bankClassNextSkillCacheIdx = 0;
 
 int bankGetClassSkillRankAtLevel(RaidsPlayerClassProgress_t* playerClass, enum RaidsClassSkillId skillId, int level);
+
+//--------------------------------------------------------------------------
+int bankPrepareTemporaryClassSkills(int playerId)
+{
+  GameSettings* gs = gameGetSettings();
+  if (!MapConfig.State || !gs || playerId < 0 || playerId >= GAME_MAX_PLAYERS) return 0;
+
+  // discard adjustments from the previous world
+  if (!bankTemporaryClassSkills.Initialized || bankTemporaryClassSkills.MapLoadTime != gs->GameLoadStartTime) {
+    memset(&bankTemporaryClassSkills, 0, sizeof(bankTemporaryClassSkills));
+    bankTemporaryClassSkills.Initialized = 1;
+    bankTemporaryClassSkills.MapLoadTime = gs->GameLoadStartTime;
+  }
+
+  int accountId = (s8)gs->PlayerClients[playerId] >= 0 ? gs->PlayerAccountIds[playerId] : 0;
+
+  // a reused player slot must not inherit the previous player's adjustments
+  if (bankTemporaryClassSkills.AccountIds[playerId] != accountId) {
+    memset(bankTemporaryClassSkills.SkillPoints[playerId], 0, sizeof(bankTemporaryClassSkills.SkillPoints[playerId]));
+    memset(bankTemporaryClassSkills.Dirty[playerId], 0, sizeof(bankTemporaryClassSkills.Dirty[playerId]));
+    memset(bankTemporaryClassSkills.LocallyWritten[playerId], 0, sizeof(bankTemporaryClassSkills.LocallyWritten[playerId]));
+    bankTemporaryClassSkills.AccountIds[playerId] = accountId;
+  }
+
+  return accountId > 0;
+}
+
+//--------------------------------------------------------------------------
+int bankGetPlayerTemporaryClassSkillPoints(int playerId, enum RaidsClassSkillId skillId)
+{
+  if (!skillsIsValid(skillId) || !bankPrepareTemporaryClassSkills(playerId)) return 0;
+  return bankTemporaryClassSkills.SkillPoints[playerId][skillId];
+}
+
+//--------------------------------------------------------------------------
+int bankSetPlayerTemporaryClassSkillPoints(int playerId, enum RaidsClassSkillId skillId, int points)
+{
+  if (!skillsIsValid(skillId) || points < -32768 || points > 32767
+      || !bankPrepareTemporaryClassSkills(playerId)) return 0;
+  if (bankTemporaryClassSkills.SkillPoints[playerId][skillId] == points) return 0;
+
+  // repeated writes before the next tick publish only the final value
+  bankTemporaryClassSkills.SkillPoints[playerId][skillId] = points;
+  bankTemporaryClassSkills.Dirty[playerId][skillId] = 1;
+  bankTemporaryClassSkills.LocallyWritten[playerId][skillId] = 1;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankAddPlayerTemporaryClassSkillPoints(int playerId, enum RaidsClassSkillId skillId, int points)
+{
+  s64 total = (s64)bankGetPlayerTemporaryClassSkillPoints(playerId, skillId) + points;
+  if (total < -32768 || total > 32767) return 0;
+  return bankSetPlayerTemporaryClassSkillPoints(playerId, skillId, total);
+}
+
+//--------------------------------------------------------------------------
+void bankResetPlayerTemporaryClassSkillPoints(int playerId)
+{
+  int skillId;
+  for (skillId = 1; skillId < RAIDS_CLASS_SKILL_COUNT; ++skillId)
+    bankSetPlayerTemporaryClassSkillPoints(playerId, skillId, 0);
+}
+
+//--------------------------------------------------------------------------
+int bankOnSetTemporaryClassSkillsRemote(void* connection, void* data)
+{
+  struct BankTemporaryClassSkillsMsg msg;
+  int headerSize = sizeof(msg) - sizeof(msg.Updates);
+  memcpy(&msg, data, headerSize);
+  if (msg.Count < 0 || msg.Count > BANK_TEMPORARY_SKILL_BATCH_SIZE) return headerSize;
+  int size = headerSize + msg.Count * sizeof(msg.Updates[0]);
+
+  GameSettings* gs = gameGetSettings();
+  if (!gs || msg.MapLoadTime != gs->GameLoadStartTime || msg.ClientId == gameGetMyClientId()) return size;
+
+  memcpy(msg.Updates, (char*)data + headerSize, size - headerSize);
+
+  int i;
+  for (i = 0; i < msg.Count; ++i) {
+    struct BankTemporaryClassSkillUpdate* update = &msg.Updates[i];
+    int playerId = update->PlayerId;
+    int skillId = update->SkillId;
+    if (!skillsIsValid(skillId) || !bankPrepareTemporaryClassSkills(playerId)
+        || update->AccountId != bankTemporaryClassSkills.AccountIds[playerId]) continue;
+
+    // map code chooses the writer; received values are never echoed back
+    bankTemporaryClassSkills.SkillPoints[playerId][skillId] = update->SkillPoints;
+    bankTemporaryClassSkills.Dirty[playerId][skillId] = 0;
+    bankTemporaryClassSkills.LocallyWritten[playerId][skillId] = 0;
+  }
+
+  return size;
+}
+
+//--------------------------------------------------------------------------
+int bankSendTemporaryClassSkillBatch(struct BankTemporaryClassSkillsMsg* msg, void* connection)
+{
+  if (!msg->Count) return 1;
+
+  int size = sizeof(*msg) - sizeof(msg->Updates) + msg->Count * sizeof(msg->Updates[0]);
+  if (netBroadcastCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection,
+      CUSTOM_MSG_SET_TEMPORARY_CLASS_SKILLS, size, msg) != 0) return 0;
+
+  int i;
+  for (i = 0; i < msg->Count; ++i)
+    bankTemporaryClassSkills.Dirty[msg->Updates[i].PlayerId][msg->Updates[i].SkillId] = 0;
+
+  msg->Count = 0;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+void bankFlushTemporaryClassSkills(void)
+{
+  int playerId, skillId;
+  int resend = 0;
+  for (playerId = 0; playerId < GAME_MAX_PLAYERS; ++playerId) {
+    if (bankPrepareTemporaryClassSkills(playerId)
+        && bankTemporaryClassSkills.KnownAccountIds[playerId] != bankTemporaryClassSkills.AccountIds[playerId]) resend = 1;
+    bankTemporaryClassSkills.KnownAccountIds[playerId] = bankTemporaryClassSkills.AccountIds[playerId];
+  }
+
+  void* connection = netGetDmeServerConnection();
+  if (!MapConfig.State || !gameGetSettings() || !bankTemporaryClassSkills.Initialized) return;
+  if (MapConfig.State->ClientsReady && !bankTemporaryClassSkills.LastClientsReady) resend = 1;
+  bankTemporaryClassSkills.LastClientsReady = MapConfig.State->ClientsReady;
+
+  // republish this client's writes when another player joins or finishes loading
+  if (resend) {
+    for (playerId = 0; playerId < GAME_MAX_PLAYERS; ++playerId) {
+      for (skillId = 1; skillId < RAIDS_CLASS_SKILL_COUNT; ++skillId)
+        bankTemporaryClassSkills.Dirty[playerId][skillId] |= bankTemporaryClassSkills.LocallyWritten[playerId][skillId];
+    }
+  }
+
+  if (!connection || gameGetMyClientId() < 0) return;
+
+  struct BankTemporaryClassSkillsMsg msg = {
+    .MapLoadTime = bankTemporaryClassSkills.MapLoadTime,
+    .ClientId = gameGetMyClientId()
+  };
+  for (playerId = 0; playerId < GAME_MAX_PLAYERS; ++playerId) {
+    for (skillId = 1; skillId < RAIDS_CLASS_SKILL_COUNT; ++skillId) {
+      if (!bankTemporaryClassSkills.Dirty[playerId][skillId]) continue;
+
+      struct BankTemporaryClassSkillUpdate* update = &msg.Updates[msg.Count++];
+      update->AccountId = bankTemporaryClassSkills.AccountIds[playerId];
+      update->PlayerId = playerId;
+      update->SkillId = skillId;
+      update->SkillPoints = bankTemporaryClassSkills.SkillPoints[playerId][skillId];
+
+      if (msg.Count == BANK_TEMPORARY_SKILL_BATCH_SIZE && !bankSendTemporaryClassSkillBatch(&msg, connection)) return;
+    }
+  }
+
+  bankSendTemporaryClassSkillBatch(&msg, connection);
+}
 
 //--------------------------------------------------------------------------
 int bankOnSetPlayerEquippedClassRemote(void * connection, void * data)
@@ -175,12 +366,15 @@ void bankRequestAllClassProgressFromServer(void)
 }
 
 //--------------------------------------------------------------------------
-int bankGetClassWeaponMaxRarityAtLevel(RaidsPlayerClassProgress_t* playerClass, int weaponSlot, int level)
+int bankGetClassWeaponMaxRarityAtLevel(RaidsPlayerClassProgress_t* playerClass, int weaponSlot, int level, int playerId)
 {
   const RaidsClassDef_t* def = playerClass ? classesGetDefinition(playerClass->ClassType) : NULL;
   if (!def || weaponSlot < 0 || weaponSlot >= COUNT_OF(def->WeaponMaxRarities)) return -1;
   int rarity = def->WeaponMaxRarities[weaponSlot];
-  rarity += bankGetClassSkillRankAtLevel(playerClass, skillsGetWeaponRaritySkillId(weaponSlot), level);
+  enum RaidsClassSkillId skillId = skillsGetWeaponRaritySkillId(weaponSlot);
+  int points = bankGetClassSkillRankAtLevel(playerClass, skillId, level)
+    + bankGetPlayerTemporaryClassSkillPoints(playerId, skillId);
+  rarity += points > 0 ? points : 0;
   return rarity > RAIDS_ITEM_RARITY_MYTHIC ? RAIDS_ITEM_RARITY_MYTHIC : rarity;
 }
 
@@ -189,15 +383,15 @@ int bankGetClassWeaponMaxRarity(RaidsPlayerClassProgress_t* playerClass, int wea
 {
   if (!bankHasAccount || !playerClass) return -1;
   int level = bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType));
-  return bankGetClassWeaponMaxRarityAtLevel(playerClass, weaponSlot, level);
+  return bankGetClassWeaponMaxRarityAtLevel(playerClass, weaponSlot, level, -1);
 }
 
 //--------------------------------------------------------------------------
-int bankClassCanUseItem(RaidsPlayerClassProgress_t* playerClass, RaidsInventoryItem_t* item, int level)
+int bankClassCanUseItem(RaidsPlayerClassProgress_t* playerClass, RaidsInventoryItem_t* item, int level, int playerId)
 {
   if (bankItemIsMisc(item)) return 1;
   if (!bankItemIsWeapon(item)) return 0;
-  int maxRarity = bankGetClassWeaponMaxRarityAtLevel(playerClass, bankGetEquipSlotFromGadgetId(item->WeaponData.GadgetId), level);
+  int maxRarity = bankGetClassWeaponMaxRarityAtLevel(playerClass, bankGetEquipSlotFromGadgetId(item->WeaponData.GadgetId), level, playerId);
   return maxRarity >= 0 && bankGetRarityFromQuality(item->Quality) <= maxRarity;
 }
 
@@ -420,12 +614,20 @@ int bankGetClassSkillRank(RaidsPlayerClassProgress_t* playerClass, enum RaidsCla
 }
 
 //--------------------------------------------------------------------------
-int bankGetPlayerClassSkillRank(int playerId, enum RaidsClassSkillId skillId)
+int bankGetPlayerBaseClassSkillRank(int playerId, enum RaidsClassSkillId skillId)
 {
   RaidsPlayerClassProgress_t* playerClass = bankGetPlayerEquippedClass(playerId);
   if (!playerClass) return 0;
   int level = bankGetClassLevel(playerClass, bankGetPlayerClassXP(playerId, playerClass->ClassType));
   return bankGetClassSkillRankAtLevel(playerClass, skillId, level);
+}
+
+//--------------------------------------------------------------------------
+int bankGetPlayerClassSkillRank(int playerId, enum RaidsClassSkillId skillId)
+{
+  int points = bankGetPlayerBaseClassSkillRank(playerId, skillId)
+    + bankGetPlayerTemporaryClassSkillPoints(playerId, skillId);
+  return points > 0 ? points : 0;
 }
 
 //--------------------------------------------------------------------------
@@ -443,7 +645,29 @@ float bankGetClassSkillMultiplier(RaidsPlayerClassProgress_t* playerClass, enum 
 //--------------------------------------------------------------------------
 float bankGetPlayerClassSkillMultiplier(int playerId, enum RaidsClassSkillId skillId)
 {
-  return bankGetClassSkillMultiplier(bankGetPlayerEquippedClass(playerId), skillId);
+  float multiplier = bankGetClassSkillMultiplier(bankGetPlayerEquippedClass(playerId), skillId);
+  int temporaryPoints = bankGetPlayerTemporaryClassSkillPoints(playerId, skillId);
+  if (!temporaryPoints) return multiplier;
+
+  // temporary points have base strength, independent of the equipped class
+  int basePoints = bankGetPlayerBaseClassSkillRank(playerId, skillId);
+  int points = basePoints + temporaryPoints;
+  if (points <= 0) return 1.0f;
+
+  float strength = basePoints * multiplier + temporaryPoints;
+  return strength > 0 ? strength / points : 0;
+}
+
+//--------------------------------------------------------------------------
+float bankGetPlayerClassSkillStrength(int playerId, enum RaidsClassSkillId skillId)
+{
+  int basePoints = bankGetPlayerBaseClassSkillRank(playerId, skillId);
+  int temporaryPoints = bankGetPlayerTemporaryClassSkillPoints(playerId, skillId);
+  if (basePoints + temporaryPoints <= 0) return 0;
+
+  float strength = basePoints * bankGetClassSkillMultiplier(bankGetPlayerEquippedClass(playerId), skillId)
+    + temporaryPoints;
+  return strength > 0 ? strength : 0;
 }
 
 //--------------------------------------------------------------------------
@@ -546,6 +770,8 @@ int bankFindPlayerClass(int classType, RaidsPlayerClassProgress_t* out)
 //--------------------------------------------------------------------------
 void bankClassesTick(void)
 {
+  bankFlushTemporaryClassSkills();
+
   if (!MapConfig.State || !bankHasAccount) return;
 
   int classType;
@@ -575,6 +801,7 @@ void bankClassesTick(void)
 //--------------------------------------------------------------------------
 void bankClassesInit(void)
 {
+  memset(&bankTemporaryClassSkills, 0, sizeof(bankTemporaryClassSkills));
   memset(bankClassXpCache, 0, sizeof(bankClassXpCache));
   memset(bankClassLevelCache, 0, sizeof(bankClassLevelCache));
   memset(bankClassXpNotification, 0, sizeof(bankClassXpNotification));
@@ -582,10 +809,12 @@ void bankClassesInit(void)
   bankClassNextSkillCacheIdx = 0;
 
   netInstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_EQUIPPED_CLASS_PROGRESS, &bankOnSetPlayerEquippedClassRemote);
+  netInstallCustomMsgHandler(CUSTOM_MSG_SET_TEMPORARY_CLASS_SKILLS, &bankOnSetTemporaryClassSkillsRemote);
 }
 
 //--------------------------------------------------------------------------
 void bankClassesCleanup(void)
 {
   netUninstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_EQUIPPED_CLASS_PROGRESS, &bankOnSetPlayerEquippedClassRemote);
+  netUninstallCustomMsgHandler(CUSTOM_MSG_SET_TEMPORARY_CLASS_SKILLS, &bankOnSetTemporaryClassSkillsRemote);
 }

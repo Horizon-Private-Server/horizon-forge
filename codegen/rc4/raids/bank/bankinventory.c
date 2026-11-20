@@ -161,7 +161,8 @@ int bankCanUseItem(RaidsInventoryItem_t* item)
 {
   RaidsPlayerClassProgress_t* playerClass = bankHasAccount && bankHasEquippedClassProgress ? &bankLocalBank.EquippedClassProgress : NULL;
   int level = playerClass ? bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType)) : 0;
-  return bankClassCanUseItem(playerClass, item, level);
+  Player* player = playerGetFromSlot(0);
+  return bankClassCanUseItem(playerClass, item, level, player ? player->PlayerId : -1);
 }
 
 //--------------------------------------------------------------------------

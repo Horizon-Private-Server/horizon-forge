@@ -522,8 +522,7 @@ float skillsGetPlayerFactor(Player* player, enum RaidsClassSkillId skillId)
 {
   if (!skillsPlayerIsReady(player)) return 1.0f;
 
-  return skillsGetFactor(skillId, bankGetPlayerClassSkillRank(player->PlayerId, skillId),
-    bankGetPlayerClassSkillMultiplier(player->PlayerId, skillId));
+  return skillsGetFactor(skillId, 1, bankGetPlayerClassSkillStrength(player->PlayerId, skillId));
 }
 
 //--------------------------------------------------------------------------
@@ -531,8 +530,11 @@ float skillsGetPlayerBonus(Player* player, enum RaidsClassSkillId skillId)
 {
   if (!skillsPlayerIsReady(player)) return 0;
 
-  return skillsGetBonus(skillId, bankGetPlayerClassSkillRank(player->PlayerId, skillId),
-    bankGetPlayerClassSkillMultiplier(player->PlayerId, skillId));
+  // rarity steps use raw ranks; other bonuses use the combined effect strength
+  if (skillId >= RAIDS_CLASS_SKILL_VIPER_MAX_RARITY && skillId <= RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY)
+    return skillsGetBonus(skillId, bankGetPlayerClassSkillRank(player->PlayerId, skillId), 1.0f);
+
+  return skillsGetBonus(skillId, 1, bankGetPlayerClassSkillStrength(player->PlayerId, skillId));
 }
 
 //--------------------------------------------------------------------------

@@ -19,7 +19,7 @@ extern int bankHasEquippedClassProgress;
 void bankClassesTick(void);
 void bankClassesInit(void);
 void bankClassesCleanup(void);
-int bankClassCanUseItem(RaidsPlayerClassProgress_t* playerClass, RaidsInventoryItem_t* item, int level);
+int bankClassCanUseItem(RaidsPlayerClassProgress_t* playerClass, RaidsInventoryItem_t* item, int level, int playerId);
 
 // inventory
 extern int bankHasEquippedInventory;

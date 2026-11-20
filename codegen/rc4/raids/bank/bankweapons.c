@@ -480,7 +480,7 @@ void bankTickPlayer(Player * player)
   for (i = 0; i < WEAPON_SLOT_OMNI_SHIELD; ++i) {
     int gadgetId = weaponSlotToId(i+1);
     RaidsInventoryItem_t* item = bankGetEquippedWeaponFromGadgetBox(gbox, gadgetId);
-    if (item && bankClassCanUseItem(playerClass, item, classLevel)) {
+    if (item && bankClassCanUseItem(playerClass, item, classLevel, player->PlayerId)) {
       bankApplyItem(player, item);
     } else {
       bankRemoveGadget(player, gadgetId);
