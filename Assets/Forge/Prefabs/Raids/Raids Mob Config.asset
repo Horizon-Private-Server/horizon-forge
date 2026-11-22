@@ -803,17 +803,7 @@ MonoBehaviour:
       - OClass: 8388
         SourceMapId: 4
         SourceMissionId: -1
-    Behaviors:
-    - Name: Normal
-      Description: Combined melee and ranged attacks.
-    - Name: Aggressive (Chase)
-      Description: Preserves raids chase behavior.
-    - Name: Evasive (Ranged)
-      Description: Preserves raids evasive behavior.
-    - Name: Melee Only
-      Description: Uses only melee attacks.
-    - Name: Ranged Only
-      Description: Uses only ranged attacks.
+    Behaviors: []
     Actions:
     - Name: Swing Tail
       Description: 
@@ -893,6 +883,33 @@ MonoBehaviour:
         ThreeStars: 1
         FourStars: 1
         FiveStars: 1
+    - Name: Chase
+      Description: Fast pursuit. Cooldown starts when chase begins; zero probability
+        disables charging.
+      MinCooldownSeconds:
+        OneStar: 2
+        TwoStars: 2
+        ThreeStars: 2
+        FourStars: 2
+        FiveStars: 2
+      MaxCooldownSeconds:
+        OneStar: 5
+        TwoStars: 5
+        ThreeStars: 5
+        FourStars: 5
+        FiveStars: 5
+      Probability:
+        OneStar: 0.1
+        TwoStars: 0.1
+        ThreeStars: 0.1
+        FourStars: 0.1
+        FiveStars: 0.1
+      QueuedForTicks:
+        OneStar: 10
+        TwoStars: 10
+        ThreeStars: 10
+        FourStars: 10
+        FiveStars: 10
     Parameters:
     - Name: Swing Damage Multiplier
       Description: 
@@ -985,6 +1002,16 @@ MonoBehaviour:
         ThreeStars: 2
         FourStars: 2
         FiveStars: 2
+    - Name: Laser Tracking Strength
+      Description: Tracking while firing, from 0 (fixed aim) to 1 (immediate tracking).
+        Intermediate values add aim lag; 0.5 closes roughly 63% of the gap per second.
+      ValueType: 3
+      DefaultValue:
+        OneStar: 0
+        TwoStars: 0
+        ThreeStars: 0.1
+        FourStars: 0.25
+        FiveStars: 0.5
     BaseColor: {r: 0.25, g: 0.25, b: 0.25, a: 1}
     GlowColor: {r: 0.1254902, g: 1, b: 0.1254902, a: 1}
     SpriteColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}
@@ -1028,7 +1055,7 @@ MonoBehaviour:
     PeripheralVisionDegrees: 135
     ForceAggroRange: 10
     OutOfSightDeAggroTime: 60
-    AttackRadius: 3
+    AttackRadius: 2
     HitRadius: 0.5
     CollRadius: 2
     ReactionDelaySeconds: 0.25
