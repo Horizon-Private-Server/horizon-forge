@@ -224,8 +224,10 @@ int shouldCloseHubMenu(void)
 int canOpenMenu(void)
 {
   Player* player = playerGetFromSlot(0);
+  // dead players can retain noInput after closing a menu
   return MapConfig.State && MapConfig.State->MenuOpen == RAIDS_CUSTOM_MENU_NONE
-      && !shouldCloseMenu() && player && !player->timers.noInput;
+      && !shouldCloseMenu() && player
+      && (!player->timers.noInput || playerIsDead(player) || missionIsFailed());
 }
 
 //--------------------------------------------------------------------------
