@@ -43,6 +43,21 @@ int hackerorbIsDeactivated(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+int hackerorbDecUncapTimer(Moby* moby)
+{
+  short* captureTimer = (short*)((u8*)moby->PVar + 0x114);
+  short* uncapTimer = (short*)((u8*)moby->PVar + 0x116);
+  u8 unwindWhenInterrupted = *((u8*)moby->PVar + HACKERORB_PVAR_UNWIND_WHEN_INTERRUPTED_OFFSET);
+
+  // keep partial progress while hacking is interrupted
+  // completed orb expiry and deactivation still use the base timer
+  if (!unwindWhenInterrupted && moby->State == HACKERORB_STATE_UNCAPTURE_IN_PROGRESS && *captureTimer > 0)
+    return 0;
+
+  return ((int (*)(short*))0x004D6DF0)(uncapTimer);
+}
+
+//--------------------------------------------------------------------------
 void hackerorbBroadcastState(Moby* moby)
 {
 	// create event
@@ -126,6 +141,9 @@ void hackerorbInit(void)
 
   // block hacker ray targeting, hacking and commands while disabled
   HOOK_J_OP(0x00427198, &hackerorbIsDeactivated, 0);
+
+  // pass the orb to the uncap timer hook (move a0, s1)
+  HOOK_JAL_OP(0x004269B8, &hackerorbDecUncapTimer, 0x0220202D);
 
   // sync raid orb targets through the hero's existing remote target field
   POKE_U16(0x0062A3B0, MOBY_ID_HACKER_ORB);

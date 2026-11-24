@@ -8,8 +8,12 @@
 #include <libdl/player.h>
 #include <libdl/math3d.h>
 
+// custom setting appended after the base orb pvars
+#define HACKERORB_PVAR_UNWIND_WHEN_INTERRUPTED_OFFSET 0x130
+
 enum HackerorbState {
 	HACKERORB_STATE_CAPTURE_IN_PROGRESS = 1,
+	HACKERORB_STATE_UNCAPTURE_IN_PROGRESS = 2,
 	HACKERORB_STATE_CAPTURED = 4,
 	HACKERORB_STATE_UNCAPTURED = 5,
 	HACKERORB_STATE_DEACTIVATED = 6,

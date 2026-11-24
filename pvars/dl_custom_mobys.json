@@ -1,5 +1,35 @@
 [
   {
+    "Name": "Hacker Orb",
+    "RCVersion": 4,
+    "MobyOClass": 8311,
+    "Length": 308,
+    "Default": "5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000E000000000000000F400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003F000000000000000000000000000000000000000000000000000007FF000000000000000000FF0000000001FF000000000A00000000000000000000000000000000000000000000000000000000000000000000000000000000000000FFFFFFFFF0BF8B030000000000000000000000000000000000000000000000000000000000000000FFFFFFFF00000000000000000000000000000000000000000400000000000000FFFFFFFF4000000000000000000000000000000000000000FFFFFFFF000000000000000000000000",
+    "Pointers": "0",
+    "States": {
+      "Destroyed": -1,
+      "Capture In Progress": 1,
+      "Captured": 4,
+      "Uncaptured": 5,
+      "Disabled": 6
+    },
+    "Overlay": [
+      {
+        "Name": "Seconds to Hack",
+        "DataType": "Integer",
+        "Offset": 260,
+        "Min": 1
+      },
+      {
+        "Name": "Unwind When Interrupted",
+        "DataType": "Bool",
+        "Offset": 304,
+        "Default": "false",
+        "Tooltip": "Allow partial hack progress to unwind when hacking stops. Leave off to resume hacking where you left off."
+      }
+    ]
+  },
+  {
     "Name": "Shield",
     "RCVersion": 4,
     "MobyOClass": 16408,
