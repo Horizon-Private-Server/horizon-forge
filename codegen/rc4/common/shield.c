@@ -7,6 +7,7 @@
 
 #include <tamtypes.h>
 
+#include <libdl/color.h>
 #include <libdl/game.h>
 #include <libdl/graphics.h>
 #include <libdl/math3d.h>
@@ -70,8 +71,10 @@ void shieldDraw(Moby* moby)
   u32 settings[15];
   memcpy(settings, (void*)0x00397C40, sizeof(settings));
 
+  // native texture modulation treats 0x80 as neutral, with brighter colors up to 0xff
+  u32 color = colorScale(moby->PrimaryColor & 0x00FFFFFF, SHIELD_COLOR_BRIGHTNESS);
+
   // keep the tint visible across the surface with a stronger fresnel rim
-  u32 color = moby->PrimaryColor & 0x00FFFFFF;
   u32 opacity = SHIELD_OPACITY > 0x80 ? 0x80 : SHIELD_OPACITY;
   u32 centerOpacity = SHIELD_CENTER_OPACITY > 0x80 ? 0x80 : SHIELD_CENTER_OPACITY;
   settings[1] = settings[13] = color | (centerOpacity << 24);

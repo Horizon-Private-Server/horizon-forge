@@ -6,6 +6,7 @@
 
 #define SHIELD_OCLASS                          (0x4018)
 #define SHIELD_MAX_COUNT                       (32)
+#define SHIELD_COLOR_BRIGHTNESS                (2.0f)
 #define SHIELD_OPACITY                         (0xFF)
 // native alpha is fully opaque at 0x80; keep some tint away from the rim
 #define SHIELD_CENTER_OPACITY                  (0x30)
