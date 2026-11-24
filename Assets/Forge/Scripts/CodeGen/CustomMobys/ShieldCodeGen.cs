@@ -39,6 +39,7 @@ public static class ShieldCodeGen
     {
         const int segments = 16;
         const int rings = 8;
+        const byte collisionId = 0x68; // nonwalkable surface 0x08, preserving the upper bits
         var vertices = new List<(short x, short y, short z)> { (0, 0, 1024) };
         var triangles = new List<byte>();
         for (var ring = 1; ring < rings; ++ring)
@@ -58,8 +59,8 @@ public static class ShieldCodeGen
         // both sides block movement, including when a shield is enabled around an actor
         void Triangle(int a, int b, int c)
         {
-            triangles.AddRange(new[] { (byte)a, (byte)b, (byte)c, (byte)0x6f,
-                (byte)a, (byte)c, (byte)b, (byte)0x6f });
+            triangles.AddRange(new[] { (byte)a, (byte)b, (byte)c, collisionId,
+                (byte)a, (byte)c, (byte)b, collisionId });
         }
         for (var segment = 0; segment < segments; ++segment)
         {
@@ -110,7 +111,7 @@ public static class ShieldCodeGen
         writer.Write(triangles.Count);
         writer.Write(vertices.Count * 8);
         writer.Write((byte)1); // fixed sphere, independent of skeleton joints
-        writer.Write((byte)0x6f);
+        writer.Write(collisionId);
         // native queries stop after the record whose signed mask is negative
         writer.Write((ushort)0x8003); // final primitive, both normal and alternate queries
         writer.Write(new byte[12]);
