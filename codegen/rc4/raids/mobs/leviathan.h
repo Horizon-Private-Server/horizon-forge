@@ -27,6 +27,13 @@
 #define LEVIATHAN_LASER_RECOVERY_TICKS            (5 * TPS)
 #define LEVIATHAN_LASER_POSITION_RADIUS          (1.5)
 
+#define LEVIATHAN_TAIL_AIM_JOINT (27)
+#define LEVIATHAN_TAIL_AIM_PARENT (26)
+#define LEVIATHAN_TAIL_AIM_MAX_ANGLE (35 * MATH_DEG2RAD)
+#define LEVIATHAN_TAIL_AIM_DEAD_ZONE (3 * MATH_DEG2RAD)
+#define LEVIATHAN_TAIL_AIM_RESPONSE (8.0f)
+#define LEVIATHAN_TAIL_AIM_FORWARD_SIGN (-1.0f)
+
 #define LEVIATHAN_SWING_ATTACK_HIT_FRAME_START (15)
 #define LEVIATHAN_SWING_ATTACK_HIT_FRAME_END (18)
 #define LEVIATHAN_STAB_ATTACK_HIT_FRAME_START (4.5)
@@ -166,7 +173,23 @@ enum LeviathanSubskeletonJoints
   LEVIATHAN_SUBSKELETON_JOINT_BODY = 3,
 };
 
+// native animation manipulator, applied before resolving the joint hierarchy
+struct LeviathanTailManipulator
+{
+  u8 Joint;
+  u8 Attached;
+  u8 ScaleOn;
+  u8 Absolute;
+  u32 JointAddress;
+  u32 Next;
+  float Interp;
+  VECTOR Rotation;
+  VECTOR Scale;
+  VECTOR Translation;
+};
+
 typedef struct LeviathanMobVars {
+  struct LeviathanTailManipulator TailAim;
   VECTOR LaserbeamDirection;
   VECTOR LaserbeamTarget1;
   VECTOR LaserbeamTarget2;
@@ -182,5 +205,9 @@ typedef struct LeviathanMobVars {
 extern struct MobVTable LeviathanVTable;
 
 int leviathanCreate(struct MobCreateArgs* args);
+void leviathanComputeLaserTargets(Moby* moby);
+void leviathanUpdateTailAim(Moby* moby, VECTOR target, int enabled);
+int leviathanGetLaserDurationTicks(Moby* moby);
+int leviathanCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize);
 
 #endif // RAIDS_MOB_LEVIATHAN_H

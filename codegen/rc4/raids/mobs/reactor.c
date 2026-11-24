@@ -467,6 +467,10 @@ void reactorOnCustomEvent(Moby *moby, GuberEvent *e)
 	if (!e)
 		return;
 
+	struct MobPVar* pvars = moby->PVar;
+	if (!pvars || (!gameIsHost(e->NetEvent.OriginClientIdx) && e->NetEvent.OriginClientIdx != pvars->MobVars.Owner))
+		return;
+
 	guberEventRead(e, &customEventId, sizeof(customEventId));
 
 	switch (customEventId)

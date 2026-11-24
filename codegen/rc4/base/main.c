@@ -171,6 +171,9 @@ void mapDrawDebugWatermark(void)
 //--------------------------------------------------------------------------
 void draw(void)
 {
+  if (!baseInitialized || baseCleanedUp)
+    return;
+
 ##DRAWBODY##
 
 #if DEBUG
@@ -196,9 +199,9 @@ void cleanup(void)
   if (baseCleanedUp)
     return;
 
-##CLEANUPBODY##
-
   baseCleanedUp = 1;
+
+##CLEANUPBODY##
 }
 
 //--------------------------------------------------------------------------

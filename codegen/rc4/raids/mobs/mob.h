@@ -378,6 +378,7 @@ struct MobLocalDamageEventArgs
   u32 DamageFlags;
   Moby* Damager;
   Player* PlayerDamager;
+  MobyColDamage* Collision;
 };
 
 struct MobActionUpdateEventArgs
@@ -461,6 +462,7 @@ void mobTick(void);
 
 struct MobSpawnParams* mobGetSpawnParams(Moby* moby);
 int mobIsBoss(Moby* moby);
+int mobIsAttacking(Moby* moby);
 int mobIsFrozen(Moby* moby);
 int mobGetBehavior(Moby* moby);
 float mobGetScaleMultiplier(Moby* moby);

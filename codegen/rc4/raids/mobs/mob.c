@@ -1863,6 +1863,14 @@ float mobGetDistanceToTarget(Moby *moby, Moby *target)
 }
 
 //--------------------------------------------------------------------------
+int mobIsAttacking(Moby* moby)
+{
+  if (!moby || !moby->PVar) return 0;
+  struct MobPVar* pvars = moby->PVar;
+  return pvars->VTable && pvars->VTable->IsAttacking && pvars->VTable->IsAttacking(moby);
+}
+
+//--------------------------------------------------------------------------
 void mobDefaultPreUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)

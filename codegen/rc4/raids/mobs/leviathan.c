@@ -6,6 +6,8 @@
 #include <libdl/random.h>
 #include <libdl/radar.h>
 #include <libdl/color.h>
+#include <libdl/math3d.h>
+#include <libdl/string.h>
 
 #include "game.h"
 #include "mobs/mob.h"
@@ -14,6 +16,7 @@
 #include "common.h"
 #include "pathfind.h"
 #include "mobys/spawner.h"
+#include "mobys/holoshield.h"
 #include "shared.h"
 
 int leviathanIsBoss(Moby *moby);
@@ -31,6 +34,11 @@ int leviathanOnLocalDamage(Moby *moby, struct MobLocalDamageEventArgs *e);
 void leviathanOnStateUpdate(Moby *moby, struct MobStateUpdateEventArgs *e);
 Moby *leviathanGetNextTarget(Moby *moby);
 void leviathanComputeLaserTargets(Moby *moby);
+void leviathanUpdateTailAnimation(Moby* moby);
+void leviathanAttachTailAim(Moby* moby, struct LeviathanTailManipulator* manip);
+void leviathanDetachTailAim(Moby* moby, struct LeviathanTailManipulator* manip);
+void leviathanGetTailAimMatrix(Moby* moby, int joint, MATRIX world);
+void leviathanComputeTailAimRotation(VECTOR rotation, MATRIX head, MATRIX parent, VECTOR target);
 int leviathanChooseLaserPosition(Moby *moby, VECTOR output);
 int leviathanIsAtLaserPosition(Moby *moby);
 int leviathanGetLaserDurationTicks(Moby *moby);
@@ -168,7 +176,7 @@ void leviathanPostUpdate(Moby *moby)
 	{
 		animSpeed = 1;
 	}
-	else if (moby->AnimSeqId == LEVIATHAN_ANIM_WALK || moby->AnimSeqId == LEVIATHAN_ANIM_WALK_LEFT || moby->AnimSeqId == LEVIATHAN_ANIM_WALK_RIGHT)
+	else if (moby->AnimSeqId == LEVIATHAN_ANIM_WALK || moby->AnimSeqId == LEVIATHAN_ANIM_WALK_BACKWARDS || moby->AnimSeqId == LEVIATHAN_ANIM_WALK_LEFT || moby->AnimSeqId == LEVIATHAN_ANIM_WALK_RIGHT)
 	{
 		animSpeed *= mobGetCurrentMoveSpeed(moby);
 	}
@@ -189,6 +197,7 @@ void leviathanPostUpdate(Moby *moby)
 		break;
 	}
 	case LEVIATHAN_ANIM_WALK:
+	case LEVIATHAN_ANIM_WALK_BACKWARDS:
 	case LEVIATHAN_ANIM_WALK_LEFT:
 	case LEVIATHAN_ANIM_WALK_RIGHT:
 	{
@@ -197,7 +206,7 @@ void leviathanPostUpdate(Moby *moby)
 	}
 	}
 
-	if (mobIsFrozen(moby) || (moby->DrawDist == 0 && !leviathanIsAttacking(moby) && !leviathanIsSpawning(pvars) && !leviathanIsDying(moby) && !leviathanIsFlinching(moby)))
+	if (mobIsFrozen(moby) || (moby->DrawDist == 0 && !mobIsAttacking(moby) && !leviathanIsSpawning(pvars) && !leviathanIsDying(moby) && !leviathanIsFlinching(moby)))
 	{
 		moby->AnimSpeed = 0;
 	}
@@ -205,6 +214,8 @@ void leviathanPostUpdate(Moby *moby)
 	{
 		moby->AnimSpeed = animSpeed;
 	}
+
+  leviathanUpdateTailAnimation(moby);
 }
 
 //--------------------------------------------------------------------------
@@ -262,6 +273,10 @@ void leviathanOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
     
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   LeviathanMobVars_t* leviathanVars = (LeviathanMobVars_t*)pvars->AdditionalMobVarsPtr;
+
+  if (leviathanVars->TailAim.Attached)
+    leviathanDetachTailAim(moby, &leviathanVars->TailAim);
+
   if (leviathanVars->LaserbeamMoby) {
     laserbeamDestroy(leviathanVars->LaserbeamMoby);
     leviathanVars->LaserbeamMoby = NULL;
@@ -517,6 +532,175 @@ void leviathanComputeLaserTargets(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void leviathanUpdateTailAnimation(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+
+  int tailAiming = moby->AnimSeqId == LEVIATHAN_ANIM_LASER_FIRE_BEGIN ||
+    moby->AnimSeqId == LEVIATHAN_ANIM_LASER_FIRE_ACTIVE ||
+    moby->AnimSeqId == LEVIATHAN_ANIM_LASER_FIRE_ACTIVE_WALK ||
+    moby->AnimSeqId == LEVIATHAN_ANIM_TAIL_LASER_ACTIVE;
+
+  VECTOR tailTarget;
+  vector_copy(tailTarget, pvars->MobVars.MoveVars.TargetPosition);
+  if (tailAiming && vars && vars->LaserbeamMoby &&
+      vars->LaserbeamMoby->State == LASERBEAM_STATE_ACTIVATED &&
+      vector_sqrmag(vars->LaserbeamDirection) > 0.0001f) {
+
+    // follow the fired beam instead of the stationary center of its sweep
+    MATRIX head;
+    mobyGetJointMatrix(moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, head);
+    vector_scale(tailTarget, vars->LaserbeamDirection, 100);
+    vector_add(tailTarget, tailTarget, &head[12]);
+  }
+
+  leviathanUpdateTailAim(moby, tailTarget, tailAiming);
+}
+
+//--------------------------------------------------------------------------
+void leviathanAttachTailAim(Moby* moby, struct LeviathanTailManipulator* manip)
+{
+  // attach to the skinned head instead of the laser locator
+  ((void (*)(Moby*, int, struct LeviathanTailManipulator*))0x004F7FE8)(
+    moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, manip);
+
+  if (manip->Attached)
+    manip->JointAddress = 0x70000000 + LEVIATHAN_TAIL_AIM_JOINT * 0x40;
+}
+
+//--------------------------------------------------------------------------
+void leviathanDetachTailAim(Moby* moby, struct LeviathanTailManipulator* manip)
+{
+  // unlink this modifier from the native animation chain
+  ((void (*)(Moby*, struct LeviathanTailManipulator*))0x004F80A0)(moby, manip);
+}
+
+//--------------------------------------------------------------------------
+void leviathanGetTailAimMatrix(Moby* moby, int joint, MATRIX world)
+{
+  MATRIX* joints = moby->JointCache;
+  int i, component;
+
+  // rotate the model-space basis into world space
+  matrix_unit(world);
+  for (i = 0; i < 3; ++i) {
+    for (component = 0; component < 3; ++component) {
+      world[i * 4 + component] = moby->M0_03[component] * joints[joint][i * 4] +
+        moby->M1_03[component] * joints[joint][i * 4 + 1] +
+        moby->M2_03[component] * joints[joint][i * 4 + 2];
+    }
+  }
+
+  // convert the packed translation to world units
+  for (component = 0; component < 3; ++component) {
+    world[12 + component] = moby->Position[component] + moby->Scale / 1024.0f *
+      (moby->M0_03[component] * joints[joint][12] +
+       moby->M1_03[component] * joints[joint][13] +
+       moby->M2_03[component] * joints[joint][14]);
+  }
+}
+
+//--------------------------------------------------------------------------
+void leviathanComputeTailAimRotation(VECTOR rotation, MATRIX head, MATRIX parent, VECTOR target)
+{
+  VECTOR forward, direction, axis, localAxis;
+  int i;
+
+  vector_write(rotation, 0);
+  rotation[3] = 1;
+  vector_subtract(direction, target, &head[12]);
+  if (vector_sqrmag(direction) < 0.0001f)
+    return;
+
+  vector_normalize(direction, direction);
+  vector_scale(forward, &head[0], LEVIATHAN_TAIL_AIM_FORWARD_SIGN);
+  vector_normalize(forward, forward);
+
+  // blend out small errors and cap the correction
+  float dot = clamp(vector_innerproduct(forward, direction), -1, 1);
+  float angle = acosf(dot);
+  float span = maxf(0.001f, LEVIATHAN_TAIL_AIM_MAX_ANGLE - LEVIATHAN_TAIL_AIM_DEAD_ZONE);
+  float weight = clamp((angle - LEVIATHAN_TAIL_AIM_DEAD_ZONE) / span, 0, 1);
+  if (weight <= 0)
+    return;
+
+  // use the animated up axis when the target is directly behind the head
+  vector_outerproduct(axis, forward, direction);
+  if (vector_sqrmag(axis) < 0.0001f) vector_copy(axis, &head[8]);
+  vector_normalize(axis, axis);
+
+  // express the rotation axis in the head parent's frame
+  for (i = 0; i < 3; ++i) {
+    VECTOR basis;
+    vector_normalize(basis, &parent[i * 4]);
+    localAxis[i] = vector_innerproduct(axis, basis);
+  }
+
+  localAxis[3] = 0;
+  vector_normalize(localAxis, localAxis);
+  // native joint manipulators apply the inverse of the world-space correction
+  quat_fromangleaxis(rotation, localAxis, -LEVIATHAN_TAIL_AIM_MAX_ANGLE * weight);
+}
+
+//--------------------------------------------------------------------------
+void leviathanUpdateTailAim(Moby* moby, VECTOR target, int enabled)
+{
+  if (!moby || !moby->PVar)
+    return;
+
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  if (!vars)
+    return;
+
+  struct LeviathanTailManipulator* manip = &vars->TailAim;
+  if (!enabled && !manip->Attached)
+    return;
+  if (!moby->JointCache || (u8)moby->JointCnt <= LEVIATHAN_TAIL_AIM_JOINT)
+    return;
+
+  // attach only while aiming or blending back to the animation
+  if (!manip->Attached) {
+    memset(manip, 0, sizeof(*manip));
+    leviathanAttachTailAim(moby, manip);
+    if (!manip->Attached)
+      return;
+  }
+
+  VECTOR previous, desired = {0, 0, 0, 1};
+  vector_copy(previous, manip->Rotation);
+  if (enabled) {
+    MATRIX head, parent;
+
+    // sample the animation without last frame's correction
+    vector_write(manip->Rotation, 0);
+    manip->Rotation[3] = 1;
+    mobyUpdateTransform(moby);
+    leviathanGetTailAimMatrix(moby, LEVIATHAN_TAIL_AIM_JOINT, head);
+    leviathanGetTailAimMatrix(moby, LEVIATHAN_TAIL_AIM_PARENT, parent);
+    leviathanComputeTailAimRotation(desired, head, parent, target);
+  }
+
+  // blend along the shortest quaternion arc
+  float alpha = LEVIATHAN_TAIL_AIM_RESPONSE / (TPS + LEVIATHAN_TAIL_AIM_RESPONSE);
+  float dot = vector_innerproduct_unscaled(previous, desired);
+  // float dot = previous[0] * desired[0] + previous[1] * desired[1] +
+  //   previous[2] * desired[2] + previous[3] * desired[3];
+  if (dot < 0) vector_scale(desired, desired, -1);
+  vector_lerp(manip->Rotation, previous, desired, alpha);
+  quat_normalize(manip->Rotation, manip->Rotation);
+
+  // release the modifier once the animation pose is restored
+  if (!enabled && vector_sqrmag(manip->Rotation) < 0.000001f) {
+    leviathanDetachTailAim(moby, manip);
+    moby->AnimFlags |= 0x20;
+  }
+
+  mobyUpdateTransform(moby);
+}
+
+//--------------------------------------------------------------------------
 int leviathanGetPreferredAttack(Moby *moby)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
@@ -565,7 +749,7 @@ int leviathanGetPreferredAction(Moby *moby, int *delayTicks)
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 
 	// no preferred action
-	if (leviathanIsAttacking(moby))
+	if (mobIsAttacking(moby))
 		return -1;
 
 	if (leviathanIsSpawning(pvars))
@@ -1441,6 +1625,12 @@ int leviathanShouldChase(Moby *moby)
 //--------------------------------------------------------------------------
 int leviathanCreate(struct MobCreateArgs* args)
 {
+  return leviathanCreateWithExtraVars(args, sizeof(LeviathanMobVars_t));
+}
+
+//--------------------------------------------------------------------------
+int leviathanCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize)
+{
   VECTOR position = {0,0,1,0};
 	struct MobSpawnEventArgs spawnArgs;
 
@@ -1448,7 +1638,7 @@ int leviathanCreate(struct MobCreateArgs* args)
 
 	// create guber object
 	GuberEvent * guberEvent = 0;
-	guberMobyCreateSpawned(spawnParams->OClass, sizeof(struct MobPVar) + sizeof(LeviathanMobVars_t), &guberEvent, NULL);
+	guberMobyCreateSpawned(spawnParams->OClass, sizeof(struct MobPVar) + extraVarsSize, &guberEvent, NULL);
 	if (guberEvent)
 	{
     if (MapConfig.Functions.ModePopulateSpawnArgsFunc) {
