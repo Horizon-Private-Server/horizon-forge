@@ -31,6 +31,10 @@
 #include "maputils.h"
 #include "gate.h"
 
+#if SHIELD
+#include "shield.h"
+#endif
+
 #if SURVIVAL
 #include "utils.h"
 #endif
@@ -62,6 +66,10 @@ int gateSetCollision(enum GateCollisionMode mode)
   enum GateCollisionMode previous = gateCollisionMode;
   gateCollisionMode = mode;
   if (previous == mode) return previous;
+
+#if SHIELD
+  shieldSetCollision(mode);
+#endif
 
   // without blockers, projectile and mob queries share the same collision state
   if (!gateHasProjectileBlockers && previous != GATE_COLLISION_ENABLED && mode != GATE_COLLISION_ENABLED)
@@ -550,6 +558,7 @@ void gateInit(void)
   HOOK_JAL(0x005D8810, &gateBeginPlayerCollision);
   HOOK_JAL(0x005D8AAC, &gateEndPlayerCollision);
 
+#if GATE
   Moby* temp = mobySpawn(GATE_OCLASS, 0);
   if (!temp)
     return;
@@ -576,4 +585,5 @@ void gateInit(void)
 
 		++moby;
 	}
+#endif
 }

@@ -26,6 +26,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
     public static readonly int LAUNCHSTREAM_OCLASS = 0x4011; // 16401
     public static readonly int HOLDER_OCLASS = 0x4012; // 16402
     public static readonly int TIMER_OCLASS = 0x4017; // 16407
+    public static readonly int SHIELD_OCLASS = 0x4018; // 16408
     public static readonly int VOICEBOX_OCLASS = 0x4014; // 16404
     public static readonly int GOALPAD_OCLASS = 0x2724; // 10020
     public static readonly int CQ_NODE_BEAM_OCLASS = 0x0E49; // 3657
@@ -105,15 +106,23 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.MainBodyReady.Add("controllerStart();");
         }
 
-        if (state.MobyOClasses.Contains(GATE_OCLASS))
+        if (state.MobyOClasses.Contains(GATE_OCLASS) || state.MobyOClasses.Contains(SHIELD_OCLASS))
         {
-            state.LDFlags.Add("-DGATE");
+            if (state.MobyOClasses.Contains(GATE_OCLASS)) state.LDFlags.Add("-DGATE");
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/gate.o");
             state.Includes.Add("#include \"gate.h\"");
             state.InitBody.Add($"gateInit();");
             state.GetGuberCase.Add("case GATE_OCLASS: return gateGetGuber(moby);");
             state.HandleGuberEventCase.Add("case GATE_OCLASS: gateHandleEvent(moby, event); break;");
             state.MainBodyReady.Add("gateStart();");
+        }
+
+        if (state.MobyOClasses.Contains(SHIELD_OCLASS))
+        {
+            state.LDFlags.Add("-DSHIELD");
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/shield.o");
+            state.Includes.Add("#include \"shield.h\"");
+            state.InitBody.Add("shieldInit();");
         }
 
         if (state.MobyOClasses.Contains(DREAD_GATE_OCLASS))
@@ -255,6 +264,8 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.MobyOClasses.Add(HEALTH_BOX_OCLASS);
         if (state.MobyOClasses.Contains(DREAD_GATE_OCLASS))
             DreadGateCodeGen.Prepare(state);
+        if (state.MobyOClasses.Contains(SHIELD_OCLASS))
+            ShieldCodeGen.Prepare(state);
     }
 
     #region Menu Items
@@ -387,6 +398,22 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
         moby.RCVersion = RCVER.DL;
         moby.UpdateDistance = 255;
         moby.PrefabOverride = UnityHelper.GetRaidsPrefab("PVarPoke");
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Custom Moby/Shield", priority = 10)]
+    public static void CreateShieldMoby()
+    {
+        ShieldCodeGen.InstallCore();
+        var go = new GameObject("Shield");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = SHIELD_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
+        moby.Color = new Color(0.4f, 0.75f, 1f, 0.5f);
+        moby.transform.localScale = Vector3.one * 5;
+        moby.PrefabOverride = UnityHelper.GetRaidsPrefab("Shield");
         moby.InitializePVarReferences();
         OnAfterCreateGameObject(go);
     }

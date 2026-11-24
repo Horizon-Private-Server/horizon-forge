@@ -29,7 +29,7 @@
 
 void mobForceIntoMapBounds(Moby *moby);
 
-#if GATE
+#if GATE || SHIELD
 #include "gate.h"
 #endif
 
@@ -1100,7 +1100,7 @@ void mobMove(Moby *moby)
 		if (!isOwner || !rotatingDt)
 			moveStep = MOB_MOVE_SKIP_TICKS_LOWPRIORITY;
 
-#if GATE
+#if GATE || SHIELD
 		int previousGateCollision = gateSetCollision(GATE_COLLISION_DISABLED);
 #endif
 
@@ -1264,7 +1264,7 @@ void mobMove(Moby *moby)
 		pvars->MobVars.MoveVars.MoveSkipTicks = moveStep;
 		pvars->MobVars.MoveVars.LastMoveStep = moveStep;
 
-#if GATE
+#if GATE || SHIELD
 		gateSetCollision(previousGateCollision);
 #endif
 	}

@@ -1,5 +1,37 @@
 [
   {
+    "Name": "Shield",
+    "RCVersion": 4,
+    "MobyOClass": 16408,
+    "Length": 8,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Default": 1,
+        "Options": { "Off": 0, "On": 1 },
+        "Tooltip": "A spherical barrier using the player shield effect. Moby Scale is its radius in world units; Moby Color controls its RGB tint. Opacity is fixed by SHIELD_OPACITY in shield.h; the editor color's alpha is ignored. Set Off/On with a Controller to disable/enable both drawing and collision. Requires Common Code Gen. Up to 32 shields per map."
+      },
+      {
+        "Name": "Blocks",
+        "DataType": "Mask",
+        "DataSize": 1,
+        "Offset": 1,
+        "Default": 1,
+        "Options": { "Players": 1, "Mobs": 2, "Shots": 4 },
+        "Tooltip": "Choose any combination, or none for a visual-only shield. Uses the gate query paths: Players applies to player movement/wall checks, Mobs to raids/survival mob movement and navigation, and Shots to other collision queries (including ranged sight checks). Collision is two-sided; enabling a shield around an actor can trap them inside. Opacity does not affect collision."
+      }
+    ]
+  },
+  {
     "Name": "Goal Pad",
     "RCVersion": 4,
     "MobyOClass": 10020,
