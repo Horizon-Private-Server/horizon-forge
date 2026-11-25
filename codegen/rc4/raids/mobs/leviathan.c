@@ -400,6 +400,7 @@ void leviathanOnStateUpdate(Moby *moby, struct MobStateUpdateEventArgs *e)
     if (leviathanVars->LaserActionId != e->ActionId) {
       // we may have missed the exit and reentry of the same action
       leviathanVars->LaserActionId = e->ActionId;
+      leviathanVars->LaserTargetInitialized = 0;
       pvars->MobVars.CurrentActionForTicks = e->ActionElapsedTicks;
     } else if (e->ActionElapsedTicks > pvars->MobVars.CurrentActionForTicks) {
       pvars->MobVars.CurrentActionForTicks = e->ActionElapsedTicks;
@@ -515,20 +516,50 @@ int leviathanGetLaserDurationTicks(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void leviathanUpdateLaserTarget(Moby* moby, int track)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  Moby* target = pvars->MobVars.MoveVars.Target;
+  float tracking = track ? clamp(mobGetFloat(moby, LEVIATHAN_PARAM_LASER_TRACKING_STRENGTH), 0, 1) : 0;
+  if (vars->LaserTargetInitialized && tracking <= 0) return;
+
+  VECTOR aim;
+  if (target) {
+    mobGetTargetCenter(target, aim);
+    Player* player = guberMobyGetPlayerDamager(target);
+    if (player) vector_add(aim, player->Ground.point, target->M2_03);
+  } else {
+    // keep a safe forward aim until the synced target becomes available
+    if (vars->LaserTargetInitialized) return;
+    vector_scale(aim, moby->M0_03, 25);
+    vector_add(aim, aim, moby->Position);
+  }
+
+  if (!vars->LaserTargetInitialized) {
+    vector_copy(vars->LaserTargetPosition, aim);
+    vars->LaserTargetInitialized = target != NULL;
+  } else {
+    float alpha = tracking / (tracking + (1 - tracking) * TPS);
+    vector_lerp(vars->LaserTargetPosition, vars->LaserTargetPosition, aim, alpha);
+  }
+}
+
+//--------------------------------------------------------------------------
 void leviathanComputeLaserTargets(Moby *moby)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   LeviathanMobVars_t* leviathanVars = (LeviathanMobVars_t*)pvars->AdditionalMobVarsPtr;
   VECTOR offset, dir;
 
-  // the shared target position is the current laser aim point
-  vector_subtract(dir, pvars->MobVars.MoveVars.TargetPosition, moby->Position);
+  // derive sweep endpoints from the locally simulated aim point
+  vector_subtract(dir, leviathanVars->LaserTargetPosition, moby->Position);
   dir[2] = 0;
   vector_write(offset, 0);
   offset[0] = -dir[1] * sinf(30 * MATH_DEG2RAD);
   offset[1] = dir[0] * sinf(30 * MATH_DEG2RAD);
-  vector_add(leviathanVars->LaserbeamTarget1, pvars->MobVars.MoveVars.TargetPosition, offset);
-  vector_subtract(leviathanVars->LaserbeamTarget2, pvars->MobVars.MoveVars.TargetPosition, offset);
+  vector_add(leviathanVars->LaserbeamTarget1, leviathanVars->LaserTargetPosition, offset);
+  vector_subtract(leviathanVars->LaserbeamTarget2, leviathanVars->LaserTargetPosition, offset);
 }
 
 //--------------------------------------------------------------------------
@@ -543,7 +574,10 @@ void leviathanUpdateTailAnimation(Moby* moby)
     moby->AnimSeqId == LEVIATHAN_ANIM_TAIL_LASER_ACTIVE;
 
   VECTOR tailTarget;
-  vector_copy(tailTarget, pvars->MobVars.MoveVars.TargetPosition);
+  if (vars && tailAiming)
+    vector_copy(tailTarget, vars->LaserTargetPosition);
+  else
+    vector_copy(tailTarget, pvars->MobVars.MoveVars.TargetPosition);
   if (tailAiming && vars && vars->LaserbeamMoby &&
       vars->LaserbeamMoby->State == LASERBEAM_STATE_ACTIVATED &&
       vector_sqrmag(vars->LaserbeamDirection) > 0.0001f) {
@@ -1100,6 +1134,8 @@ void leviathanDoAction(Moby *moby)
     int elapsed = pvars->MobVars.CurrentActionForTicks;
     int duration = leviathanGetLaserDurationTicks(moby);
     int firingTicks = elapsed - LEVIATHAN_LASER_WINDUP_TICKS;
+    // initialize after the state receiver has resolved the synced target
+    leviathanUpdateLaserTarget(moby, firingTicks >= 0 && firingTicks < duration);
     mobStand(moby);
 
     if (firingTicks < 0) {
@@ -1108,19 +1144,6 @@ void leviathanDoAction(Moby *moby)
     }
     if (firingTicks >= duration) {
       break;
-    }
-
-    // track only while firing, leaving the windup aim fixed
-    float tracking = clamp(mobGetFloat(moby, LEVIATHAN_PARAM_LASER_TRACKING_STRENGTH), 0, 1);
-    if (target && tracking > 0) {
-      VECTOR aimPoint;
-      mobGetTargetCenter(target, aimPoint);
-      Player* targetPlayer = guberMobyGetPlayerDamager(target);
-      if (targetPlayer)
-        vector_add(aimPoint, targetPlayer->Ground.point, target->M2_03);
-
-      float trackingAlpha = tracking / (tracking + (1 - tracking) * TPS);
-      vector_lerp(pvars->MobVars.MoveVars.TargetPosition, pvars->MobVars.MoveVars.TargetPosition, aimPoint, trackingAlpha);
     }
 
     mobTransAnim(moby, LEVIATHAN_ANIM_LASER_FIRE_ACTIVE, 0);
@@ -1395,25 +1418,18 @@ void leviathanForceLocalAction(Moby *moby, int action)
 	{
     pvars->MobVars.MoveVars.ForceUseTargetPosition = 1;
 		leviathanResetActionCooldownTicks(moby, LEVIATHAN_ATTACK_ACTION_LASER);
-    if (mobAmIOwner(moby)) {
-      Moby* target = pvars->MobVars.MoveVars.Target;
-      if (target) {
-        mobGetTargetCenter(target, pvars->MobVars.MoveVars.TargetPosition);
-        Player* targetPlayer = guberMobyGetPlayerDamager(target);
-        if (targetPlayer)
-          vector_add(pvars->MobVars.MoveVars.TargetPosition, targetPlayer->Ground.point, target->M2_03);
-      } else {
-        vector_scale(pvars->MobVars.MoveVars.TargetPosition, moby->M0_03, 25);
-        vector_add(pvars->MobVars.MoveVars.TargetPosition, pvars->MobVars.MoveVars.TargetPosition, moby->Position);
-      }
-    }
-		leviathanComputeLaserTargets(moby);
+    LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+    vars->LaserActionId = pvars->MobVars.ActionId;
+    vars->LaserTargetInitialized = 0;
 		pvars->MobVars.AttackCooldownTicks = pvars->MobVars.Config.AttackCooldownTickCount;
 		stateCooldownTicks = 0;
 		break;
 	}
 	case LEVIATHAN_ACTION_ATTACK_PROJECTILE:
 	{
+    LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+    vars->LaserTargetInitialized = 0;
+    leviathanUpdateLaserTarget(moby, 0);
 		leviathanComputeLaserTargets(moby);
 		pvars->MobVars.AttackCooldownTicks = pvars->MobVars.Config.AttackCooldownTickCount;
 		break;

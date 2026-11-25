@@ -190,6 +190,7 @@ struct LeviathanTailManipulator
 
 typedef struct LeviathanMobVars {
   struct LeviathanTailManipulator TailAim;
+  VECTOR LaserTargetPosition;
   VECTOR LaserbeamDirection;
   VECTOR LaserbeamTarget1;
   VECTOR LaserbeamTarget2;
@@ -200,12 +201,14 @@ typedef struct LeviathanMobVars {
 	u32 ActionCooldownTicks[LEVIATHAN_ATTACK_ACTION_COUNT];
 	u32 ActionQueuedForTicks[LEVIATHAN_ATTACK_ACTION_COUNT];
   u8 LaserActionId;
+  u8 LaserTargetInitialized;
 } LeviathanMobVars_t;
 
 extern struct MobVTable LeviathanVTable;
 
 int leviathanCreate(struct MobCreateArgs* args);
 void leviathanComputeLaserTargets(Moby* moby);
+void leviathanUpdateLaserTarget(Moby* moby, int track);
 void leviathanUpdateTailAim(Moby* moby, VECTOR target, int enabled);
 int leviathanGetLaserDurationTicks(Moby* moby);
 int leviathanCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize);
