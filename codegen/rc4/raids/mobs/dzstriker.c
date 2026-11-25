@@ -661,7 +661,8 @@ Moby* dzstrikerFireShot(Moby* moby, Moby* target)
   if (shotMoby) {
     ((void (*)(Moby*, int))0x0045d758)(shotMoby, 0); // shot type
     ((void (*)(Moby*, int))0x0045d788)(shotMoby, TEAM_RED); // shot color
-    ((void (*)(Moby*, int))0x0045d7A8)(shotMoby, 1); // hit flag
+    // suppress flinch without granting post-hit invulnerability
+    ((void (*)(Moby*, int))0x0045d7A8)(shotMoby, 1 | 0x200);
     ((void (*)(Moby*, int))0x0045d798)(shotMoby, 2*TPS + (int)(pvars->MobVars.Config.VisionRange)); // shot life (ticks)
     shotMoby->PParent = moby;
   }
