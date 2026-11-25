@@ -65,7 +65,7 @@ struct DialogSequenceState
   int PlaybackStartTime;
   int PlaybackComplete;
   int Initialized;
-  int BlockFaceButtons;
+  int BlockedButtons;
 } dialogSequenceState;
 
 void dialogSequenceUpdate(Moby* sequence);
@@ -539,7 +539,7 @@ void dialogSequenceNpcClearFocus(Moby* npc)
 {
   if (dialogSequenceState.Focus == npc) {
     dialogSequenceState.Focus = NULL;
-    dialogSequenceState.BlockFaceButtons = 0;
+    dialogSequenceState.BlockedButtons = 0;
   }
   if (dialogSequenceState.Candidate == npc) {
     dialogSequenceState.Candidate = NULL;
@@ -551,16 +551,16 @@ void dialogSequenceNpcClearFocus(Moby* npc)
 int dialogSequencePadMappedPad(int bits, int playerId, int mappedBits)
 {
   Player* player = playerGetFromSlot(0);
-  int faceBits = DIALOGSEQUENCE_FACE_BUTTONS >> 8;
-  if (!dialogSequenceState.BlockFaceButtons || !dialogSequenceAvailable()
-      || !player || player->PlayerId != playerId || !(bits & faceBits))
+  int blockedBits = dialogSequenceState.BlockedButtons >> 8;
+  if (!blockedBits || !dialogSequenceAvailable()
+      || !player || player->PlayerId != playerId || !(bits & blockedBits))
     return mappedBits;
 
-  // suppress face actions including their alternate control scheme bindings
-  if (!(bits & ~faceBits))
+  // suppress dialog actions including their alternate control scheme bindings
+  if (!(bits & ~blockedBits))
     return 0;
 
-  return mappedBits & ~faceBits;
+  return mappedBits & ~blockedBits;
 }
 
 //--------------------------------------------------------------------------
@@ -633,7 +633,7 @@ int dialogSequenceIsPlaying(Moby* sequence)
 void dialogSequenceTick(void)
 {
   Player* player = playerGetFromSlot(0);
-  dialogSequenceState.BlockFaceButtons = 0;
+  dialogSequenceState.BlockedButtons = 0;
 
   // select the winner from the completed npc update pass
   Moby* previous = dialogSequenceState.Focus;
@@ -662,8 +662,8 @@ void dialogSequenceTick(void)
     if (sequence && focused->Item < sequence->Count && focused->Item < DIALOGSEQUENCE_MAX_ITEMS) {
       struct DialogSequenceItem* item = &sequence->Items[focused->Item];
 
-      // keep movement and camera input while reserving face buttons for dialog
-      dialogSequenceState.BlockFaceButtons = item->ActionButton || item->CloseButton;
+      // reserve only the current item's action and close buttons for dialog
+      dialogSequenceState.BlockedButtons = item->ActionButton | item->CloseButton;
 
       if (dialogSequenceState.PlaybackComplete
           && item->CloseButton && padGetButtonUp(0, item->CloseButton) > 0)
