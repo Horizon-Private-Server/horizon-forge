@@ -433,14 +433,14 @@ int reaperGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return REAPER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (reaperIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (reaperIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return REAPER_ACTION_IDLE;
   }
 	
@@ -622,7 +622,9 @@ case REAPER_ACTION_AGGRO:
 		}
 		case REAPER_ACTION_IDLE:
 		{
-			mobTransAnim(moby, REAPER_ANIM_IDLE, 0);
+      const int idleAnims[] = { REAPER_ANIM_HOLD_HANDS_LOOK_RIGHT };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, REAPER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -767,6 +769,15 @@ void reaperForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case REAPER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (reaperIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, REAPER_ANIM_IDLE, REAPER_ANIM_HOLD_HANDS_LOOK_RIGHT);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case REAPER_ACTION_SPAWN:
 	{
 		// disable collision

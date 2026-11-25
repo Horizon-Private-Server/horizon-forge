@@ -711,7 +711,9 @@ void reactorDoAction(Moby *moby)
 	}
 	case REACTOR_ACTION_IDLE:
 	{
-		reactorTransAnim(moby, REACTOR_ANIM_IDLE, 0);
+		const int idleAnims[] = { REACTOR_ANIM_LOOK_DOWN_LEFT_RIGHT };
+		int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, REACTOR_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+		reactorTransAnim(moby, animId, 0);
 		mobStand(moby);
 		break;
 	}
@@ -1286,6 +1288,11 @@ void reactorForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+	case REACTOR_ACTION_IDLE:
+	{
+		pvars->MobVars.IdleTicks = 0;
+		break;
+	}
 	case REACTOR_ACTION_SPAWN:
 	{
 		// disable collision

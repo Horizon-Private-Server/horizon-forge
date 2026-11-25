@@ -124,7 +124,7 @@ void swamperPostUpdate(Moby *moby)
 	float scale = mobGetScaleMultiplier(moby);
 
 	// adjust animSpeed by speed and by animation
-	float baseSpeed = 0.9;
+	float baseSpeed = 1.3;
 	float animSpeed = baseSpeed * (pvars->MobVars.Config.Speed / MOB_BASE_SPEED) / scale;
 	if (moby->AnimSeqId == SWAMPER_ANIM_JUMP)
 	{
@@ -403,14 +403,14 @@ int swamperGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return SWAMPER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (swamperIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (swamperIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return SWAMPER_ACTION_IDLE;
   }
 	
@@ -532,7 +532,9 @@ case SWAMPER_ACTION_ATTACK:
 		}
 		case SWAMPER_ACTION_IDLE:
 		{
-			mobTransAnim(moby, SWAMPER_ANIM_IDLE, 0);
+      const int idleAnims[] = { SWAMPER_ANIM_LOOK_RIGHT_LEFT_ROAR, SWAMPER_ANIM_SNIFF_LEFT_RIGHT };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, SWAMPER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -670,6 +672,15 @@ void swamperForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case SWAMPER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (swamperIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, SWAMPER_ANIM_IDLE, SWAMPER_ANIM_LOOK_RIGHT_LEFT_ROAR);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case SWAMPER_ACTION_SPAWN:
 	{
 		// disable collision

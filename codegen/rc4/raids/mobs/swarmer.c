@@ -428,14 +428,14 @@ int swarmerGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return SWARMER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (swarmerIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (swarmerIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return SWARMER_ACTION_IDLE;
   }
 	
@@ -628,7 +628,9 @@ case SWARMER_ACTION_DODGE:
 		}
 		case SWARMER_ACTION_IDLE:
 		{
-			mobTransAnim(moby, SWARMER_ANIM_IDLE, 0);
+      const int idleAnims[] = { SWARMER_ANIM_IDLE_LOOK_LEFT_RIGHT, SWARMER_ANIM_IDLE_JUMP };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, SWARMER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -760,6 +762,15 @@ void swarmerForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case SWARMER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (swarmerIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, SWARMER_ANIM_IDLE, SWARMER_ANIM_IDLE_LOOK_LEFT_RIGHT);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case SWARMER_ACTION_SPAWN:
 	{
 		// disable collision

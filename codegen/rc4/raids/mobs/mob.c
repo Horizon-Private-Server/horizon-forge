@@ -674,6 +674,54 @@ int mobGetAnimIf(Moby* moby, int animIdFalse, int animIdTrue, int condition, int
 }
 
 //--------------------------------------------------------------------------
+int mobShouldStopRoaming(int roamTicks)
+{
+  // pause mid-path after six seconds of roaming
+  return roamTicks >= 6 * TPS && rollChance(1.0f / (8 * TPS));
+}
+
+//--------------------------------------------------------------------------
+int mobGetRoamIdleAnim(Moby* moby, int idleAnimId, int lookAnimId)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  VECTOR delta;
+  vector_subtract(delta, pvars->MobVars.MoveVars.TargetPosition, moby->Position);
+  if (pvars->MobVars.MoveVars.PreferredHeight > 0) {
+    delta[2] += minf(pvars->MobVars.MoveVars.PreferredHeight, pvars->MobVars.MoveVars.CurrentHeightLimit);
+  } else {
+    delta[2] = 0;
+  }
+
+  // look around when pausing before reaching the roam destination
+  float radius = 1 + pvars->MobVars.Config.CollRadius;
+  return vector_sqrmag(delta) < radius * radius ? idleAnimId : lookAnimId;
+}
+
+//--------------------------------------------------------------------------
+int mobGetIdleAnim(Moby* moby, int currentAnimId, int animationLooped, int idleAnimId, const int* variantAnimIds, int variantCount)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  int i;
+  for (i = 0; i < variantCount; ++i) {
+    if (currentAnimId == variantAnimIds[i]) {
+      // hold the roam delay until the variation finishes
+      // start at one so returning to basic idle can't select another variation
+      pvars->MobVars.IdleTicks = animationLooped ? 1 : 0;
+      return animationLooped ? idleAnimId : currentAnimId;
+    }
+  }
+
+  // choose once on entry and heavily favor basic idle
+  if (pvars->MobVars.IdleTicks == 0 && variantCount > 0 && rollChance(0.1f))
+    return variantAnimIds[rand(variantCount)];
+
+  if (pvars->MobVars.IdleTicks < 3 * TPS)
+    ++pvars->MobVars.IdleTicks;
+
+  return idleAnimId;
+}
+
+//--------------------------------------------------------------------------
 void mobTransAnim(Moby* moby, int animId, float startOff)
 {
 	struct MobPVar* pvars = (struct MobPVar*)moby->PVar;

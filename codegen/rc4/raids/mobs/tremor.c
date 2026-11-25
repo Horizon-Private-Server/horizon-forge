@@ -447,14 +447,14 @@ int tremorGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return TREMOR_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (tremorIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (tremorIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return TREMOR_ACTION_IDLE;
   }
 	
@@ -592,11 +592,9 @@ case TREMOR_ACTION_ATTACK:
 		}
 		case TREMOR_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != TREMOR_ANIM_IDLE && moby->AnimSeqId != TREMOR_ANIM_IDLE_LOOK_AROUND)) {
-			  mobTransAnim(moby, (!rollChance(0.001f)) ? TREMOR_ANIM_IDLE : TREMOR_ANIM_IDLE_LOOK_AROUND, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { TREMOR_ANIM_IDLE_LOOK_AROUND, TREMOR_ANIM_IDLE_CLEAN_SPIKE };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, TREMOR_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -825,6 +823,15 @@ void tremorForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case TREMOR_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (tremorIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, TREMOR_ANIM_IDLE, TREMOR_ANIM_IDLE_LOOK_AROUND);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case TREMOR_ACTION_SPAWN:
 	{
 		// disable collision

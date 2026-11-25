@@ -274,6 +274,9 @@ struct MobVars {
 	u16 TimeTargetOutOfSightTicks;
 	u16 AcidEffectActiveTicks;
   u16 FreezeEffectActiveTicks;
+  u16 LocalPlayerDamageHitInvTimer[GAME_MAX_LOCALS];
+  u16 HitSoundCooldownTicks;
+  u16 IdleTicks;
   u8 FreezeEffectStrength;
   u8 TargetOutOfSightCheckTicks;
 	u8 ActionId;
@@ -293,8 +296,6 @@ struct MobVars {
   char BlipTeam;
   char Behavior;
   u8 DifficultyStars;
-  u16 LocalPlayerDamageHitInvTimer[GAME_MAX_LOCALS];
-  u16 HitSoundCooldownTicks;
   u8 HitSoundId;
   u8 HitSoundId2;
 };
@@ -483,6 +484,9 @@ void mobDefaultPreUpdate(Moby* moby);
 int mobDefaultOnLocalDamage(Moby* moby, struct MobLocalDamageEventArgs* e);
 void mobHandleFlinch(Moby* moby, struct MobDamageEventArgs* e, int canFlinch, int isShock, float probability, float powerFactor, int flinchAction, int bigFlinchAction);
 void mobTransAnimDefaultLerp(Moby* moby, int animId, int lerpFrames, float startOff);
+int mobGetIdleAnim(Moby* moby, int currentAnimId, int animationLooped, int idleAnimId, const int* variantAnimIds, int variantCount);
+int mobShouldStopRoaming(int roamTicks);
+int mobGetRoamIdleAnim(Moby* moby, int idleAnimId, int lookAnimId);
 void mobSpawnCorn(Moby* moby, int bangle);
 float mobTurnTowardsPredictiveWithSpeed(Moby* moby, Moby* target, float turnSpeed, float speed);
 

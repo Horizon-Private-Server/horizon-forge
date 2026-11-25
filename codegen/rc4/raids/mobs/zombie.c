@@ -452,14 +452,14 @@ int zombieGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return ZOMBIE_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (zombieIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (zombieIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return ZOMBIE_ACTION_IDLE;
   }
 	
@@ -613,11 +613,9 @@ void zombieDoAction(Moby *moby)
 		}
 		case ZOMBIE_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != ZOMBIE_ANIM_IDLE && moby->AnimSeqId != ZOMBIE_ANIM_IDLE_2)) {
-			  mobTransAnim(moby, (rollChance(0.001f)) ? ZOMBIE_ANIM_IDLE : ZOMBIE_ANIM_IDLE_2, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { ZOMBIE_ANIM_2 };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, ZOMBIE_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
       //mobResetSoundTrigger(moby);
 			break;
@@ -990,6 +988,15 @@ void zombieForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case ZOMBIE_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (zombieIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, ZOMBIE_ANIM_IDLE, ZOMBIE_ANIM_2);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case ZOMBIE_ACTION_SPAWN:
 	{
 		// disable collision

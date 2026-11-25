@@ -828,7 +828,7 @@ int leviathanGetPreferredAction(Moby *moby, int *delayTicks)
 	}
 
 	// idle for 3 seconds
-	if (leviathanIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS * 3)
+	if (leviathanIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3)
 	{
 		return LEVIATHAN_ACTION_IDLE;
 	}
@@ -842,14 +842,14 @@ int leviathanGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return LEVIATHAN_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (leviathanIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (leviathanIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return LEVIATHAN_ACTION_IDLE;
   }
 	
@@ -1183,11 +1183,9 @@ void leviathanDoAction(Moby *moby)
 		}
 		case LEVIATHAN_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != LEVIATHAN_ANIM_IDLE)) {
-			  mobTransAnim(moby, LEVIATHAN_ANIM_IDLE, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { LEVIATHAN_ANIM_LOOK_AROUND, LEVIATHAN_ANIM_LOOK_AROUND_2 };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, LEVIATHAN_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
       //mobResetSoundTrigger(moby);
 			break;
@@ -1329,6 +1327,15 @@ void leviathanForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case LEVIATHAN_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (leviathanIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, LEVIATHAN_ANIM_IDLE, LEVIATHAN_ANIM_LOOK_AROUND);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
   case LEVIATHAN_ACTION_CHASE:
   {
     leviathanResetActionCooldownTicks(moby, LEVIATHAN_ATTACK_ACTION_CHASE);

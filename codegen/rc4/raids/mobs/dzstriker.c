@@ -522,14 +522,14 @@ int dzstrikerGetPreferredAction(Moby* moby, int * delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
 
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return DZSTRIKER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (dzstrikerIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (dzstrikerIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return DZSTRIKER_ACTION_IDLE;
   }
 	
@@ -796,9 +796,8 @@ void dzstrikerDoAction(Moby* moby)
 		}
 		case DZSTRIKER_ACTION_IDLE:
 		{
-      int torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE;
-      if (rollChance(0.001f)) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_SPIN_GUN;
-      else if (rollChance(0.001f)) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT;
+      const int idleAnims[] = { DZSTRIKER_TORSO_ANIM_IDLE_SPIN_GUN, DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT };
+      int torsoIdleAnimId = mobGetIdleAnim(moby, torsoMoby->AnimSeqId, dzstrikerVars->TorsoAnimationLooped, DZSTRIKER_TORSO_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
 
       dzstrikerTransAnim(moby, DZSTRIKER_LEGS_ANIM_IDLE, torsoIdleAnimId, 0);
       dzstrikerStand(moby);
@@ -1023,6 +1022,15 @@ void dzstrikerForceLocalAction(Moby* moby, int action)
 	// to
 	switch (action)
 	{
+    case DZSTRIKER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (dzstrikerIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, DZSTRIKER_TORSO_ANIM_IDLE, DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT);
+        dzstrikerTransAnim(moby, DZSTRIKER_LEGS_ANIM_IDLE, animId, 0);
+      }
+      break;
+    }
 		case DZSTRIKER_ACTION_SPAWN:
 		{
 			// disable collision

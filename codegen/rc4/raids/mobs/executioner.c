@@ -420,14 +420,14 @@ int executionerGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rollChance(1.0f / 10007.0f)) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return EXECUTIONER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (executionerIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (executionerIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return EXECUTIONER_ACTION_IDLE;
   }
 	
@@ -597,11 +597,9 @@ case EXECUTIONER_ACTION_ATTACK:
 		}
 		case EXECUTIONER_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != EXECUTIONER_ANIM_IDLE)) {
-			  mobTransAnim(moby, EXECUTIONER_ANIM_IDLE, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { EXECUTIONER_ANIM_LOOK_ON_ALERT, EXECUTIONER_ANIM_STOMP_ON_GROUND };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, EXECUTIONER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
       //mobResetSoundTrigger(moby);
 			break;
@@ -745,6 +743,15 @@ void executionerForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case EXECUTIONER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (executionerIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, EXECUTIONER_ANIM_IDLE, EXECUTIONER_ANIM_LOOK_ON_ALERT);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case EXECUTIONER_ACTION_SPAWN:
 	{
 		// disable collision
