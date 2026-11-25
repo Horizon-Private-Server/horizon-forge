@@ -36,6 +36,7 @@ struct ContractsState
   int MapTabOffset;
   int Difficulty;
   int MissionType;
+  int HasOpened;
 
 #if DEBUG
   int SelectedContract;
@@ -141,9 +142,9 @@ void contractsRefreshMaps(void)
 }
 
 //--------------------------------------------------------------------------
-void contractsSaveBoard(CustomMapDef_t* def)
+void contractsSaveVisitedMap(CustomMapDef_t* def)
 {
-  if (!MapConfig.State || !def)
+  if (!MapConfig.State || isOnHubWorld() || !def || !mapContractRulesCount)
     return;
 
   struct RaidsContractsMenuState* saved = &MapConfig.State->ContractsMenu;
@@ -180,11 +181,10 @@ void contractsSelectMap(int direction)
   if (!def)
     contractsState.SelectedMap = -1;
 
-  // remember the selection before requesting its board
+  // request the selected board
   contractsState.MissionType = contractsGetMapMissionType(def);
   if (contractsState.MissionType == RAIDS_MISSION_MINIGAME)
     contractsState.Difficulty = 0;
-  contractsSaveBoard(def);
   bankSelectContractMap(def ? def->Filename : NULL, contractsState.Difficulty, 0);
 }
 
@@ -200,18 +200,21 @@ void contractsOpen(void)
   if (isOnHubWorld()) {
     contractsRefreshMaps();
 
-    // restore the selected map and difficulty
-    struct RaidsContractsMenuState* saved = &MapConfig.State->ContractsMenu;
-    contractsState.Difficulty = saved->Difficulty >= 0 && saved->Difficulty < 5 ? saved->Difficulty : 0;
-    contractsState.SelectedMap = -1;
+    // start with the last visited contract map, then keep the hub's selection
+    if (!contractsState.HasOpened) {
+      struct RaidsContractsMenuState* saved = &MapConfig.State->ContractsMenu;
+      contractsState.Difficulty = saved->Difficulty >= 0 && saved->Difficulty < 5 ? saved->Difficulty : 0;
+      contractsState.SelectedMap = -1;
 
-    int i;
-    for (i = 0; i < contractsState.MapCount; ++i) {
-      CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.Maps[i]);
-      if (def && strncmp(def->Filename, saved->MapFilename, sizeof(saved->MapFilename)) == 0) {
-        contractsState.SelectedMap = contractsState.Maps[i];
-        break;
+      int i;
+      for (i = 0; i < contractsState.MapCount; ++i) {
+        CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.Maps[i]);
+        if (def && strncmp(def->Filename, saved->MapFilename, sizeof(saved->MapFilename)) == 0) {
+          contractsState.SelectedMap = contractsState.Maps[i];
+          break;
+        }
       }
+      contractsState.HasOpened = 1;
     }
 
     contractsSelectMap(0);
@@ -221,7 +224,7 @@ void contractsOpen(void)
     contractsState.Difficulty = MapConfig.State->DifficultyStars;
     contractsState.MissionType = MapConfig.State->MissionType;
     CustomMapDef_t* def = MapConfig.State->CurrentMapDef;
-    contractsSaveBoard(def);
+    contractsSaveVisitedMap(def);
 
     RaidsContractPage_t* page = &bankGetLocalBank()->ContractPage;
     if (def && (!bankGetHasContracts() || strncmp(page->MapFilename, def->Filename, 64) != 0
@@ -479,7 +482,7 @@ void contractsDrawCard(Window_t* window, RaidsContract_t* contract)
 
   // the progress bar uses counts for kill/task rules and completion state for raids
   float progressHeight = 16;
-  u32 progressColor = readyToClaim ? 0x8060C080 : expired ? RAIDS_MENU_WARNING_COLOR : RAIDS_MENU_PROGRESS_COLOR;
+  u32 progressColor = readyToClaim ? 0x8060C080 : expired ? RAIDS_MENU_WARNING_COLOR : 0x80FFB060;
   menuDrawProgressBarEx(window, 8, progressY, width, progressHeight, progress,
     expired ? progressColor : RAIDS_MENU_TRACK_COLOR, progressColor);
   if (isClear)
@@ -829,7 +832,6 @@ void contractsHandleInput(void)
     uiPlaySound(UI_SOUND_ID_CHANGE_OPTION, 0);
     CustomMapDef_t* def = PATCH_INTEROP->GetCustomMapDef(contractsState.SelectedMap);
     if (def) {
-      contractsSaveBoard(def);
       bankSelectContractMap(def->Filename, contractsState.Difficulty, 0);
     }
   }
@@ -890,6 +892,12 @@ void contractsInit(void)
 {
   memset(&contractsState, 0, sizeof(contractsState));
   contractsState.SelectedMap = -1;
+
+  // remember visits even when the contract menu is never opened
+  if (MapConfig.State && !isOnHubWorld() && mapContractRulesCount > 0) {
+    contractsState.Difficulty = MapConfig.State->DifficultyStars;
+    contractsSaveVisitedMap(MapConfig.State->CurrentMapDef);
+  }
 }
 
 //--------------------------------------------------------------------------
