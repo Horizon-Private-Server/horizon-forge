@@ -624,7 +624,6 @@ void bankWeaponsInit(void)
       playerStripWeapons(players[i]);
       playerGiveWeapon(players[i]->GadgetBox, 17, 0, 0); // give cboots
       playerGiveWeapon(players[i]->GadgetBox, WEAPON_ID_HACKER_RAY, 0, 0); // give hacker ray
-      players[i]->GadgetBox->Initialized = i+1;
     }
   }
 }

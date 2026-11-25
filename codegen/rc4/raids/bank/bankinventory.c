@@ -201,9 +201,15 @@ void bankGetItemName(RaidsInventoryItem_t* item, char* buf, int bufSize)
 //--------------------------------------------------------------------------
 int bankGetPlayerIdxFromGadgetBox(GadgetBox* gbox)
 {
-  if (!gbox) return 0;
+  if (!gbox) return -1;
 
-  return (int)gbox->Initialized - 1;
+  Player** players = playerGetAll();
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    if (players[i] && players[i]->GadgetBox == gbox) return i;
+  }
+
+  return -1;
 }
 
 //--------------------------------------------------------------------------
@@ -212,10 +218,10 @@ RaidsPlayerEquippedInventory_t* bankGetEquippedFromGadgetBox(GadgetBox* gbox)
   struct RaidsState* state = MapConfig.State;
   if (!state) return NULL;
 
-  if (!gbox) return NULL;
-  if (gbox->Initialized <= 0) return NULL;
+  int playerId = bankGetPlayerIdxFromGadgetBox(gbox);
+  if (playerId < 0) return NULL;
 
-  return &state->PlayerStates[(int)gbox->Initialized - 1].Inventory;
+  return &state->PlayerStates[playerId].Inventory;
 }
 
 //--------------------------------------------------------------------------
