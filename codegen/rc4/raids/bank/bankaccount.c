@@ -8,9 +8,12 @@
 #include "game.h"
 #include "utils.h"
 #include "common.h"
+#include "bank/banktitles.h"
+#include "bank/bankconsumables.h"
 
 int bankHasAccount = 0;
 long bankLastAccountRequestTime = 0;
+int bankAccountSavePending;
 
 struct {
   u64 Xp;
@@ -73,6 +76,12 @@ int bankHasPendingAccountRequest(void)
 }
 
 //--------------------------------------------------------------------------
+int bankHasPendingAccountAction(void)
+{
+  return bankContractActionPending() || bankTitleActionPending() || bankConsumableActionPending();
+}
+
+//--------------------------------------------------------------------------
 void bankRequestAccountFromServer(void)
 {
   void* connection = netGetLobbyServerConnection();
@@ -93,16 +102,20 @@ void bankRequestAccountFromServer(void)
 //--------------------------------------------------------------------------
 void bankSendAccountToServer(void)
 {
-  if (bankContractActionPending()) return;
-
   RaidsPlayerBank_t* localBank = bankGetLocalBank();
   if (!localBank) return;
   if (!bankHasAccount) return;
 
+  // coalesce saves until pending actions have reconciled the live account
+  bankAccountSavePending = 1;
+  if (bankHasPendingAccountAction()) return;
+
   void* connection = netGetLobbyServerConnection();
   if (!connection) return;
 
-  netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_UPDATE_RAIDS_BANK_ACCOUNT_REQUEST, sizeof(localBank->Account), &localBank->Account);
+  netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX,
+    CUSTOM_MSG_ID_UPDATE_RAIDS_BANK_ACCOUNT_REQUEST, sizeof(localBank->Account), &localBank->Account);
+  bankAccountSavePending = 0;
   DPRINTF("sent account\n");
 }
 
@@ -185,6 +198,7 @@ float bankGetLevelProgress(void)
 void bankAccountTick(void)
 {
   if (!MapConfig.State || !bankHasAccount) return;
+  if (bankAccountSavePending) bankSendAccountToServer();
   u64 xp = bankGetXP();
   if (bankHeroXpNotification.Valid && bankHeroXpNotification.Xp == xp) return;
 
@@ -206,6 +220,7 @@ void bankAccountTick(void)
 //--------------------------------------------------------------------------
 void bankAccountInit(void)
 {
+  bankAccountSavePending = 0;
   memset(&bankHeroXpNotification, 0, sizeof(bankHeroXpNotification));
   netInstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_ACCOUNT, &bankOnSetPlayerAccountRemote);
 }

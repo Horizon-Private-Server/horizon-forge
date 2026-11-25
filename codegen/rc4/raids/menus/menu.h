@@ -34,6 +34,8 @@
 #define RAIDS_MENU_POPUP_TITLE_HEIGHT   (28)
 #define RAIDS_MENU_POPUP_FOOTER_HEIGHT  (RAIDS_MENU_FOOTER_HEIGHT)
 #define RAIDS_MENU_PROGRESS_HEIGHT      (6)
+#define RAIDS_MENU_TEXT_SCROLL_CHARS_PER_SECOND (4)
+#define RAIDS_MENU_TEXT_SCROLL_DELAY_MS  (1000)
 
 // Drawing helpers do not change the supplied window or handle input/state.
 // width and height describe the face
@@ -57,7 +59,11 @@ void menuDrawPopupFooter(Window_t* window, char* buttons);
 void menuDrawPopupFrame(Window_t* window, char* title, u32 titleColor, char* buttons);
 void menuDrawPopup(Window_t* parent, char* title, char* body, char* buttons, float width, float height);
 void menuDrawBackdrop(Window_t* window);
+// overflowing text scrolls forward without an ellipsis, then resets after endpoint pauses
+// returns the current drawn width
 float menuDrawFittedText(Window_t* window, float x, float y, float width, float scale, u32 color, char* text, enum TextAlign alignment);
+// pass zero to keep overflowing text at the beginning with an ellipsis
+float menuDrawFittedTextEx(Window_t* window, float x, float y, float width, float scale, u32 color, char* text, enum TextAlign alignment, int scroll);
 void menuDrawProgressBar(Window_t* window, float x, float y, float width, double progress);
 void menuDrawProgressBarEx(Window_t* window, float x, float y, float width, float height, double progress, u32 trackColor, u32 progressColor);
 

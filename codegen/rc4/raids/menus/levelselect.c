@@ -245,7 +245,7 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
       windowDrawSprite(&windowLine, TEXT_ALIGN_MIDDLELEFT, 5, 0, 12, 12, 35, completedColor, TEXT_ALIGN_MIDDLELEFT);
 
     // draw name
-    menuDrawFittedText(&windowLine, 5 + (isCompleted ? 16 : 0), lineHeight * 0.5, columnWidth - 10 - (isCompleted ? 16 : 0), 0.7, textColor, cName, TEXT_ALIGN_MIDDLELEFT);
+    menuDrawFittedTextEx(&windowLine, 5 + (isCompleted ? 16 : 0), lineHeight * 0.5, columnWidth - 10 - (isCompleted ? 16 : 0), 0.7, textColor, cName, TEXT_ALIGN_MIDDLELEFT, itemIdx == selectedIdx);
     windowMove(&listWindow, 0, rowStride);
     ++itemIdx;
   }
@@ -333,8 +333,8 @@ int levelselectDrawMapList(Window_t* drawWindow, int selectedIdx, CustomMapDef_t
         menuDrawSelection(&rowWindow, 0, 0, rowWidth, rowHeight, 1);
       int isCurrent = MapConfig.State && def == MapConfig.State->CurrentMapDef;
       snprintf(strBuf, sizeof(strBuf), "%s%s", isCurrent ? "* " : "", def->Name);
-      menuDrawFittedText(&rowWindow, 4, 2, rowWindow.Width - 8, 0.7, RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPLEFT);
-      menuDrawFittedText(&rowWindow, 4, 15, rowWindow.Width - 8, 0.55, RAIDS_MENU_SECONDARY_COLOR, levelselectGetMissionTypeName(def->Subsort / 10000), TEXT_ALIGN_TOPLEFT);
+      menuDrawFittedTextEx(&rowWindow, 4, 2, rowWindow.Width - 8, 0.7, RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPLEFT, mapIdx == selectedIdx);
+      menuDrawFittedTextEx(&rowWindow, 4, 15, rowWindow.Width - 8, 0.55, RAIDS_MENU_SECONDARY_COLOR, levelselectGetMissionTypeName(def->Subsort / 10000), TEXT_ALIGN_TOPLEFT, mapIdx == selectedIdx);
     }
     ++mapIdx;
   }

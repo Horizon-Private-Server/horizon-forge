@@ -7,6 +7,7 @@
 #include <libdl/string.h>
 #include <libdl/ui.h>
 #include <libdl/weapon.h>
+#include "bank/bankconsumables.h"
 #include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
@@ -30,6 +31,7 @@ char bankRarityCode[] = {
 
 int bankHasEquippedInventory = 0;
 long bankLastEquippedInventoryRequestTime = 0;
+u32 bankInventoryRequestId;
 
 //--------------------------------------------------------------------------
 int bankOnSetPlayerEquippedInventoryRemote(void * connection, void * data)
@@ -138,7 +140,13 @@ void bankSendInventoryItemToServer(RaidsInventoryItem_t* item, enum RaidsItemUpd
   void* connection = netGetLobbyServerConnection();
   if (!connection) return;
 
+  memset(&msg, 0, sizeof(msg));
   memcpy(&msg.Item, item, sizeof(RaidsInventoryItem_t));
+  u32 requestId = (u32)(timerGetSystemTime() / SYSTEM_TIME_TICKS_PER_MS);
+  if (requestId <= bankInventoryRequestId) requestId = bankInventoryRequestId + 1;
+  if (!requestId) requestId = 1;
+  bankInventoryRequestId = requestId;
+  msg.RequestId = requestId;
   msg.Action = action;
   netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_UPDATE_RAIDS_BANK_INVENTORY_ITEM_REQUEST, sizeof(msg), &msg);
   DPRINTF("sent inventory item %08X action:%d\n", item->Uid, action);
@@ -176,6 +184,20 @@ enum RaidsItemRarity bankGetRarityFromQuality(int quality)
 }
 
 //--------------------------------------------------------------------------
+int bankGetItemTexIdOverride(RaidsInventoryItem_t* item)
+{
+  if (!bankItemIsMisc(item)) return 0;
+
+  switch (item->MiscData.Type) {
+    case RAIDS_MISC_ITEM_SALVAGERS_SIGNAL: return 37; // aiming alpha mod
+    case RAIDS_MISC_ITEM_FORTUNES_FAVOR: return 46; // jackpot alpha mod
+    case RAIDS_MISC_ITEM_DOUBLE_XP: return 41; // xp alpha mod
+  }
+
+  return 0;
+}
+
+//--------------------------------------------------------------------------
 void bankGetItemName(RaidsInventoryItem_t* item, char* buf, int bufSize)
 {
   if (!item) return;
@@ -185,6 +207,8 @@ void bankGetItemName(RaidsInventoryItem_t* item, char* buf, int bufSize)
     char* name = "Misc Item";
     switch (item->MiscData.Type) {
       case RAIDS_MISC_ITEM_DOUBLE_XP: name = "Double XP"; break;
+      case RAIDS_MISC_ITEM_SALVAGERS_SIGNAL: name = "Salvager's Signal"; break;
+      case RAIDS_MISC_ITEM_FORTUNES_FAVOR: name = "Fortune's Favor"; break;
     }
     snprintf(buf, bufSize, "%c%s\x08", bankRarityCode[rarity], name);
     return;
@@ -233,6 +257,7 @@ int bankSellItem(RaidsInventoryItem_t* item)
   if (!bankGetHasEquippedInventory() || bankHasPendingEquippedInventoryRequest()) return 0;
   if (!item) return 0;
   if (!bankItemIsWeapon(item) && !bankItemIsMisc(item)) return 0;
+  if (bankItemIsConsumable(item)) return 0;
   if (item->Notify == RAIDS_ITEM_NOTIFY_FAV) return 0;
 
   if (bankItemIsWeapon(item)) {
@@ -286,6 +311,8 @@ int bankUnequipItem(RaidsInventoryItem_t* item)
 //--------------------------------------------------------------------------
 void bankInventoryInit(void)
 {
+  bankInventoryRequestId = 0;
+
   netInstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_EQUIPPED_INVENTORY, &bankOnSetPlayerEquippedInventoryRemote);
 
   bankRarityColors[RAIDS_ITEM_RARITY_UNCOMMON] = hudGetTeamColor(TEAM_GREEN, 0);

@@ -5,6 +5,8 @@
 #include "game.h"
 #include "utils.h"
 #include "common.h"
+#include "bank/banktitles.h"
+#include "bank/bankconsumables.h"
 
 // send as binary payload from server
 RaidsPlayerBank_t bankLocalBank = {};
@@ -59,6 +61,7 @@ struct BankVTable bankVTable = {
   .AddDreadpoints = &bankAddDreadpoints,
   .GetClassLevel = &bankGetClassLevel,
   .GetClassDefinition = &classesGetDefinition,
+  .HasPendingAccountAction = &bankHasPendingAccountAction,
 };
 
 char bankLevelUpBuf[64];
@@ -118,6 +121,8 @@ void bankTick(void)
 {
   int i;
 
+  bankTitlesTick();
+  bankConsumablesTick();
   bankContractsTick();
   bankAccountTick();
   bankWeaponsTick();
@@ -134,6 +139,8 @@ void bankTick(void)
 void bankInit(void)
 {
   memset(bankLevelUpBuf, 0, sizeof(bankLevelUpBuf));
+  bankTitlesInit();
+  bankConsumablesInit();
   bankContractsInit();
   bankInventoryInit();
   bankAccountInit();

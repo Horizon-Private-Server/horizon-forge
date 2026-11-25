@@ -288,9 +288,9 @@ void contractsDrawMapTabs(Window_t* window)
     menuDrawShadowedBox(&tab, 0, 0, tab.Width, tab.Height, RAIDS_MENU_OPTION_COLOR);
     if (i == selected)
       menuDrawSelection(&tab, 0, 0, tab.Width, tab.Height, 1);
-    menuDrawFittedText(&tab, 6, 4, tab.Width - 12, 0.7, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT);
-    menuDrawFittedText(&tab, 6, 18, tab.Width - 12, 0.5, RAIDS_MENU_SECONDARY_COLOR,
-      levelselectGetMissionTypeName(def->Subsort / 10000), TEXT_ALIGN_TOPLEFT);
+    menuDrawFittedTextEx(&tab, 6, 4, tab.Width - 12, 0.7, RAIDS_MENU_TEXT_COLOR, def->Name, TEXT_ALIGN_TOPLEFT, i == selected);
+    menuDrawFittedTextEx(&tab, 6, 18, tab.Width - 12, 0.5, RAIDS_MENU_SECONDARY_COLOR,
+      levelselectGetMissionTypeName(def->Subsort / 10000), TEXT_ALIGN_TOPLEFT, i == selected);
   }
 
   if (contractsState.MapTabOffset > 0)

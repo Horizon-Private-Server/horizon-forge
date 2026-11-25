@@ -782,7 +782,7 @@ void bankSendContractStatsToServer(void)
 //--------------------------------------------------------------------------
 void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction action)
 {
-  if (bankContracts.ActionPending)
+  if (bankHasPendingAccountAction())
     return;
 
   // claims need a loaded account; single-contract actions also need a hub board
@@ -851,7 +851,7 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
 //--------------------------------------------------------------------------
 int bankProcessContracts(void)
 {
-  if (!MapConfig.State || !isOnHubWorld() || bankContracts.ActionPending)
+  if (!MapConfig.State || !isOnHubWorld() || bankHasPendingAccountAction())
     return 0;
 
   bankSendContractAction(NULL, RAIDS_CONTRACT_ACTION_PROCESS_ALL);
@@ -917,7 +917,7 @@ void bankContractsTick(void)
     bankRequestContractStatus();
 
   // defer collection until any other account-changing action has finished
-  if (bankContracts.PartyClaimPending && !bankContracts.ActionPending) {
+  if (bankContracts.PartyClaimPending && !bankHasPendingAccountAction()) {
     bankSendContractAction(NULL, RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS);
   }
 

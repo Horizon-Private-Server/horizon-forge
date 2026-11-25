@@ -25,6 +25,7 @@
 #include "window.h"
 #include "menus/menu.h"
 #include "bank/bank.h"
+#include "bank/bankconsumables.h"
 #include "menus/inventory.h"
 #include "menus/settings.h"
 #include "common.h"
@@ -47,6 +48,8 @@ extern u32 bankRarityColors[];
 extern u32 bankPaintColors[];
 extern char bankRarityCode[];
 RaidsPlayerInventoryPage_t inventoryPage = {};
+RaidsInventoryItem_t inventoryConsumeItem;
+long inventoryConsumableRefreshTime;
 char inventorySellDialogFooter[] = "\x10 SELL        \x12 CANCEL";
 
 InventoryDrawState_t inventoryDrawState = {
@@ -163,6 +166,8 @@ RaidsInventoryItem_t* inventoryGetLocalItem(int index)
 
   RaidsInventoryItem_t* item = &inventoryPage.Items[index];
   if (!item->Type) return NULL;
+  if (bankItemIsConsumable(item) && bankGetHasConsumables() && !bankGetConsumableCount(item->MiscData.Type)
+      && !bankGetConsumableRemainingMs(item->MiscData.Type)) return NULL;
 
   return item;
 }
@@ -222,6 +227,10 @@ void inventoryOpen(void)
   inventoryRestoreState();
   state->MenuOpen = RAIDS_CUSTOM_MENU_INVENTORY;
   inventoryDrawState.ShowSellDialog = 0;
+  inventoryDrawState.ShowConsumeDialog = 0;
+  memset(&inventoryConsumeItem, 0, sizeof(inventoryConsumeItem));
+  inventoryConsumableRefreshTime = timerGetSystemTime();
+  bankRequestConsumables();
   inventoryRequestPage();
   padDisableInput();
   uiPlaySound(UI_SOUND_ID_OPEN_MENU, 0);
@@ -358,9 +367,46 @@ void inventoryGetSelectedItemInteraction(int* canSell, int* alreadyEquipped, int
     *tooStrong = 0;
     *canEquip = 0;
     *alreadyEquipped = 0;
-    *canSell = bankItemIsMisc(selectedItem) && bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
+    *canSell = bankItemIsMisc(selectedItem) && !bankItemIsConsumable(selectedItem) && bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
       && selectedItem->Notify != RAIDS_ITEM_NOTIFY_FAV;
   }
+}
+
+//--------------------------------------------------------------------------
+void inventoryDrawConsumableInfo(Window_t* window, RaidsInventoryItem_t* item)
+{
+  int type = item->MiscData.Type;
+  int hasStatus = bankGetHasConsumables();
+  u32 remaining = bankGetConsumableRemainingMs(type);
+  u32 count = hasStatus ? bankGetConsumableCount(type) : item->MiscData.Count;
+  float width = window->Width - 16;
+  char buf[96];
+  Window_t description;
+  windowCreateFrom(&description, window, 8, 0, width, 48, TEXT_ALIGN_TOPLEFT);
+  windowDrawTextWindow(&description, TEXT_ALIGN_TOPLEFT, 0, 0, 0.65, RAIDS_MENU_SECONDARY_COLOR,
+    bankGetConsumableDescription(type), -1, TEXT_ALIGN_TOPLEFT);
+
+  menuDrawFittedText(window, 8, 56, 112, 0.65, RAIDS_MENU_SECONDARY_COLOR, "Unused items", TEXT_ALIGN_TOPLEFT);
+  snprintf(buf, sizeof(buf), "%u", count);
+  menuDrawFittedText(window, window->Width - 8, 56, width - 120, 0.7, RAIDS_MENU_TEXT_COLOR, buf, TEXT_ALIGN_TOPRIGHT);
+  menuDrawFittedText(window, 8, 76, 112, 0.65, RAIDS_MENU_SECONDARY_COLOR, "Time remaining", TEXT_ALIGN_TOPLEFT);
+  if (!hasStatus) snprintf(buf, sizeof(buf), "Loading...");
+  else if (remaining) snprintf(buf, sizeof(buf), "%u:%02u", (remaining + 999) / 60000, ((remaining + 999) / 1000) % 60);
+  else snprintf(buf, sizeof(buf), "Inactive");
+  menuDrawFittedText(window, window->Width - 8, 76, width - 120, 0.7,
+    remaining ? RAIDS_MENU_HIGHLIGHT_COLOR : RAIDS_MENU_SECONDARY_COLOR, buf, TEXT_ALIGN_TOPRIGHT);
+  menuDrawFittedText(window, 8, 96, 112, 0.65, RAIDS_MENU_SECONDARY_COLOR, "Duration cap", TEXT_ALIGN_TOPLEFT);
+  snprintf(buf, sizeof(buf), "%d hours", RAIDS_CONSUMABLE_MAX_DURATION_MS / (60 * TIME_MINUTE));
+  menuDrawFittedText(window, window->Width - 8, 96, width - 120, 0.7, RAIDS_MENU_TEXT_COLOR, buf, TEXT_ALIGN_TOPRIGHT);
+
+  char* action = type == RAIDS_MISC_ITEM_DOUBLE_XP ? "Activation unavailable"
+    : !hasStatus ? "Loading owned items..." : !isOnHubWorld() ? "Activate in the hub"
+    : !count ? "No unused items" : bankHasPendingAccountAction() ? "Waiting for server..."
+    : bankCanConsume(type) ? "\x10 ACTIVATE" : "Duration cap reached";
+  menuDrawFittedText(window, 8, 124, width, 0.7,
+    bankCanConsume(type) ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR, action, TEXT_ALIGN_TOPLEFT);
+  menuDrawFittedText(window, 8, 146, width, 0.55, RAIDS_MENU_SECONDARY_COLOR,
+    "Time continues in the hub and offline.", TEXT_ALIGN_TOPLEFT);
 }
 
 //--------------------------------------------------------------------------
@@ -368,6 +414,10 @@ void inventoryDrawMiscInfo(Window_t* drawWindow)
 {
   RaidsInventoryItem_t* item = inventoryGetLocalItem(inventoryDrawState.SelectedIdx);
   if (!bankItemIsMisc(item)) return;
+  if (bankItemIsConsumable(item)) {
+    inventoryDrawConsumableInfo(drawWindow, item);
+    return;
+  }
 
   char strBuf[64];
   const float rowHeight = 18;
@@ -519,6 +569,9 @@ void inventoryDrawItemInfo(Window_t* drawWindow)
     menuDrawFittedText(drawWindow, 8, 0, drawWindow->Width - 16, 0.6, textRedColor, strBuf, TEXT_ALIGN_TOPLEFT);
   } else if (classRestricted) {
     menuDrawFittedText(drawWindow, 8, 0, drawWindow->Width - 16, 0.6, textRedColor, "Not usable by current class", TEXT_ALIGN_TOPLEFT);
+  } else if (bankItemIsConsumable(selectedItem)) {
+    menuDrawFittedText(drawWindow, 8, 0, drawWindow->Width - 16, 0.6, RAIDS_MENU_SECONDARY_COLOR,
+      bankGetConsumableRemainingMs(selectedItem->MiscData.Type) ? "Active boost" : "Consumable", TEXT_ALIGN_TOPLEFT);
   } else if (bankItemIsMisc(selectedItem)) {
     windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, 8, 0, 0.6, secondaryColor, "Misc - Not equippable", -1, TEXT_ALIGN_TOPLEFT);
   } else if (equippedItem && equippedItem->Uid == selectedItem->Uid) {
@@ -628,16 +681,17 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
     isEquipped = equippedItem != NULL && equippedItem->Uid == item->Uid;
   }
 
-  if (isEquipped) {
-    windowFill(drawWindow, equippedColor);
-  }
+  int isActive = bankItemIsConsumable(item) && bankGetConsumableRemainingMs(item->MiscData.Type) > 0;
+  if (isActive) windowFill(drawWindow, INVENTORY_CONSUMABLE_ACTIVE_COLOR);
+  else if (isEquipped) windowFill(drawWindow, equippedColor);
 
-  // preserve the equipped fill under focus
-  if (isSelected && !isEquipped)
+  // preserve active and equipped fills under focus
+  if (isSelected && !isEquipped && !isActive)
     windowFill(drawWindow, RAIDS_MENU_SELECTION_COLOR);
 
   int slotId = isWeapon ? weaponIdToSlot(item->WeaponData.GadgetId) : 0;
-  int iconSpriteId = isWeapon ? inventoryWeaponSpriteIds[slotId] : INVENTORY_MISC_SPRITE_ID;
+  int iconSpriteId = bankGetItemTexIdOverride(item);
+  if (!iconSpriteId) iconSpriteId = isWeapon ? inventoryWeaponSpriteIds[slotId] : INVENTORY_MISC_SPRITE_ID;
   
   // draw icon
   u32 iconColor = bankRarityColors[bankGetRarityFromQuality(item->Quality)];
@@ -664,12 +718,13 @@ void inventoryDrawItem(Window_t* drawWindow, int idx)
 
   if (bankItemIsMisc(item)) {
     char countBuf[16];
-    snprintf(countBuf, sizeof(countBuf), "%u", item->MiscData.Count);
-    menuDrawFittedText(drawWindow, drawWindow->Width - 1, drawWindow->Height - 1,
-      drawWindow->Width - 2, 0.5, RAIDS_MENU_TEXT_COLOR, countBuf, TEXT_ALIGN_BOTTOMRIGHT);
+    u32 count = bankItemIsConsumable(item) && bankGetHasConsumables() ? bankGetConsumableCount(item->MiscData.Type) : item->MiscData.Count;
+    snprintf(countBuf, sizeof(countBuf), "%u", count);
+    menuDrawFittedTextEx(drawWindow, drawWindow->Width - 1, drawWindow->Height - 3,
+      drawWindow->Width - 2, 0.5, RAIDS_MENU_TEXT_COLOR, countBuf, TEXT_ALIGN_BOTTOMRIGHT, isSelected);
   }
 
-  inventoryDrawItemMarkers(drawWindow, item, isEquipped ? equippedColor : 0);
+  inventoryDrawItemMarkers(drawWindow, item, isEquipped || isActive ? equippedColor : 0);
 
   gfxDoGifPaging();
 }
@@ -769,6 +824,7 @@ void inventoryDrawFooter(Window_t* drawWindow)
   strBuf[0] = 0;
   if (!isLoading) {
     strcat(strBuf, "\x14 \x15 TAB  ");
+    if (bankItemIsConsumable(selectedItem) && bankCanConsume(selectedItem->MiscData.Type)) strcat(strBuf, "\x10 ACTIVATE  ");
     if (canEquip) strcat(strBuf, "\x10 EQUIP  ");
     if (alreadyEquipped && bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()) strcat(strBuf, "\x10 UNEQUIP  ");
     if (selectedItem) strcat(strBuf, "\x11 FAV  ");
@@ -776,7 +832,7 @@ void inventoryDrawFooter(Window_t* drawWindow)
   }
   strcat(strBuf, "\x1E SETTINGS  ");
   strcat(strBuf, "\x12 CLOSE");
-  menuDrawFooter(drawWindow, strBuf);
+  menuDrawFooter(drawWindow, bankConsumableActionPending() ? "Waiting for server..." : strBuf);
 }
 
 //--------------------------------------------------------------------------
@@ -795,6 +851,26 @@ void inventoryDrawPaging(Window_t* drawWindow)
   else
     snprintf(strBuf, sizeof(strBuf), "Page %d/...", inventoryDrawState.PageIdx + 1);
   windowDrawText(drawWindow, TEXT_ALIGN_MIDDLECENTER, 0, 0, 0.55, RAIDS_MENU_TEXT_COLOR, strBuf, -1, TEXT_ALIGN_MIDDLECENTER);
+}
+
+//--------------------------------------------------------------------------
+void inventoryDrawConsumeDialog(Window_t* drawWindow, RaidsInventoryItem_t* item)
+{
+  char strBuf[128];
+  menuDrawPopupFrame(drawWindow, "Activate Consumable", RAIDS_MENU_TEXT_COLOR, "\x10 CONFIRM        \x12 CANCEL");
+  menuDrawShadowedBox(drawWindow, 8, RAIDS_MENU_POPUP_TITLE_HEIGHT + 4, drawWindow->Width - 16,
+    drawWindow->Height - RAIDS_MENU_POPUP_TITLE_HEIGHT - RAIDS_MENU_POPUP_FOOTER_HEIGHT - 12, RAIDS_MENU_OPTION_COLOR);
+  bankGetItemName(item, strBuf, sizeof(strBuf));
+  menuDrawFittedText(drawWindow, 12, 36, drawWindow->Width - 24, 0.85, RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPLEFT);
+  menuDrawFittedText(drawWindow, 12, 58, 112, 0.7, RAIDS_MENU_SECONDARY_COLOR, "Duration added", TEXT_ALIGN_TOPLEFT);
+  snprintf(strBuf, sizeof(strBuf), "+%d minutes", RAIDS_CONSUMABLE_DURATION_MS / TIME_MINUTE);
+  menuDrawFittedText(drawWindow, drawWindow->Width - 12, 58, drawWindow->Width - 144, 0.8, RAIDS_MENU_HIGHLIGHT_COLOR, strBuf, TEXT_ALIGN_TOPRIGHT);
+  menuDrawFittedText(drawWindow, 12, 78, 112, 0.7, RAIDS_MENU_SECONDARY_COLOR, "Maximum active", TEXT_ALIGN_TOPLEFT);
+  snprintf(strBuf, sizeof(strBuf), "%d hours", RAIDS_CONSUMABLE_MAX_DURATION_MS / (60 * TIME_MINUTE));
+  menuDrawFittedText(drawWindow, drawWindow->Width - 12, 78, drawWindow->Width - 144, 0.8, RAIDS_MENU_TEXT_COLOR, strBuf, TEXT_ALIGN_TOPRIGHT);
+  menuDrawFittedText(drawWindow, 12, 98, drawWindow->Width - 24, 0.6, RAIDS_MENU_SECONDARY_COLOR,
+    "Consumes 1 item. Time runs in the hub and offline.", TEXT_ALIGN_TOPLEFT);
+  menuDrawFrameBorder(drawWindow);
 }
 
 //--------------------------------------------------------------------------
@@ -876,6 +952,15 @@ void inventoryDraw(void)
   // draw border
   menuDrawFrameBorder(&drawWindow);
 
+  // pin the consumable type while confirming, even if the grid refreshes
+  if (inventoryDrawState.ShowConsumeDialog) {
+    menuDrawBackdrop(&drawWindow);
+    Window_t popup;
+    windowCreateFrom(&popup, &drawWindow, 0, 0, INVENTORY_CONSUMABLE_DIALOG_WIDTH, INVENTORY_CONSUMABLE_DIALOG_HEIGHT, TEXT_ALIGN_MIDDLECENTER);
+    inventoryDrawConsumeDialog(&popup, &inventoryConsumeItem);
+    return;
+  }
+
   // draw sell dialog
   if (inventoryDrawState.ShowSellDialog) {
         
@@ -919,6 +1004,19 @@ void inventoryHandleInput(void)
   RaidsPlayerBank_t* bank = bankGetLocalBank();
   if (!bank) return;
 
+  if (inventoryDrawState.ShowConsumeDialog) {
+    if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
+      inventoryDrawState.ShowConsumeDialog = 0;
+      uiPlaySound(UI_SOUND_ID_CANCEL, 0);
+    } else if (padGetButtonDown(0, PAD_CROSS) > 0) {
+      inventoryDrawState.ShowConsumeDialog = 0;
+      int type = inventoryConsumeItem.MiscData.Type;
+      if (!bankCanConsume(type) || !bankConsumableAction(RAIDS_CONSUMABLE_ACTIVATE, type))
+        uiPlaySound(UI_SOUND_ID_REJECT, 0);
+    }
+    return;
+  }
+
   if (inventoryDrawState.ShowSellDialog) {
 
     // handle close input
@@ -956,6 +1054,8 @@ void inventoryHandleInput(void)
     settingsOpen();
     return;
   }
+
+  if (bankConsumableActionPending()) return;
 
   // handle input
   if (inventoryGetHasInventoryPage()) {
@@ -995,7 +1095,15 @@ void inventoryHandleInput(void)
       inventoryDrawState.FilterIdx = (inventoryDrawState.FilterIdx + 1) % INVENTORY_TAB_COUNT;
       inventoryRequestPage();
     } else if (padGetButtonDown(0, PAD_CROSS) > 0) {                      // EQUIP / UNEQUIP
-      if (canEquip || alreadyEquipped) {
+      if (bankItemIsConsumable(selectedItem)) {
+        if (bankCanConsume(selectedItem->MiscData.Type)) {
+          inventoryConsumeItem = *selectedItem;
+          inventoryDrawState.ShowConsumeDialog = 1;
+          uiPlaySound(UI_SOUND_ID_OPEN_DIALOG, 0);
+        } else {
+          uiPlaySound(UI_SOUND_ID_REJECT, 0);
+        }
+      } else if (canEquip || alreadyEquipped) {
         int changed = alreadyEquipped ? bankUnequipItem(selectedItem) : bankEquipItem(selectedItem);
         if (changed) {
           playEquipSound(localPlayer);
@@ -1058,6 +1166,26 @@ void inventoryTick(void)
       inventoryRequestPage();
     }
       
+    // refresh changed stacks and let the server prune empty expired records
+    long now = timerGetSystemTime();
+    if (inventoryGetHasInventoryPage() && inventoryDrawState.FilterIdx == INVENTORY_TAB_MISC
+        && bankGetHasConsumables() && !bankConsumableActionPending()
+        && now - inventoryConsumableRefreshTime >= (TIME_SECOND / 2) * SYSTEM_TIME_TICKS_PER_MS) {
+      int i;
+      for (i = 0; i < BANK_MAX_ITEMS; ++i) {
+        RaidsInventoryItem_t* item = &inventoryPage.Items[i];
+        if (!bankItemIsConsumable(item)) continue;
+        int type = item->MiscData.Type;
+        if (item->MiscData.Count != bankGetConsumableCount(type)
+            || (!item->MiscData.Count && !bankGetConsumableRemainingMs(type))) {
+          inventoryConsumableRefreshTime = now;
+          bankRequestConsumables();
+          inventoryRequestPage();
+          break;
+        }
+      }
+    }
+
     // reset filter when inventory changes while menu is open
     RaidsPlayerBank_t* localBank = bankGetLocalBank();
     if (inventoryPage.RefreshLocalInventory) {
@@ -1078,5 +1206,7 @@ void inventoryTick(void)
 //--------------------------------------------------------------------------
 void inventoryInit(void)
 {
-
+  inventoryDrawState.ShowConsumeDialog = 0;
+  memset(&inventoryConsumeItem, 0, sizeof(inventoryConsumeItem));
+  inventoryConsumableRefreshTime = 0;
 }

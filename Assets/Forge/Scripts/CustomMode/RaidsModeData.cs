@@ -214,6 +214,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/vendor.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bank.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankaccount.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/banktitles.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankconsumables.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankclasses.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankinventory.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankweapons.o");

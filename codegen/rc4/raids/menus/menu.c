@@ -1,20 +1,56 @@
+#include <libdl/game.h>
+#include <libdl/graphics.h>
 #include <libdl/stdio.h>
 #include <libdl/string.h>
+#include <libdl/time.h>
+
 #include "menus/menu.h"
 
 //--------------------------------------------------------------------------
 float menuDrawFittedText(Window_t* window, float x, float y, float width, float scale, u32 color, char* text, enum TextAlign alignment)
 {
+  return menuDrawFittedTextEx(window, x, y, width, scale, color, text, alignment, 1);
+}
+
+//--------------------------------------------------------------------------
+float menuDrawFittedTextEx(Window_t* window, float x, float y, float width, float scale, u32 color, char* text, enum TextAlign alignment, int scroll)
+{
   if (width <= 0) return 0;
 
-  char buf[128];
-  snprintf(buf, sizeof(buf), "%s", text);
-  if (gfxGetFontWidth(buf, -1, scale) > width) {
-    float dotsWidth = gfxGetFontWidth("...", -1, scale);
-    int length = strlen(buf);
-    while (length > 0 && (length > (int)sizeof(buf) - 4 || gfxGetFontWidth(buf, -1, scale) + dotsWidth > width)) buf[--length] = 0;
-    if (dotsWidth <= width) strcat(buf, "...");
+  if (gfxGetFontWidth(text, -1, scale) <= width) {
+    windowDrawText(window, TEXT_ALIGN_TOPLEFT, x, y, scale, color, text, -1, alignment);
+    return gfxGetFontWidth(text, -1, scale);
   }
+
+  char buf[128];
+  int textLength = strlen(text);
+  int endOffset = textLength;
+  int offset = 0;
+  if (scroll) {
+    // stop at the first suffix that fits
+    while (endOffset > 0 && textLength - endOffset < (int)sizeof(buf) - 1
+      && gfxGetFontWidth(text + endOffset - 1, -1, scale) <= width) --endOffset;
+
+    // all labels use the game clock without storing per-label state
+    // endpoint pauses replace the normal character step delay
+    int travelMs = ((endOffset - 1) * TIME_SECOND + RAIDS_MENU_TEXT_SCROLL_CHARS_PER_SECOND - 1) / RAIDS_MENU_TEXT_SCROLL_CHARS_PER_SECOND;
+    int phase = (u32)gameGetTime() % (2 * RAIDS_MENU_TEXT_SCROLL_DELAY_MS + travelMs);
+    if (phase < RAIDS_MENU_TEXT_SCROLL_DELAY_MS) {
+      offset = 0;
+    } else if (phase < RAIDS_MENU_TEXT_SCROLL_DELAY_MS + travelMs) {
+      offset = 1 + (phase - RAIDS_MENU_TEXT_SCROLL_DELAY_MS) * RAIDS_MENU_TEXT_SCROLL_CHARS_PER_SECOND / TIME_SECOND;
+    } else {
+      offset = endOffset;
+    }
+  }
+
+  float dotsWidth = scroll ? 0 : gfxGetFontWidth("...", -1, scale);
+  int showDots = !scroll && dotsWidth <= width;
+  int length = textLength - offset;
+  int maxLength = sizeof(buf) - 1 - (showDots ? 3 : 0);
+  if (length > maxLength) length = maxLength;
+  while (length > 0 && gfxGetFontWidth(text + offset, length, scale) + (showDots ? dotsWidth : 0) > width) --length;
+  snprintf(buf, sizeof(buf), "%.*s%s", length, text + offset, showDots ? "..." : "");
   windowDrawText(window, TEXT_ALIGN_TOPLEFT, x, y, scale, color, buf, -1, alignment);
   return gfxGetFontWidth(buf, -1, scale);
 }

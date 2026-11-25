@@ -159,7 +159,7 @@ void debugmenuDraw(void)
     u32 color = enabled ? RAIDS_MENU_TEXT_COLOR : RAIDS_MENU_SECONDARY_COLOR;
     if (i == debugmenuState.SelectedIndex)
       menuDrawSelection(&window, 4, y, 472 - RAIDS_MENU_SHADOW_OFFSET, rowHeight, 1);
-    menuDrawFittedText(&window, 8, y + 1, 330, 0.7, color, debugmenuActions[i], TEXT_ALIGN_TOPLEFT);
+    menuDrawFittedTextEx(&window, 8, y + 1, 330, 0.7, color, debugmenuActions[i], TEXT_ALIGN_TOPLEFT, i == debugmenuState.SelectedIndex);
     char value[64] = "";
     if (bankGetHasAccount()) {
       int level = -1;
@@ -184,7 +184,7 @@ void debugmenuDraw(void)
     }
     if (i == DEBUGMENU_LOOT_DIFFICULTY)
       snprintf(value, sizeof(value), "%d stars", debugmenuState.LootDifficultyStars + 1);
-    menuDrawFittedText(&window, 472, y + 2, 120, 0.6, color, value, TEXT_ALIGN_TOPRIGHT);
+    menuDrawFittedTextEx(&window, 472, y + 2, 120, 0.6, color, value, TEXT_ALIGN_TOPRIGHT, i == debugmenuState.SelectedIndex);
   }
   if (debugmenuState.Message[0])
     menuDrawShadowedBox(&window, 4, 260, 472 - RAIDS_MENU_SHADOW_OFFSET, 18, RAIDS_MENU_OPTION_COLOR);

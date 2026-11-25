@@ -26,6 +26,9 @@
 #define INVENTORY_NOTIFY_NEW_COLOR                  (0x80FF4000)
 #define INVENTORY_NOTIFY_FAV_COLOR                  (0x8000FFFF)
 #define INVENTORY_EQUIPPED_COLOR                    (0x4000C0C0) // yellow
+#define INVENTORY_CONSUMABLE_ACTIVE_COLOR           (INVENTORY_EQUIPPED_COLOR)
+#define INVENTORY_CONSUMABLE_DIALOG_WIDTH           (320)
+#define INVENTORY_CONSUMABLE_DIALOG_HEIGHT          (144)
 
 #define INVENTORY_DRAW_CENTER_X                     (SCREEN_WIDTH / 2.0)
 #define INVENTORY_DRAW_CENTER_Y                     (SCREEN_HEIGHT / 2.0)
@@ -54,8 +57,9 @@ typedef struct InventoryDrawState
   int SelectedIdx;
   int FilterIdx;
   int PageIdx;
-  char ShowSellDialog;
   int SortIdx;
+  char ShowSellDialog;
+  char ShowConsumeDialog;
 } InventoryDrawState_t;
 
 void inventoryOpen(void);
@@ -64,6 +68,7 @@ void inventorySetFilter(int filter);
 void inventoryFrameTick(void);
 void inventoryTick(void);
 void inventoryInit(void);
+void inventoryDrawConsumeDialog(Window_t* window, RaidsInventoryItem_t* item);
 u32 inventoryGetWeaponModCompareColor(RaidsInventoryItem_t* selectedItem, RaidsInventoryItem_t* baseItem);
 void inventoryFormatWeaponMod(char* buf, int bufSize, RaidsInventoryItem_t* item, float width);
 void inventoryDrawItemMarkers(Window_t* window, RaidsInventoryItem_t* item, u32 borderColor);

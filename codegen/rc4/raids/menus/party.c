@@ -23,6 +23,7 @@
 #include <libdl/utils.h>
 
 #include "bank/bank.h"
+#include "bank/banktitles.h"
 #include "classes/classes.h"
 #include "game.h"
 #include "menus/menu.h"
@@ -32,6 +33,8 @@
 
 #define PARTY_BROADCAST_INTERVAL_TICKS     (15 * TPS)
 #define PARTY_MEMBER_TIMEOUT_TICKS         (3 * PARTY_BROADCAST_INTERVAL_TICKS)
+#define PARTY_COLUMN_GAP                   (6)
+#define PARTY_NAME_MAX_WIDTH_RATIO         (0.5f)
 
 enum PartyMenu
 {
@@ -49,6 +52,7 @@ struct PartyMember
   int Menu;
   int ZoneIdx;
   int TalkingNpcUid;
+  int Title;
 };
 
 struct PartyState
@@ -105,6 +109,7 @@ char* partyGetActivityName(int menu, int zoneIdx, int talkingNpcUid, char* buf, 
     case RAIDS_CUSTOM_MENU_WELCOME: return "Welcome";
     case RAIDS_CUSTOM_MENU_DEBUG: return "Debug";
     case RAIDS_CUSTOM_MENU_SETTINGS: return "Settings";
+    case RAIDS_CUSTOM_MENU_TITLES: return "Titles";
     case RAIDS_CUSTOM_MENU_RESERVED_FOR_MAP: return isOnHubWorld() ? "Classes" : "In menu";
     case RAIDS_CUSTOM_MENU_RESERVED_FOR_MAP + 1: return isOnHubWorld() ? "Help Desk" : "In menu";
   }
@@ -128,6 +133,8 @@ int partyOnMemberRemote(void* connection, void* data)
     msg.ClassName[0] = 0;
   }
   if (msg.ZoneIdx < 0 || msg.ZoneIdx >= mapDifficultyZonesCount) msg.ZoneIdx = -1;
+
+  if (msg.Title < 0 || msg.Title >= RAIDS_PLAYER_TITLE_COUNT) msg.Title = 0;
 
   // update matching players
   int i;
@@ -181,7 +188,10 @@ void partyTick(void)
   }
 
   // get hero and class levels
-  if (bank && bankGetHasAccount()) msg.HeroLevel = bankGetLevel() + 1;
+  if (bank && bankGetHasAccount()) {
+    msg.HeroLevel = bankGetLevel() + 1;
+    msg.Title = bank->Account.EquippedTitle;
+  }
   const RaidsClassDef_t* classDef = bank ? classesGetDefinition(bank->EquippedClassProgress.ClassType) : NULL;
   if (bank && bankGetHasAccount() && bankGetHasEquippedClassProgress() && classDef) {
     msg.ClassLevel = bankGetClassLevel(&bank->EquippedClassProgress, bankGetClassXP(bank->EquippedClassProgress.ClassType));
@@ -205,12 +215,50 @@ void partyTick(void)
 }
 
 //--------------------------------------------------------------------------
+void partyDrawMember(Window_t* window, float x, float y, float width, char* name, u32 nameColor,
+  int heroLevel, char* className, int classLevel, int title, char* activity)
+{
+  char buf[64];
+  char level[16];
+  char suffix[32];
+  int hasClass = className && className[0];
+  int hasTitle = title > 0 && title < RAIDS_PLAYER_TITLE_COUNT;
+  char* classText = hasClass ? className : "Class: --";
+  snprintf(buf, sizeof(buf), "%.16s", name);
+  char* classSuffix = hasClass ? bankGetClassLevelSuffix(classLevel) : "";
+  if (heroLevel > 0) snprintf(level, sizeof(level), "Lv%d", heroLevel);
+  else strcpy(level, "Lv--");
+  snprintf(suffix, sizeof(suffix), "%s%s%s", classSuffix, classSuffix[0] ? " - " : "- ", level);
+  float suffixWidth = gfxGetFontWidth(suffix, -1, 0.5);
+  float suffixGap = suffix[0] ? 2 : 0;
+  float classWidth = minf(gfxGetFontWidth(classText, -1, 0.5) + suffixGap + suffixWidth, width - PARTY_COLUMN_GAP);
+  float activityWidth = width - classWidth - PARTY_COLUMN_GAP;
+  float nameWidth = hasTitle ? minf(gfxGetFontWidth(buf, -1, 0.6), width * PARTY_NAME_MAX_WIDTH_RATIO) : width;
+  float titleWidth = width - nameWidth - PARTY_COLUMN_GAP;
+
+  // give the title any space the name does not need, up to half the row for long names
+  menuDrawFittedText(window, x, y, nameWidth, 0.6, nameColor, buf, TEXT_ALIGN_TOPLEFT);
+  if (hasTitle)
+    menuDrawFittedText(window, x + width, y + 1, titleWidth, 0.5,
+      bankGetTitleColor(title), bankGetTitleName(title), TEXT_ALIGN_TOPRIGHT);
+
+  // give the class and levels their natural width before fitting the activity
+  float drawnClassWidth = menuDrawFittedText(window, x, y + 11, classWidth - suffixWidth - suffixGap,
+    0.5, RAIDS_MENU_SECONDARY_COLOR, classText, TEXT_ALIGN_TOPLEFT);
+  if (suffixWidth > 0)
+    menuDrawFittedText(window, x + drawnClassWidth + suffixGap, y + 11, suffixWidth,
+      0.5, RAIDS_MENU_SECONDARY_COLOR, suffix, TEXT_ALIGN_TOPLEFT);
+  if (activityWidth > 0)
+    menuDrawFittedText(window, x + width, y + 11, activityWidth, 0.5, 0x80B0B050, activity, TEXT_ALIGN_TOPRIGHT);
+}
+
+//--------------------------------------------------------------------------
 void partyDraw(void)
 {
   float width = PARTY_OVERLAY_WIDTH;
   const float padding = 4;
   const float headerHeight = PARTY_OVERLAY_HEADER_HEIGHT;
-  const float rowHeight = 24;
+  const float rowHeight = PARTY_OVERLAY_ROW_HEIGHT;
   GameSettings* gs = gameGetSettings();
   struct RaidsState* state = MapConfig.State;
 
@@ -269,35 +317,12 @@ void partyDraw(void)
     char* activity = hasData
       ? partyGetActivityName(member->Menu, member->ZoneIdx, member->TalkingNpcUid, activityBuf, sizeof(activityBuf))
       : "Syncing...";
-    float activityWidth = minf(68, gfxGetFontWidth(activity, -1, 0.5));
-    float classWidth = width - 2*padding - activityWidth - 6;
     float y = headerHeight + row*rowHeight + 2;
     int team = (u8)gs->PlayerTeams[i];
     u32 nameColor = team <= TEAM_WHITE ? hudGetTeamColor(team, 1) : RAIDS_MENU_TEXT_COLOR;
-
-    // draw player name and hero level
-    snprintf(strBuf, sizeof(strBuf), "%.16s", gs->PlayerNames[i]);
-    menuDrawFittedText(&window, padding, y, width - 2*padding - 38, 0.6, nameColor, strBuf, TEXT_ALIGN_TOPLEFT);
-    if (hasData && member->HeroLevel) snprintf(strBuf, sizeof(strBuf), "Lv %d", member->HeroLevel);
-    else strcpy(strBuf, "Lv --");
-    menuDrawFittedText(&window, width - padding, y + 1, 34, 0.55, RAIDS_MENU_SECONDARY_COLOR, strBuf, TEXT_ALIGN_TOPRIGHT);
-
-    // fit class name and preserve the level suffix
-    if (hasData && member->ClassName[0]) {
-      int nameLength = strlen(member->ClassName);
-      char* suffix = bankGetClassLevelSuffix(member->ClassLevel);
-      snprintf(strBuf, sizeof(strBuf), "%s%s%s", member->ClassName, member->ClassLevel > 0 ? " " : "", suffix);
-      while (nameLength > 0 && gfxGetFontWidth(strBuf, -1, 0.5) > classWidth) {
-        snprintf(strBuf, sizeof(strBuf), "%.*s...%s%s", --nameLength, member->ClassName, member->ClassLevel > 0 ? " " : "", suffix);
-      }
-    } else {
-      strcpy(strBuf, "Class: --");
-    }
-
-    // draw class and activity
-    menuDrawFittedText(&window, padding, y + 11, classWidth, 0.5, RAIDS_MENU_SECONDARY_COLOR, strBuf, TEXT_ALIGN_TOPLEFT);
-    menuDrawFittedText(&window, width - padding, y + 11, activityWidth, 0.5,
-      0x80B0B050, activity, TEXT_ALIGN_TOPRIGHT);
+    partyDrawMember(&window, padding, y, width - 2*padding, gs->PlayerNames[i], nameColor,
+      hasData ? member->HeroLevel : 0, hasData ? member->ClassName : NULL,
+      hasData ? member->ClassLevel : 0, hasData ? member->Title : 0, activity);
     ++row;
   }
 }
