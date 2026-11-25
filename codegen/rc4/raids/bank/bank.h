@@ -652,6 +652,7 @@ void bankSendInventoryItemToServer(RaidsInventoryItem_t* item, enum RaidsItemUpd
 void bankRequestEquippedInventoryFromServer(void);
 void bankBroadcastEquippedInventory(void);
 int bankEquipItem(RaidsInventoryItem_t* item);
+int bankUnequipItem(RaidsInventoryItem_t* item);
 int bankSellItem(RaidsInventoryItem_t* item);
 int bankGetPlayerIdxFromGadgetBox(GadgetBox* gbox);
 RaidsPlayerEquippedInventory_t* bankGetEquippedFromGadgetBox(GadgetBox* gbox);

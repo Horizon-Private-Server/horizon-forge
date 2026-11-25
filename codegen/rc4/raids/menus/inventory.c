@@ -350,7 +350,8 @@ void inventoryGetSelectedItemInteraction(int* canSell, int* alreadyEquipped, int
     *tooStrong = 0;
 #endif
     *alreadyEquipped = equippedWeapon && equippedWeapon->Uid == selectedItem->Uid;
-    *canEquip = !*tooStrong && selectedItem->WeaponData.GadgetId && !*alreadyEquipped; // already equipped
+    *canEquip = bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
+      && !*tooStrong && selectedItem->WeaponData.GadgetId && !*alreadyEquipped;
     *canSell = bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()
       && selectedItem->WeaponData.GadgetId && !*alreadyEquipped && selectedItem->Notify != RAIDS_ITEM_NOTIFY_FAV; // can't sell equipped
   } else {
@@ -769,6 +770,7 @@ void inventoryDrawFooter(Window_t* drawWindow)
   if (!isLoading) {
     strcat(strBuf, "\x14 \x15 TAB  ");
     if (canEquip) strcat(strBuf, "\x10 EQUIP  ");
+    if (alreadyEquipped && bankGetHasEquippedInventory() && !bankHasPendingEquippedInventoryRequest()) strcat(strBuf, "\x10 UNEQUIP  ");
     if (selectedItem) strcat(strBuf, "\x11 FAV  ");
     if (canSell) strcat(strBuf, "\x13 SELL  ");
   }
@@ -992,9 +994,10 @@ void inventoryHandleInput(void)
       inventoryDrawState.PageIdx = 0;
       inventoryDrawState.FilterIdx = (inventoryDrawState.FilterIdx + 1) % INVENTORY_TAB_COUNT;
       inventoryRequestPage();
-    } else if (padGetButtonDown(0, PAD_CROSS) > 0) {                      // EQUIP
+    } else if (padGetButtonDown(0, PAD_CROSS) > 0) {                      // EQUIP / UNEQUIP
       if (canEquip || alreadyEquipped) {
-        if (bankEquipItem(&inventoryPage.Items[selIdx])) {
+        int changed = alreadyEquipped ? bankUnequipItem(selectedItem) : bankEquipItem(selectedItem);
+        if (changed) {
           playEquipSound(localPlayer);
           inventoryPage.RefreshLocalInventory = 1;
         } else {

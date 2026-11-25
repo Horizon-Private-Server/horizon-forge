@@ -255,6 +255,7 @@ int bankEquipItem(RaidsInventoryItem_t* item)
 {
   RaidsPlayerBank_t* localBank = bankGetLocalBank();
   if (!localBank) return 0;
+  if (!bankGetHasEquippedInventory() || bankHasPendingEquippedInventoryRequest()) return 0;
   if (!item) return 0;
   if (!bankItemIsWeapon(item)) return 0;
 
@@ -263,6 +264,22 @@ int bankEquipItem(RaidsInventoryItem_t* item)
   bankSendInventoryItemToServer(item, RAIDS_ITEM_UPDATE_EQUIP);
   bankRequestEquippedInventoryFromServer();
   //localBank->EquippedInventory.RefreshLocalInventory = 1;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankUnequipItem(RaidsInventoryItem_t* item)
+{
+  RaidsPlayerBank_t* localBank = bankGetLocalBank();
+  if (!localBank || !bankGetHasEquippedInventory() || bankHasPendingEquippedInventoryRequest()) return 0;
+  if (!bankItemIsWeapon(item) || !netGetLobbyServerConnection()) return 0;
+
+  RaidsInventoryItem_t* equippedWeapon = bankGetLocalEquippedWeapon(item->WeaponData.GadgetId);
+  if (!equippedWeapon || equippedWeapon->Uid != item->Uid) return 0;
+
+  bankSendInventoryItemToServer(item, RAIDS_ITEM_UPDATE_UNEQUIP);
+  memset(equippedWeapon, 0, sizeof(RaidsInventoryItem_t));
+  bankRequestEquippedInventoryFromServer();
   return 1;
 }
 
