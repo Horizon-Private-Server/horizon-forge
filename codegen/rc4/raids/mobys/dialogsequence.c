@@ -21,6 +21,7 @@
 #include "maputils.h"
 #include "game.h"
 #include "mobys/npc.h"
+#include "mobys/vendor.h"
 #include "controller.h"
 #include "mobys/dialogsequence.h"
 #include "menus/menu.h"
@@ -551,12 +552,16 @@ void dialogSequenceNpcClearFocus(Moby* npc)
 int dialogSequencePadMappedPad(int bits, int playerId, int mappedBits)
 {
   Player* player = playerGetFromSlot(0);
-  int blockedBits = dialogSequenceState.BlockedButtons >> 8;
-  if (!blockedBits || !dialogSequenceAvailable()
-      || !player || player->PlayerId != playerId || !(bits & blockedBits))
+  if (!player || player->PlayerId != playerId)
     return mappedBits;
 
-  // suppress dialog actions including their alternate control scheme bindings
+  int blockedBits = dialogSequenceAvailable() ? dialogSequenceState.BlockedButtons >> 8 : 0;
+  if (bits & (PAD_TRIANGLE >> 8))
+    blockedBits |= vendorGetBlockedButtons(player) >> 8;
+  if (!(bits & blockedBits))
+    return mappedBits;
+
+  // suppress interaction actions including their alternate control scheme bindings
   if (!(bits & ~blockedBits))
     return 0;
 

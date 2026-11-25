@@ -37,6 +37,25 @@
 
 extern char LocalPlayerStrBuffer[GAME_MAX_LOCALS][64];
 
+Moby* VendorInteractionMoby;
+
+//--------------------------------------------------------------------------
+int vendorGetBlockedButtons(Player* player)
+{
+  if (!MapConfig.State || isOnHubWorld() || !playerIsValid(player) || playerIsDead(player)
+      || !VendorInteractionMoby || mobyIsDestroyed(VendorInteractionMoby)
+      || vector_sqrdistance(player->PlayerPosition, VendorInteractionMoby->Position)
+        >= (VENDOR_INTERACT_RADIUS * VENDOR_INTERACT_RADIUS))
+    return 0;
+
+  // keep the refill press reserved through the interaction cooldown
+  if (MapConfig.State->PlayerStates[player->PlayerId].ActionCooldownTicks > 0
+      || getAmmoRefillCost(player) >= 0)
+    return PAD_TRIANGLE;
+
+  return 0;
+}
+
 //--------------------------------------------------------------------------
 void vendorUpdateAnimation(Moby* moby)
 {
@@ -96,6 +115,12 @@ void vendorUpdate(Moby* moby)
   // hub world has infinite ammo
   if (isOnHubWorld()) return;
 
+  Player* localPlayer = playerGetFromSlot(0);
+  if (playerIsValid(localPlayer) && !playerIsDead(localPlayer)
+      && vector_sqrdistance(localPlayer->PlayerPosition, moby->Position)
+        < (VENDOR_INTERACT_RADIUS * VENDOR_INTERACT_RADIUS))
+    VendorInteractionMoby = moby;
+
   VECTOR dt;
   int i;
   for (i = 0; i < GAME_MAX_LOCALS; ++i) {
@@ -137,6 +162,8 @@ void vendorStart(void)
 //--------------------------------------------------------------------------
 void vendorInit(void)
 {
+  VendorInteractionMoby = NULL;
+
   // set update function for vendors
   Moby* moby = mobyListGetStart();
 	while ((moby = mobyFindNextByOClass(moby, VENDOR_OCLASS)))

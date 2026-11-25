@@ -21,5 +21,6 @@ enum VendorAnim
 
 void vendorStart(void);
 void vendorInit(void);
+int vendorGetBlockedButtons(Player* player);
 
 #endif // RAIDS_VENDOR_H
