@@ -1569,8 +1569,8 @@ void controllerUpdate(Moby* moby)
   if (!controllerAmIOwner(moby)) return;
 #if RAIDS
   // unsure if this is still necessary
-  if (!missionIsActive() && !isOnHubWorld()) return;
-  if (missionIsFailed()) return;
+  // if (!missionIsActive() && !isOnHubWorld()) return;
+  // if (missionIsFailed()) return;
 #endif
   if (moby->State == CONTROLLER_STATE_DEACTIVATED) return;
   if (moby->State == CONTROLLER_STATE_COMPLETED) return;
