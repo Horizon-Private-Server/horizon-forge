@@ -3,6 +3,7 @@
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
 #include <libdl/moby.h>
+#include <libdl/math.h>
 #include <libdl/random.h>
 #include <libdl/sha1.h>
 #include <libdl/radar.h>
@@ -144,7 +145,7 @@ void swamperPostUpdate(Moby *moby)
 	}
 	else if (swamperIsDying(moby))
 	{
-		animSpeed = baseSpeed;
+		animSpeed = baseSpeed * 0.5;
 	}
 	else if (moby->AnimSeqId == SWAMPER_ANIM_WALK)
 	{
@@ -616,15 +617,24 @@ case SWAMPER_ACTION_ATTACK:
     case SWAMPER_ACTION_DIE:
     {
       // on destroy, give some upwards velocity for the backflip
-      if (moby->AnimSeqId != SWAMPER_ANIM_FALL_BACKWARDS) {
+      if (pvars->MobVars.CurrentActionForTicks == 0) {
+        // restart even if the big flinch was already using this animation
+        mobyAnimTransition(moby, SWAMPER_ANIM_FALL_BACKWARDS, 5, 0);
+        pvars->MobVars.AnimationReset = 1;
+        pvars->MobVars.AnimationLooped = 0;
         vector_fromyaw(t, pvars->MobVars.Knockback.Angle / 1000.0);
         t[2] = 1.0;
         vector_scale(t, t, 4 * 2 * MATH_DT);
         vector_add(pvars->MobVars.MoveVars.AddVelocity, pvars->MobVars.MoveVars.AddVelocity, t);
       }
 
+      // face against the horizontal motion so the fall travels backwards
+      vector_add(t, pvars->MobVars.MoveVars.Velocity, pvars->MobVars.MoveVars.AddVelocity);
+      if (t[0]*t[0] + t[1]*t[1] > 0.000001f)
+        moby->Rotation[2] = atan2f(-t[1], -t[0]);
+
       mobTransAnimLerp(moby, SWAMPER_ANIM_FALL_BACKWARDS, 5, 0, &pvars->MobVars.AnimationReset, &pvars->MobVars.AnimationLooped);
-      if (moby->AnimSeqId == SWAMPER_ANIM_FALL_BACKWARDS && moby->AnimSeqT > 25) {
+      if (pvars->MobVars.AnimationLooped) {
         pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
@@ -691,11 +701,6 @@ void swamperForceLocalAction(Moby *moby, int action)
 	case SWAMPER_ACTION_WALK:
 	{
 
-		break;
-	}
-	case SWAMPER_ACTION_DIE:
-	{
-		pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 		break;
 	}
 	case SWAMPER_ACTION_ATTACK:
