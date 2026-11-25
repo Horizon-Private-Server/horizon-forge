@@ -497,11 +497,12 @@ typedef struct RaidsContractPage
 struct RaidsGetContractsRequest
 {
   u32 RequestId;
+  u32 PartySize;
+  u32 HostClientId;
   u16 PendingOffset;
   u8 Difficulty;
   u8 Flags;
   char MapFilename[64];
-  u32 PartySize;
 };
 
 struct RaidsContractProgress
@@ -523,6 +524,7 @@ struct RaidsUpdateContractStatsRequest
   u32 OwnerAccountId;
   u32 Sequence;
   u32 Count;
+  u32 HostClientId;
   struct RaidsContractProgress Contracts[BANK_MAX_CONTRACTS];
 };
 
@@ -532,6 +534,7 @@ struct RaidsActionContractRequest
   u32 OwnerAccountId;
   u32 RequestId;
   u32 Action;
+  u32 HostClientId;
 };
 
 struct RaidsContractStatusResponse
@@ -552,11 +555,11 @@ typedef char RaidsContractRuleIndexOffsetCheck[offsetof(RaidsContract_t, RuleInd
 typedef char RaidsContractDataOffsetCheck[offsetof(RaidsContract_t, Kill) == 28 && offsetof(RaidsContract_t, Task) == 28 && offsetof(RaidsContract_t, Completion) == 28 ? 1 : -1];
 typedef char RaidsContractNameOffsetCheck[offsetof(RaidsContract_t, Name) == 64 ? 1 : -1];
 typedef char RaidsContractPageSizeCheck[sizeof(RaidsContractPage_t) == 404 ? 1 : -1];
-typedef char RaidsContractRequestSizeCheck[sizeof(struct RaidsGetContractsRequest) == 76 ? 1 : -1];
+typedef char RaidsContractRequestSizeCheck[sizeof(struct RaidsGetContractsRequest) == 80 ? 1 : -1];
 typedef char RaidsContractProgressEntrySizeCheck[sizeof(struct RaidsContractProgress) == 12 ? 1 : -1];
 typedef char RaidsContractProgressDataOffsetCheck[offsetof(struct RaidsContractProgress, Count) == 4 && offsetof(struct RaidsContractProgress, CompletedTimeMs) == 4 ? 1 : -1];
-typedef char RaidsContractProgressSizeCheck[sizeof(struct RaidsUpdateContractStatsRequest) == 52 ? 1 : -1];
-typedef char RaidsContractActionSizeCheck[sizeof(struct RaidsActionContractRequest) == 16 ? 1 : -1];
+typedef char RaidsContractProgressSizeCheck[sizeof(struct RaidsUpdateContractStatsRequest) == 56 ? 1 : -1];
+typedef char RaidsContractActionSizeCheck[sizeof(struct RaidsActionContractRequest) == 20 ? 1 : -1];
 
 // map progression
 struct RaidsBankMapStats

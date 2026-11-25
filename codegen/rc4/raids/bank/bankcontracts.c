@@ -11,20 +11,22 @@
 #include "utils.h"
 #include "common.h"
 
-struct RaidsContractRuleUpload {
-  char MapFilename[64];
-  char MapName[32];
+struct RaidsContractRuleUpload
+{
+  u32 HostClientId;
   u16 Offset;
   u16 TotalCount;
   u16 Count;
   u16 MissionType;
-  u8 Data[400];
+  char MapFilename[64];
+  char MapName[32];
+  u8 Data[396];
 };
 
 // keep upload pages within the lobby message limit
 // the header is followed by whole rules with no padding between records
 typedef char RaidsContractUploadSizeCheck[sizeof(struct RaidsContractRuleUpload) == 504 ? 1 : -1];
-typedef char RaidsContractUploadOffsetCheck[offsetof(struct RaidsContractRuleUpload, Data) == 104 ? 1 : -1];
+typedef char RaidsContractUploadOffsetCheck[offsetof(struct RaidsContractRuleUpload, Data) == 108 ? 1 : -1];
 
 struct BankContractsState {
   struct RaidsGetContractsRequest Request;
@@ -125,7 +127,8 @@ void bankRequestContractStatus(void)
   // status requests do not replace the selected board
   struct RaidsActionContractRequest request = {
     .RequestId = ++bankContracts.NextRequestId,
-    .Action = RAIDS_CONTRACT_ACTION_GET_STATUS
+    .Action = RAIDS_CONTRACT_ACTION_GET_STATUS,
+    .HostClientId = gameGetHostId()
   };
   bankContracts.StatusRequestId = request.RequestId;
   bankContracts.LastStatusRequest = timerGetSystemTime();
@@ -313,6 +316,8 @@ void bankRequestContractsFromServer(void)
   if (!connection)
     return;
 
+  bankContracts.Request.HostClientId = gameGetHostId();
+
   // give changed party-size previews a new request id
   u32 partySize = bankContractsGetPartySize();
   if (bankContracts.Request.PartySize != partySize) {
@@ -370,6 +375,7 @@ int bankPublishContractRules(char* filename)
 
   struct RaidsContractRuleUpload msg;
   memset(&msg, 0, sizeof(msg));
+  msg.HostClientId = gameGetHostId();
   safe_strcpy(msg.MapFilename, filename, sizeof(msg.MapFilename));
   msg.TotalCount = extra->ContractRulesCount;
   msg.MissionType = extra->MissionType;
@@ -522,7 +528,7 @@ int bankOnContractProgressRemote(void* connection, void* data)
   struct RaidsUpdateContractStatsRequest* msg = data;
   RaidsContractPage_t* page = &bankLocalBank.ContractPage;
   if (!bankContracts.HasPage || msg->BoardId != page->BoardId || msg->OwnerAccountId != page->OwnerAccountId
-      || msg->Sequence < page->Sequence || msg->Count > 3)
+      || msg->HostClientId != gameGetHostId() || msg->Sequence < page->Sequence || msg->Count > 3)
     return sizeof(*msg);
   if (!gameAmIHost() && msg->Sequence == page->Sequence)
     return sizeof(*msg);
@@ -749,7 +755,8 @@ void bankSendContractStatsToServer(void)
     .BoardId = page->BoardId,
     .OwnerAccountId = page->OwnerAccountId,
     .Sequence = page->Sequence + 1,
-    .Count = page->Count
+    .Count = page->Count,
+    .HostClientId = gameGetHostId()
   };
 
   for (i = 0; i < page->Count; ++i) {
@@ -836,7 +843,8 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
     .ContractUid = processAll ? 0 : partyClaim ? bankContracts.PartyClaimPending : contract->Uid,
     .OwnerAccountId = partyClaim || processAll ? 0 : contract->OwnerAccountId,
     .RequestId = ++bankContracts.NextRequestId,
-    .Action = action
+    .Action = action,
+    .HostClientId = gameGetHostId()
   };
 
   bankContracts.ActionPending = 1;
@@ -963,6 +971,7 @@ void bankContractsTick(void)
   if (bankContracts.ActionPending && (now - bankContracts.LastAction) / SYSTEM_TIME_TICKS_PER_MS > 5000) {
     void* connection = netGetLobbyServerConnection();
     if (connection) {
+      bankContracts.Action.HostClientId = gameGetHostId();
       netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX,
         CUSTOM_MSG_ID_RAIDS_CONTRACT_ACTION, sizeof(bankContracts.Action), &bankContracts.Action);
     }
