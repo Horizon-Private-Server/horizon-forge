@@ -681,7 +681,7 @@ void contractsDrawRewardPopup(void)
   // draw the frame and title
   // this notification owns no input or menu state
   Window_t window, row;
-  windowCreate(&window, SCREEN_WIDTH - 12, 12, 0, 0, width, height, TEXT_ALIGN_TOPRIGHT);
+  windowCreate(&window, SCREEN_WIDTH * 0.5, SCREEN_HEIGHT * 0.2, 0, 0, width, height, TEXT_ALIGN_TOPCENTER);
   windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, 2, 2, window.Width, window.Height,
     contractsFadeColor(RAIDS_MENU_SHADOW_COLOR, opacity), TEXT_ALIGN_TOPLEFT);
   windowFill(&window, contractsFadeColor(RAIDS_MENU_BACKGROUND_COLOR, opacity));
