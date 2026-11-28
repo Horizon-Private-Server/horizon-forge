@@ -168,7 +168,8 @@ struct ControllerCondition
     // trigger if cuboid
     struct {
       int CuboidIdx;
-      short InteractType;
+      u8 InteractType;
+      u8 IncludeDead;
       char TriggerBy;
       char TriggerByAll;
     } Cuboid;
@@ -187,7 +188,8 @@ struct ControllerCondition
     // trigger if npc target is inside or outside cuboid
     struct {
       int CuboidIdx;
-      short InteractType;
+      u8 InteractType;
+      u8 IncludeDead;
     } NPCTargetCuboid;
 
     // trigger if npc target matches moby

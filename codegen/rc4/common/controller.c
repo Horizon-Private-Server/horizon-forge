@@ -173,7 +173,7 @@ int controllerIsCuboidConditionTrue(Moby* moby, int conditionIdx, char validPlay
   if (condition->Cuboid.TriggerBy & CONTROLLER_CUBOID_TRIGGER_BY_CHECK_ALL_PLAYERS) {
     for (j = 0; j < GAME_MAX_PLAYERS; ++j) {
       Player* p = playerGetFromIndex(j);
-      if (!playerIsValid(p) || playerIsDead(p)) continue;
+      if (!playerIsValid(p) || (!condition->Cuboid.IncludeDead && playerIsDead(p))) continue;
 
       int isHost = (p->IsLocal && controllerAmIOwner(moby)) || (p->pNetPlayer->netClientIndex == gameGetHostId());
 
@@ -195,7 +195,7 @@ int controllerIsCuboidConditionTrue(Moby* moby, int conditionIdx, char validPlay
   else if (condition->Cuboid.TriggerBy & CONTROLLER_CUBOID_TRIGGER_BY_HOST) {
     for (j = 0; j < GAME_MAX_PLAYERS; ++j) {
       Player* p = playerGetFromIndex(j);
-      if (!playerIsValid(p) || playerIsDead(p)) continue;
+      if (!playerIsValid(p) || (!condition->Cuboid.IncludeDead && playerIsDead(p))) continue;
       
       int isHost = (p->IsLocal && controllerAmIOwner(moby)) || (p->pNetPlayer->netClientIndex == gameGetHostId());
       if (!isHost) continue;
@@ -358,6 +358,11 @@ int controllerIsNpcTargetCuboidConditionTrue(Moby* moby, int conditionIdx)
   if (!npcPvars) return 0;
   Moby* npcTargetMoby = npcPvars->Mob.MobVars.MoveVars.Target;
   if (!npcTargetMoby) return 0;
+
+  if (!condition->NPCTargetCuboid.IncludeDead) {
+    Player* targetPlayer = mobyGetPlayer(npcTargetMoby);
+    if (targetPlayer && playerIsDead(targetPlayer)) return 0;
+  }
 
   int isInside = spawnPointIsPointInside(triggerCuboid, npcTargetMoby->Position, NULL);
   return condition->NPCTargetCuboid.InteractType != isInside;
