@@ -241,7 +241,7 @@ float bankGetMineLauncherNapalmDamage(Player* player)
   if (!bankWeapon) return 0;
 
   int strength = bankGetEquippedWeaponModRarity(player->PlayerId, WEAPON_ID_MINE_LAUNCHER, RAIDS_WEAPON_MOD_NAPALM) + 1;
-  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_NAPALM_DMG_PERC;
+  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_NAPALM_DMG_PERC * strength;
 }
 
 //--------------------------------------------------------------------------
@@ -251,7 +251,7 @@ float bankGetMineLauncherMinibombDamage(Player* player)
   if (!bankWeapon) return 0;
 
   int strength = bankGetEquippedWeaponModRarity(player->PlayerId, WEAPON_ID_MINE_LAUNCHER, RAIDS_WEAPON_MOD_MINI_BOMB) + 1;
-  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_MINIBOMB_DMG_PERC;
+  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_MINIBOMB_DMG_PERC * strength;
 }
 
 //--------------------------------------------------------------------------
@@ -261,7 +261,7 @@ float bankGetB6NapalmDamage(Player* player)
   if (!bankWeapon) return 0;
 
   int strength = bankGetEquippedWeaponModRarity(player->PlayerId, WEAPON_ID_B6, RAIDS_WEAPON_MOD_NAPALM) + 1;
-  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_NAPALM_DMG_PERC;
+  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_NAPALM_DMG_PERC * strength;
 }
 
 //--------------------------------------------------------------------------
@@ -271,7 +271,7 @@ float bankGetB6MinibombDamage(Player* player)
   if (!bankWeapon) return 0;
 
   int strength = bankGetEquippedWeaponModRarity(player->PlayerId, WEAPON_ID_B6, RAIDS_WEAPON_MOD_MINI_BOMB) + 1;
-  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_MINIBOMB_DMG_PERC;
+  return bankGetWeaponDamage(bankWeapon) * MOB_POSTFX_MINIBOMB_DMG_PERC * strength;
 }
 
 //--------------------------------------------------------------------------
