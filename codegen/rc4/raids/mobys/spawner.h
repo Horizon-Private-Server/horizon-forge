@@ -141,7 +141,7 @@ typedef char SpawnerPVarSizeCheck[sizeof(struct SpawnerPVar) == 668 ? 1 : -1];
 void spawnerBroadcastNewState(Moby* moby, enum SpawnerState state);
 void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata);
 void spawnerOnChildMobDestroyed(Moby* moby, Moby* childMoby, u32 userdata);
-void spawnerOnChildMobSpawned(Moby* moby, Moby* childMoby, u32 userdata);
+void spawnerOnChildMobSpawned(Moby* moby, Moby* childMoby, u32 userdata, int fromThisClient);
 int spawnerOnChildIsTargetInAggroZone(Moby* moby, Moby* childMoby, u32 userdata, Moby* target);
 int spawnerOnChildConsiderRoamTarget(Moby* moby, Moby* childMoby, u32 userdata, VECTOR targetPosition);
 void spawnerOnChildGetRandomRoamTarget(Moby* moby, Moby* childMoby, VECTOR outPosition);

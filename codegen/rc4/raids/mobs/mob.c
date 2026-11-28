@@ -1790,7 +1790,7 @@ void mobPreUpdate(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void mobOnSpawned(Moby* moby)
+void mobOnSpawned(Moby* moby, int spawnFromUID, int fromThisClient)
 {
 
 }

@@ -27,7 +27,7 @@ void mapOnMobUpdate(Moby* moby);
 void mapOnMobDamaged(Moby* moby, struct MobDamageEventArgs* args);
 void mapOnMobKilled(Moby* moby, int killedByPlayerId, enum MobDamageSource source);
 void mapOnMobDestroyed(Moby* moby);
-void mapOnMobSpawned(Moby* moby);
+void mapOnMobSpawned(Moby* moby, int spawnFromUID, int fromThisClient);
 int mapCreateMob(struct MobCreateArgs* args);
 struct Guber* mapGetGuber(Moby* moby);
 void mapHandleEvent(Moby* moby, GuberEvent* event);

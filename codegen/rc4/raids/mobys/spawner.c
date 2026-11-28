@@ -367,24 +367,19 @@ int spawnerIsValidMobSpawnIdx(void* userdata, int index)
 //--------------------------------------------------------------------------
 int spawnerDestroyMob(Moby* moby, Moby* mobMoby, u32 userdata, int markAsKilled, int saveState)
 {
-  struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
   struct MobPVar* mobPVars = (struct MobPVar*)mobMoby->PVar;
+  if (mobPVars->MobVars.Destroy || mobPVars->MobVars.Destroyed) return 0;
 
-  if (!mobPVars->MobVars.Destroy) {
-    mobPVars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
-    if (!markAsKilled) {
-      pvars->State.NumSpawned[mobPVars->MobVars.Userdata]--;
-      pvars->State.NumTotalSpawned--;
-      pvars->State.NumKilled[mobPVars->MobVars.Userdata]--;
-      pvars->State.NumTotalKilled--;
-      if (saveState) spawnerSaveStateAddMob(moby, mobMoby);
-      DLOG(moby, "SPAWNER %08X: DESPAWN %08X (spawned:%d alive:%d killed:%d)\n", (u32)moby, (u32)mobMoby, pvars->State.NumTotalSpawned, pvars->State.NumTotalAlive, pvars->State.NumTotalKilled);
-    }
+  GuberEvent* event = guberCreateEvent(mobMoby, MOB_EVENT_DESTROY);
+  if (!event) return 0;
 
-    return 1;
-  }
-
-  return 0;
+  char killedByPlayerId = markAsKilled ? -1 : saveState ? MOB_DESTROY_PLAYER_ID_DESPAWN : MOB_DESTROY_PLAYER_ID_REMOVED;
+  char sourceId = -1;
+  guberEventWrite(event, &killedByPlayerId, sizeof(killedByPlayerId));
+  guberEventWrite(event, &sourceId, sizeof(sourceId));
+  mobPVars->MobVars.Destroy = markAsKilled ? MOB_DESTROY_UNCREDITED : saveState ? MOB_DESTROY_DESPAWN : MOB_DESTROY_REMOVED;
+  mobPVars->MobVars.DestroyPending = 1;
+  return 1;
 }
 
 //--------------------------------------------------------------------------
@@ -756,6 +751,9 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
   // force path graph
   childPVars->MobVars.MoveVars.PathGraphIdx = pvars->PathGraphIdx;
 
+  // only the owner can request a replacement or remove an active child
+  if (!mobAmIOwner(childMoby) || childPVars->MobVars.Destroy || childPVars->MobVars.RespawnPending) return;
+
   // suspended children wait for the host's throttled despawn event
   if (moby->State == SPAWNER_STATE_SUSPENDED) {
     return;
@@ -789,34 +787,38 @@ void spawnerOnChildMobUpdate(Moby* moby, Moby* childMoby, u32 userdata)
     return;
   }
 
-  // handle respawn
-  // just kill on respawn
+  // keep the old child until a replacement has actually spawned
   if (childPVars->MobVars.Respawn) {
     // pass to mob
     // let mob override respawn logic
     if (!childPVars->VTable->OnRespawn || childPVars->VTable->OnRespawn(childMoby)) {
-      if (spawnerSpawn(moby, userdata, guberGetUID(childMoby))) {
-        spawnerDestroyMob(moby, childMoby, userdata, 0, 0);
-      }
-      //spawnerDestroyMob(moby, childMoby, userdata, 1, 0);
+      spawnerSpawn(moby, userdata, guberGetUID(childMoby));
+    } else {
+      childPVars->MobVars.Respawn = 0;
     }
-
-    childPVars->MobVars.Respawn = 0;
   } else if (notInside) {
     // respawn if not in habitable cuboid
     if (!childPVars->VTable->OnRespawn || childPVars->VTable->OnRespawn(childMoby)) {
-      if (spawnerSpawn(moby, userdata, guberGetUID(childMoby))) {
-        spawnerDestroyMob(moby, childMoby, userdata, 0, 0);
-      }
+      spawnerSpawn(moby, userdata, guberGetUID(childMoby));
     }
   }
 
 }
 
 //--------------------------------------------------------------------------
-void spawnerOnChildMobSpawned(Moby* moby, Moby* childMoby, u32 userdata)
+void spawnerOnChildMobSpawned(Moby* moby, Moby* childMoby, u32 userdata, int fromThisClient)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
+  if (userdata >= SPAWNER_MAX_MOB_TYPES) return;
+  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED) return;
+
+  // the creating client already reserved these counts on successful creation
+  if (!fromThisClient) {
+    pvars->State.NumSpawned[userdata]++;
+    pvars->State.NumTotalSpawned++;
+    pvars->State.NumAlive[userdata]++;
+    pvars->State.NumTotalAlive++;
+  }
   DLOG(moby, "MOB%d: %d spawned %08X (%d/%d)\n", userdata, gameGetTime(), (u32)childMoby, pvars->State.NumSpawned[userdata], pvars->State.NumTotalSpawned + pvars->State.NumTotalKilled);
 }
 
@@ -825,12 +827,17 @@ void spawnerOnChildMobDestroyed(Moby* moby, Moby* childMoby, u32 userdata)
 {
   struct SpawnerPVar* pvars = (struct SpawnerPVar*)moby->PVar;
   struct MobPVar* childPVars = childMoby->PVar;
+  if (userdata >= SPAWNER_MAX_MOB_TYPES) return;
   if (childMoby == spawnerSuspendPendingMoby) spawnerSuspendPendingMoby = NULL;
+
+  // terminal states already cleared the encounter's counters
+  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED) return;
 
   pvars->State.NumTotalAlive--;
   pvars->State.NumAlive[userdata]--;
-  if (childPVars->MobVars.Destroy == MOB_DESTROY_DESPAWN) {
-    spawnerSaveStateAddMob(moby, childMoby);
+  if (childPVars->MobVars.Destroy == MOB_DESTROY_DESPAWN || childPVars->MobVars.Destroy == MOB_DESTROY_REMOVED) {
+    if (childPVars->MobVars.Destroy == MOB_DESTROY_DESPAWN)
+      spawnerSaveStateAddMob(moby, childMoby);
     pvars->State.NumTotalSpawned--;
     pvars->State.NumSpawned[userdata]--;
   } else {
@@ -1133,20 +1140,43 @@ void spawnerDespawnSuspendedMob(void)
     struct MobPVar* pvars = child->PVar;
     if (pvars->MobVars.Destroy || pvars->MobVars.Destroyed) continue;
 
-    // mark the normal destroy event as a despawn; the host saves it on receipt
-    GuberEvent* event = guberCreateEvent(child, MOB_EVENT_DESTROY);
-    if (event) {
-      char killedByPlayerId = MOB_DESTROY_PLAYER_ID_DESPAWN;
-      char sourceId = -1;
-      guberEventWrite(event, &killedByPlayerId, sizeof(killedByPlayerId));
-      guberEventWrite(event, &sourceId, sizeof(sourceId));
-
+    if (spawnerDestroyMob(parent, child, pvars->MobVars.Userdata, 0, 1)) {
       spawnerSuspendPendingMoby = child;
       spawnerSuspendDespawnTicks = SPAWNER_SUSPEND_DESPAWN_INTERVAL_TICKS;
     }
 
     return;
   }
+}
+
+//--------------------------------------------------------------------------
+int spawnerTryCreateMob(Moby* moby, struct MobCreateArgs* args)
+{
+  struct SpawnerPVar* pvars = moby->PVar;
+  struct MobPVar* oldPVars = NULL;
+  if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED
+      || moby->State == SPAWNER_STATE_RESETTING || moby->State == SPAWNER_STATE_SUSPENDED) return 0;
+  if (args->Userdata >= SPAWNER_MAX_MOB_TYPES) return 0;
+  if (!MapConfig.Functions.ModeTryCreateMobFunc) return 0;
+
+  if (args->SpawnFromUID != -1) {
+    GuberMoby* oldGuber = (GuberMoby*)guberGetObjectByUID(args->SpawnFromUID);
+    Moby* oldMoby = oldGuber ? oldGuber->Moby : NULL;
+    if (!oldMoby || mobyIsDestroyed(oldMoby) || !oldMoby->PVar || oldMoby->PParent != moby || !mobAmIOwner(oldMoby)) return 0;
+
+    oldPVars = oldMoby->PVar;
+    if (oldPVars->MobVars.Destroy || oldPVars->MobVars.Destroyed || oldPVars->MobVars.RespawnPending) return 0;
+  }
+
+  if (!MapConfig.Functions.ModeTryCreateMobFunc(args)) return 0;
+
+  // reserve capacity until this client's spawn event arrives
+  pvars->State.NumSpawned[args->Userdata]++;
+  pvars->State.NumTotalSpawned++;
+  pvars->State.NumAlive[args->Userdata]++;
+  pvars->State.NumTotalAlive++;
+  if (oldPVars) oldPVars->MobVars.RespawnPending = 1;
+  return 1;
 }
 
 //--------------------------------------------------------------------------
@@ -1197,17 +1227,9 @@ void spawnerStart(void)
     if (moby->State == SPAWNER_STATE_RESETTING || moby->State == SPAWNER_STATE_SUSPENDED) continue;
 
     // respawn mob bypasses spawn logic
-    int isRespawn = mobCreateArgs.SpawnFromUID > 0;
+    int isRespawn = mobCreateArgs.SpawnFromUID != -1;
     if (isRespawn) {
-      //vector_copy(mobCreateArgs.Position, CollLine_Fix_GetHitPosition());
-      if (MapConfig.Functions.ModeTryCreateMobFunc(&mobCreateArgs)) {
-        pvars->State.NumSpawned[mobCreateArgs.Userdata]++;
-        pvars->State.NumTotalSpawned++;
-        // The old mob's destroy event removes it from the alive counts.
-        pvars->State.NumAlive[mobCreateArgs.Userdata]++;
-        pvars->State.NumTotalAlive++;
-      }
-      //DPRINTF("respawning mob %08X %04X for spawner %d (alive:%d spawning:%d)\n", mobCreateArgs.SpawnFromUID, MapConfig.MobSpawnParams[mobCreateArgs.SpawnParamsIdx].OClass, moby->UID, MapConfig.State->MobStats.TotalAlive, MapConfig.State->MobStats.TotalSpawning);
+      spawnerTryCreateMob(moby, &mobCreateArgs);
       continue;
     }
 
@@ -1341,11 +1363,7 @@ void spawnerStart(void)
     }
 
     vector_add(mobCreateArgs.Position, CollLine_Fix_GetHitPosition(), up);
-    if (MapConfig.Functions.ModeTryCreateMobFunc(&mobCreateArgs)) {
-      pvars->State.NumSpawned[mobCreateArgs.Userdata]++;
-      pvars->State.NumTotalSpawned++;
-      pvars->State.NumAlive[mobCreateArgs.Userdata]++;
-      pvars->State.NumTotalAlive++;
+    if (spawnerTryCreateMob(moby, &mobCreateArgs)) {
       DLOG(moby, "spawned %d\n", gameGetTime());
 
       // end the burst for every mob type once the minimum is reached

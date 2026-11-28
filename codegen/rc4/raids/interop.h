@@ -46,7 +46,7 @@ typedef void (*ModeProcessPlayerDamage_func)(Moby* target, Moby* source, float* 
 typedef void (*ModeDrawHud_func)(void);
 
 typedef int (*MapOnMobCreate_func)(struct MobCreateArgs* args);
-typedef void (*MapOnMobSpawned_func)(Moby* moby);
+typedef void (*MapOnMobSpawned_func)(Moby* moby, int spawnFromUID, int fromThisClient);
 typedef void (*MapOnMobUpdate_func)(Moby* moby);
 typedef void (*MapOnMobDamaged_func)(Moby* moby, struct MobDamageEventArgs* args);
 typedef void (*MapOnMobKilled_func)(Moby* moby, int killedByPlayerId, enum MobDamageSource source);

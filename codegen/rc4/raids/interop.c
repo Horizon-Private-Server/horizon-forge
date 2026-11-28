@@ -132,13 +132,13 @@ void mapOnMobDestroyed(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void mapOnMobSpawned(Moby* moby)
+void mapOnMobSpawned(Moby* moby, int spawnFromUID, int fromThisClient)
 {
   if (!moby || !moby->PVar) return;
 
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   if (moby->PParent && moby->PParent->OClass == SPAWNER_OCLASS) {
-    spawnerOnChildMobSpawned(moby->PParent, moby, pvars->MobVars.Userdata);
+    spawnerOnChildMobSpawned(moby->PParent, moby, pvars->MobVars.Userdata, fromThisClient);
   }
 }
 
