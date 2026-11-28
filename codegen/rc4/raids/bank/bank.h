@@ -777,6 +777,7 @@ int bankGetWeaponProficiency(void);
 float bankGetWeaponProficiencyProgress(void);
 float bankGetWeaponDamage(RaidsInventoryItem_t* item);
 float bankGetGadgetDamage(GadgetBox* gbox, int gadgetId, int damageType, int multiplier);
+float bankGetGadgetRefireRate(int gadgetId, int speedModCount);
 int bankGetEquipSlotFromGadgetId(int gadgetId);
 RaidsInventoryItem_t* bankGetLocalEquippedWeapon(int gadgetId);
 RaidsInventoryItem_t* bankGetEquippedWeaponFromGadgetBox(GadgetBox* gbox, int gadgetId);

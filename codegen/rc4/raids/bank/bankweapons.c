@@ -199,6 +199,22 @@ int bankGetAlphaModCount(GadgetBox* gadgetBox, int gadgetId, int alphaModId)
 }
 
 //--------------------------------------------------------------------------
+float bankGetGadgetRefireRate(int gadgetId, int speedModCount)
+{
+  float baseDelay = ((float (*)(int))0x00627768)(gadgetId);
+
+  // clamp to max 15
+  speedModCount = MIN(15, speedModCount);
+
+  // add gadget cases to override speed-mod curves; delays are in seconds
+  switch (gadgetId)
+  {
+    default:
+      return baseDelay - (baseDelay / 20.0f) * speedModCount;
+  }
+}
+
+//--------------------------------------------------------------------------
 float bankGetArbiterNapalmDamage(Player* player)
 {
   RaidsInventoryItem_t* bankWeapon = bankGetEquippedWeaponFromGadgetBox(player->GadgetBox, WEAPON_ID_ARBITER);
@@ -576,6 +592,11 @@ void bankWeaponsInit(void)
   //POKE_U32(0x003F2984, 0x0240202D);
   HOOK_J(0x006299A8, &bankGetAlphaModCount);
 
+  // pass the speed-mod count in s1 as a1; keep native vipers frame rounding
+  HOOK_JAL_OP(0x0060F780, &bankGetGadgetRefireRate, 0x0220282D);
+  POKE_U32(0x0060F810, 0); // skip native vipers speed-mod reduction
+  POKE_U32(0x0060F8A4, 0); // skip native speed-mod reduction for other gadgets
+
   HOOK_JAL_OP(0x003C9AD0, &bankGetMineLauncherNapalmDamage, 0x0280202D);
   POKE_U32(0x003C9AD8, 0x7A440010); POKE_U32(0x003C9ADC, 0x46000306);
   HOOK_JAL_OP(0x003C99BC, &bankGetMineLauncherMinibombDamage, 0x0280202D);
@@ -615,7 +636,6 @@ void bankWeaponsInit(void)
 
   //HOOK_J_OP(0x00626d98, &bankGetGadgetMaxLevel, 0);
   //HOOK_J_OP(0x00626fb8, &bankGetGadgetMaxAmmo, 0);
-  //HOOK_JAL_OP(0x0060f780, &bankGetGadgetRefireRate, 0x0200282D);
 
   // clear inventory
   Player** players = playerGetAll();
