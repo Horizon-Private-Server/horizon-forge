@@ -7,6 +7,7 @@
  * AUTHOR :			Daniel "Dnawrkshp" Gerendasy
  */
 
+#include <limits.h>
 #include <tamtypes.h>
 
 #include <libdl/dl.h>
@@ -56,6 +57,7 @@
 #include "mobys/npc.h"
 #include "mobys/dialogsequence.h"
 #include "ambience/announcers.h"
+#include "stats.h"
 #include "mobys/spawner.h"
 #include "mobys/ammocrate.h"
 #endif
@@ -619,6 +621,52 @@ int controllerPlayerCountConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
+int controllerStatConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  s32 value, initialValue;
+  if (!statsGetValue(condition->Stat.StatIdx, &value, &initialValue)) return 0;
+
+  int bit = 1 << conditionIdx;
+  s32 lastValue = pvars->State.StatValueInitialized & bit ? pvars->State.LastInt32Value[conditionIdx]
+    : condition->Stat.SinceLoad ? initialValue : 0;
+
+  // widen before subtracting, then saturate differences to the stat's int32 range
+  s64 difference = (s64)value - (condition->Stat.SinceLoad ? initialValue : 0);
+  s32 current = (s32)MIN(MAX(difference, INT_MIN), INT_MAX);
+  difference = (s64)value - lastValue;
+  s32 delta = (s32)MIN(MAX(difference, INT_MIN), INT_MAX);
+  s32 target = condition->Stat.Value;
+  int result = 0;
+  switch (condition->Stat.CompareType) {
+    case CONTROLLER_COMPARE_EQUAL: result = current == target; break;
+    case CONTROLLER_COMPARE_NOTEQUAL: result = current != target; break;
+    case CONTROLLER_COMPARE_LESS: result = current < target; break;
+    case CONTROLLER_COMPARE_LEQUAL: result = current <= target; break;
+    case CONTROLLER_COMPARE_GREATER: result = current > target; break;
+    case CONTROLLER_COMPARE_GEQUAL: result = current >= target; break;
+    case CONTROLLER_COMPARE_CHANGED_TO: result = delta != 0 && current == target; break;
+    case CONTROLLER_COMPARE_INCREASED_BY: result = delta == target; break;
+    case CONTROLLER_COMPARE_DECREASED_BY: result = delta == -(s64)target; break;
+    case CONTROLLER_COMPARE_INCREASED_BY_AT_LEAST: result = delta >= target; break;
+    case CONTROLLER_COMPARE_DECREASED_BY_AT_LEAST: result = -(s64)delta >= target; break;
+    case CONTROLLER_COMPARE_INCREASED: result = delta > 0; break;
+    case CONTROLLER_COMPARE_DECREASED: result = delta < 0; break;
+    case CONTROLLER_COMPARE_CHANGED: result = delta != 0; break;
+    case CONTROLLER_COMPARE_UNCHANGED: result = delta == 0; break;
+  }
+  pvars->State.LastInt32Value[conditionIdx] = value;
+  pvars->State.StatValueInitialized |= bit;
+  pvars->State.CounterValue[conditionIdx] = condition->Stat.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? delta : current;
+  return result;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerContractStatusConditionTrue(Moby* moby, int conditionIdx)
 {
 #if RAIDS
@@ -797,6 +845,7 @@ void controllerUpdateTriggers(Moby* moby)
       case CONTROLLER_CONDITION_TYPE_PLAYER_COUNT: count += 1; succeeded += controllerPlayerCountConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS: count += 1; succeeded += controllerContractStatusConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT: count += 1; succeeded += controllerContractCountConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_STAT: count += 1; succeeded += controllerStatConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_COUNTER: count += 1; succeeded += controllerCounterConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHALLENGE: count += 1; succeeded += controllerChallengeConditionTrue(moby, i); break;
       default: break;
@@ -1358,6 +1407,24 @@ int controllerControlSetZoneDifficulty(Moby* moby, struct ControllerTarget* targ
 }
 
 //--------------------------------------------------------------------------
+int controllerControlUpdateStat(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  s32 value = target->Stat.Value;
+  if (target->Stat.ValueSource > 0) {
+    int idx = target->Stat.ValueSource - 1;
+    if (idx >= CONTROLLER_MAX_CONDITIONS) return 0;
+    float source = ((struct ControllerPVar*)moby->PVar)->State.CounterValue[idx];
+    if (source != source || source < -2147483648.0f || source >= 2147483648.0f) return 0;
+    value = (s32)source;
+  }
+  return statsUpdate(target->Stat.StatIdx, target->Stat.Op, value);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlStartTask(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1460,6 +1527,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_START_TASK: changed += controllerControlStartTask(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT: changed += controllerControlUpdateContractCount(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT: changed += controllerControlUpdateStat(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY: changed += controllerControlSetZoneDifficulty(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
@@ -1537,8 +1605,11 @@ void controllerBroadcastIterate(Moby* moby)
     int i;
     int mask = 0;
     for (i = 0; i < CONTROLLER_MAX_TARGETS; ++i) {
-      if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER) {
-        int idx = pvars->Targets[i].Counter.CounterValueIdx;
+      if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER
+          || pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT) {
+        int idx = (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT
+          ? pvars->Targets[i].Stat.ValueSource : pvars->Targets[i].Counter.CounterValueIdx) - 1;
+        if (idx < 0 || idx >= CONTROLLER_MAX_CONDITIONS) continue;
         int bit = 1 << idx;
         if (mask & bit) continue;
 
@@ -1729,8 +1800,11 @@ int controllerHandleEvent_Iterate(Moby* moby, GuberEvent* event)
   int i;
   int mask = 0;
   for (i = 0; i < CONTROLLER_MAX_TARGETS; ++i) {
-    if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER) {
-      int idx = pvars->Targets[i].Counter.CounterValueIdx;
+    if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER
+        || pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT) {
+      int idx = (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT
+        ? pvars->Targets[i].Stat.ValueSource : pvars->Targets[i].Counter.CounterValueIdx) - 1;
+      if (idx < 0 || idx >= CONTROLLER_MAX_CONDITIONS) continue;
       int bit = 1 << idx;
       if (mask & bit) continue;
 

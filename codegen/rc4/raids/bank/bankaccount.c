@@ -10,6 +10,7 @@
 #include "common.h"
 #include "bank/banktitles.h"
 #include "bank/bankconsumables.h"
+#include "stats.h"
 
 int bankHasAccount = 0;
 long bankLastAccountRequestTime = 0;
@@ -78,7 +79,8 @@ int bankHasPendingAccountRequest(void)
 //--------------------------------------------------------------------------
 int bankHasPendingAccountAction(void)
 {
-  return bankContractActionPending() || bankTitleActionPending() || bankConsumableActionPending();
+  return bankContractActionPending() || bankTitleActionPending() || bankConsumableActionPending()
+    || statsHasPendingLoad();
 }
 
 //--------------------------------------------------------------------------

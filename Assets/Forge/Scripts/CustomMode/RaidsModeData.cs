@@ -95,8 +95,25 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         return GetDefinitions<RaidsContractDef>().Where(x => x.isActiveAndEnabled).ToList();
     }
 
+    public List<RaidsStatDef> GetStats()
+    {
+        return GetDefinitions<RaidsStatDef>().Where(x => x.isActiveAndEnabled).ToList();
+    }
+
+    public Dictionary<string, long> GetStatOptions()
+    {
+        return GetDefinitionOptions(GetStats().Select(x => $"{x.Name} ({x.StorageKey})").ToList());
+    }
+
     private void ValidateDefinitionLimits()
     {
+        var stats = GetStats();
+        if (stats.Count > RaidsStatDef.MaxStats)
+            throw new InvalidOperationException($"Raids supports at most {RaidsStatDef.MaxStats} stat definitions.");
+        foreach (var stat in stats) stat.ValidateConfig();
+        if (stats.Select(x => x.StorageKey).Distinct(StringComparer.Ordinal).Count() != stats.Count)
+            throw new InvalidOperationException("Raids stat storage keys must be unique within a map.");
+
         if (GetMobs().Count > 16)
             throw new InvalidOperationException("Raids supports at most 16 mob definitions, including disabled mobs. No definitions have been removed.");
 
@@ -203,6 +220,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         File.WriteAllText(Path.Combine(srcFolder, "path.c"), GetPathContents());
 
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/config.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/stats.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/path.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/levelselect.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/contracts.o");
@@ -303,6 +321,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"classes/classes.h\"");
         state.Includes.Add("#include \"interop.h\"");
         state.Includes.Add("#include \"snack.h\"");
+        state.Includes.Add("#include \"stats.h\"");
         state.Includes.Add("#include \"classes/skills.h\"");
         state.Includes.Add("#include \"mobys/skillfield.h\"");
         state.Includes.Add("#include \"mobys/holoshield.h\"");
@@ -325,6 +344,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"configInit();");
             state.InitBody.Add("snackInit();");
             state.InitBody.Add($"bankInit();");
+            state.InitBody.Add("statsInit();");
             state.InitBody.Add($"inventoryInit();");
             state.InitBody.Add("settingsInit();");
             state.InitBody.Add($"mapInit();");
@@ -354,6 +374,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         // cleanup
         {
+            state.CleanupBody.Add("statsCleanup();");
             state.CleanupBody.Add("announcersCleanup();");
             if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
@@ -414,6 +435,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MainBody.Add("mapTick();");
             state.MainBody.Add("snackTick();");
             state.MainBody.Add("bankTick();");
+            state.MainBody.Add("statsTick();");
             if (hasPartyOverlay) state.MainBody.Add("partyTick();");
             state.MainBody.Add("skillsTick();");
             if (state.Debug && DebugMenu) state.MainBody.Add("debugmenuTick();");
@@ -535,12 +557,20 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         sb.AppendLine("#include <libdl/utils.h>");
         sb.AppendLine("#include \"game.h\"");
+        sb.AppendLine("#include \"stats.h\"");
         sb.AppendLine("#include \"mobs/mob.h\"");
         sb.AppendLine("");
 
         foreach (var symbol in mobs.Select(x => x.MobVTableOverride).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
             sb.AppendLine($"extern struct MobVTable {symbol};");
         sb.AppendLine("");
+
+        var stats = GetStats();
+        sb.AppendLine($"int mapStatCount = {stats.Count};");
+        sb.AppendLine("struct RaidsStatDef mapStatDefs[RAIDS_MAX_STATS] = {");
+        for (var i = 0; i < stats.Count; ++i)
+            sb.AppendLine($"  [{i}] = {{ .StorageKey = \"{stats[i].StorageKey}\" }},");
+        sb.AppendLine("};");
 
         var rules = GetContractRules();
         sb.AppendLine($"int mapContractRulesCount = {rules.Count};");
@@ -787,6 +817,12 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public static void CreateContractDefinition()
     {
         CreateRaidsComponent<RaidsContractDef>("Raids Contract Definition");
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Raids/Raids Stat Definition", priority = 35)]
+    public static void CreateStatDefinition()
+    {
+        CreateRaidsComponent<RaidsStatDef>("Raids Stat Definition");
     }
 
     [MenuItem("GameObject/Forge/Deadlocked/Raids/Raids Zone Definition", priority = 31)]

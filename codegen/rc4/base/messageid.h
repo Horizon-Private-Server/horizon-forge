@@ -429,6 +429,11 @@ enum CustomMessageId
      */
     CUSTOM_MSG_ID_RAIDS_CONSUMABLE_ACTION = 80,
 
+  /*
+     *
+     */
+    CUSTOM_MSG_ID_RAIDS_SYNC_STATS = 81,
+
     /*
      * Start of custom message ids reserved for custom game modes.
      */

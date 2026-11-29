@@ -48,6 +48,7 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_CUSTOM_FUNCTION,
   CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS,
   CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT,
+  CONTROLLER_CONDITION_TYPE_STAT,
 };
 
 enum ControllerContractStatus {
@@ -134,15 +135,20 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER,
   CONTROLLER_TARGET_UPDATE_TYPE_START_TASK,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT,
+  CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT,
 };
 
 struct ControllerRuntimeState
 {
   char TriggersActivated;
+  u8 StatValueInitialized;
   int Iterations;
   int RemoteIterationTime;
   int DelayStartTime[CONTROLLER_MAX_CONDITIONS];
-  float LastValue[CONTROLLER_MAX_CONDITIONS];
+  union {
+    float LastValue[CONTROLLER_MAX_CONDITIONS];
+    s32 LastInt32Value[CONTROLLER_MAX_CONDITIONS];
+  };
   float CounterValue[CONTROLLER_MAX_CONDITIONS];
   Moby* TriggeredByMoby;
 };
@@ -241,6 +247,14 @@ struct ControllerCondition
       float Value;
       char Normalized;
     } PlayerHealth;
+
+    // trigger if saved or since-load stat value
+    struct {
+      int StatIdx;
+      s32 Value;
+      u8 CompareType;
+      u8 SinceLoad;
+    } Stat;
 
     // trigger if contract status or count
     struct {
@@ -381,6 +395,14 @@ struct ControllerTarget
       int ZoneIdx;
       int Difficulty;
     } Zone;
+
+    // local account stat update
+    struct {
+      s32 Value;
+      short StatIdx;
+      u8 Op;
+      u8 ValueSource;
+    } Stat;
 
     // contract value sources: literal (0) or counter moby (1)
     struct {

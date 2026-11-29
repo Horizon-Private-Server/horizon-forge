@@ -1003,6 +1003,11 @@ public class PvarOverlayDef
             var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
             return raidsData ? raidsData.GetContractOptions(DataType?.ToLower() == "mask", key == "taskrules") : new Dictionary<string, long>();
         }
+        else if (key == "raidsstats")
+        {
+            var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
+            return raidsData ? raidsData.GetStatOptions() : new Dictionary<string, long>();
+        }
         else if (key == "raidszones")
         {
             var raidsData = GameObject.FindObjectOfType<RaidsModeData>();

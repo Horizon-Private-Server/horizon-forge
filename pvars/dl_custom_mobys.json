@@ -553,9 +553,40 @@
               "Player/Count": 15,
               "Player/Health": 12,
               "Player/Kills": 11,
+              "Stat/Value": 20,
               "Random Chance": 9,
               "Custom Function": 17
             }
+          },
+          {
+            "Name": "Stat",
+            "DataType": "Enum",
+            "Offset": 8,
+            "OptionsLookupKey": "RaidsStats",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Stat Comparison",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 16,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Stat Value",
+            "DataType": "Integer",
+            "Offset": 12,
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Stat Since Map Load",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 17,
+            "Default": false,
+            "Tooltip": "Subtract the saved value captured on map load. Both modes wait for the saved baseline. Host-synced controllers evaluate the host's stat; local controllers evaluate each client's stat.",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
           },
           {
             "Name": "Contract Rule",
@@ -1198,7 +1229,6 @@
               "Contract/Start Task": 27,
               "Contract/Update Count": 28,
               "Cuboid/Move": 4,
-              "Voicebox/Stop After Current Audio": 21,
               "Mission/Set Completed": 11,
               "Mission/Set Failed": 16,
               "Moby/Set State": 1,
@@ -1216,10 +1246,67 @@
               "Player/Respawn": 10,
               "Player/Set Respawning Allowed": 25,
               "Player/Teleport": 19,
+              "Stat/Update": 29,
               "Update Counter": 18,
+              "Voicebox/Stop After Current Audio": 21,
               "Zone/Set Difficulty": 24,
               "Custom Function": 22
             }
+          },
+          {
+            "Name": "Stat",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 8,
+            "OptionsLookupKey": "RaidsStats",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "29" }]
+          },
+          {
+            "Name": "Stat Update Type",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 10,
+            "Default": 1,
+            "Options": {
+              "Set": 0,
+              "Add": 1,
+              "Subtract": 2,
+              "Multiply": 3,
+              "Divide": 4,
+              "Max": 5,
+              "Min": 6
+            },
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "29" }]
+          },
+          {
+            "Name": "Stat Value Source",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 11,
+            "Default": 0,
+            "Options": {
+              "Custom Value": 0,
+              "Condition 0": 1,
+              "Condition 1": 2,
+              "Condition 2": 3,
+              "Condition 3": 4,
+              "Condition 4": 5,
+              "Condition 5": 6,
+              "Condition 6": 7,
+              "Condition 7": 8
+            },
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "29" }]
+          },
+          {
+            "Name": "Stat Value",
+            "DataType": "Integer",
+            "Offset": 4,
+            "Default": 1,
+            "Tooltip": "Updates this client's signed 32-bit value whenever the target executes. Division truncates toward zero; division by zero is ignored and overflow saturates. Host Sync to Clients updates every client receiving the iteration; Client Only updates only clients executing it.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "29" },
+              { "Field": "Stat Value Source", "Op": "==", "Value": "0" }
+            ]
           },
           {
             "Name": "Contract Rule",
