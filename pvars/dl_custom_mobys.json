@@ -553,10 +553,97 @@
               "Player/Count": 15,
               "Player/Health": 12,
               "Player/Kills": 11,
-              "Stat/Value": 20,
               "Random Chance": 9,
+              "Reward Bank/Value": 21,
+              "Reward Bank/Has Rewards": 22,
+              "Stat/Value": 20,
               "Custom Function": 17
             }
+          },
+          {
+            "Name": "Reward Bank",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "Tooltip": "Local reward storage. Host-synced controllers evaluate the host bank; Client Only controllers evaluate each client bank.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21",
+                  "22"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Field",
+            "DataType": "Enum",
+            "Offset": 12,
+            "DataSize": 1,
+            "Options": {
+              "Bolts": 0,
+              "XP": 1,
+              "Dread Points": 2
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Comparison",
+            "DataType": "Enum",
+            "Offset": 13,
+            "DataSize": 1,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Value",
+            "DataType": "Integer",
+            "Offset": 8,
+            "Min": 0,
+            "Max": 2147483647,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Has Rewards",
+            "DataType": "Bool",
+            "Offset": 8,
+            "DataSize": 1,
+            "Default": true,
+            "Tooltip": "True if any stored value is greater than zero. Disable to check that the bank is empty.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "22"
+                ]
+              }
+            ]
           },
           {
             "Name": "Stat",
@@ -1246,12 +1333,97 @@
               "Player/Respawn": 10,
               "Player/Set Respawning Allowed": 25,
               "Player/Teleport": 19,
+              "Reward Bank": 30,
               "Stat/Update": 29,
               "Update Counter": 18,
               "Voicebox/Stop After Current Audio": 21,
               "Zone/Set Difficulty": 24,
               "Custom Function": 22
             }
+          },
+          {
+            "Name": "Reward Bank",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "Tooltip": "Local bank on each client executing this target. Use Host Sync to Clients on the controllers that add rewards and submit to cash out for every client.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Bank Action",
+            "DataType": "Enum",
+            "Offset": 12,
+            "DataSize": 1,
+            "Options": {
+              "Add": 0,
+              "Reset All": 1,
+              "Submit": 2
+            },
+            "Tooltip": "Submit credits only this client account, refreshes the account, and clears all stored values. Empty banks do nothing. If the account is busy or disconnected, values are kept for another submission. Dread Points also grant XP to the equipped class. Reset All discards every stored value.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Field",
+            "DataType": "Enum",
+            "Offset": 13,
+            "DataSize": 1,
+            "Options": {
+              "Bolts": 0,
+              "XP": 1,
+              "Dread Points": 2
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              },
+              {
+                "Field": "Reward Bank Action",
+                "Op": "==",
+                "Value": "0"
+              }
+            ]
+          },
+          {
+            "Name": "Reward Amount",
+            "DataType": "Integer",
+            "Offset": 8,
+            "Min": 0,
+            "Max": 2147483647,
+            "Default": 1,
+            "Tooltip": "Nonnegative integer amount to add. Each stored value saturates at 2,147,483,647.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              },
+              {
+                "Field": "Reward Bank Action",
+                "Op": "==",
+                "Value": "0"
+              }
+            ]
           },
           {
             "Name": "Stat",

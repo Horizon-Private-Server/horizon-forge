@@ -58,6 +58,7 @@
 #include "mobys/dialogsequence.h"
 #include "ambience/announcers.h"
 #include "stats.h"
+#include "mobys/rewardbank.h"
 #include "mobys/spawner.h"
 #include "mobys/ammocrate.h"
 #endif
@@ -621,6 +622,67 @@ int controllerPlayerCountConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
+int controllerConditionCompareInt(s32 current, s32 delta, s32 target, enum ControllerCompareType comparison)
+{
+  int result = 0;
+  switch (comparison) {
+    case CONTROLLER_COMPARE_EQUAL: result = current == target; break;
+    case CONTROLLER_COMPARE_NOTEQUAL: result = current != target; break;
+    case CONTROLLER_COMPARE_LESS: result = current < target; break;
+    case CONTROLLER_COMPARE_LEQUAL: result = current <= target; break;
+    case CONTROLLER_COMPARE_GREATER: result = current > target; break;
+    case CONTROLLER_COMPARE_GEQUAL: result = current >= target; break;
+    case CONTROLLER_COMPARE_CHANGED_TO: result = delta != 0 && current == target; break;
+    case CONTROLLER_COMPARE_INCREASED_BY: result = delta == target; break;
+    case CONTROLLER_COMPARE_DECREASED_BY: result = delta == -(s64)target; break;
+    case CONTROLLER_COMPARE_INCREASED_BY_AT_LEAST: result = delta >= target; break;
+    case CONTROLLER_COMPARE_DECREASED_BY_AT_LEAST: result = -(s64)delta >= target; break;
+    case CONTROLLER_COMPARE_INCREASED: result = delta > 0; break;
+    case CONTROLLER_COMPARE_DECREASED: result = delta < 0; break;
+    case CONTROLLER_COMPARE_CHANGED: result = delta != 0; break;
+    case CONTROLLER_COMPARE_UNCHANGED: result = delta == 0; break;
+  }
+  return result;
+}
+
+//--------------------------------------------------------------------------
+int controllerRewardBankValueConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!controllerValidateMobyRef(condition->Moby, condition->MobyUID)) return 0;
+  struct RewardBankPVar* bank = rewardBankGetPVar(condition->Moby);
+  if (!bank) return 0;
+
+  if (condition->RewardBank.Field >= REWARD_BANK_FIELD_COUNT) return 0;
+
+  s32 value = bank->Values[condition->RewardBank.Field];
+  s32 delta = value - pvars->State.LastInt32Value[conditionIdx];
+  pvars->State.LastInt32Value[conditionIdx] = value;
+  pvars->State.CounterValue[conditionIdx] = condition->RewardBank.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? delta : value;
+  return controllerConditionCompareInt(value, delta, condition->RewardBank.Value, condition->RewardBank.CompareType);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerRewardBankHasRewardsConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!controllerValidateMobyRef(condition->Moby, condition->MobyUID)) return 0;
+  if (!rewardBankGetPVar(condition->Moby)) return 0;
+
+  return rewardBankHasRewards(condition->Moby) == (condition->RewardBank.HasRewards != 0);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerStatConditionTrue(Moby* moby, int conditionIdx)
 {
 #if RAIDS
@@ -639,24 +701,7 @@ int controllerStatConditionTrue(Moby* moby, int conditionIdx)
   difference = (s64)value - lastValue;
   s32 delta = (s32)MIN(MAX(difference, INT_MIN), INT_MAX);
   s32 target = condition->Stat.Value;
-  int result = 0;
-  switch (condition->Stat.CompareType) {
-    case CONTROLLER_COMPARE_EQUAL: result = current == target; break;
-    case CONTROLLER_COMPARE_NOTEQUAL: result = current != target; break;
-    case CONTROLLER_COMPARE_LESS: result = current < target; break;
-    case CONTROLLER_COMPARE_LEQUAL: result = current <= target; break;
-    case CONTROLLER_COMPARE_GREATER: result = current > target; break;
-    case CONTROLLER_COMPARE_GEQUAL: result = current >= target; break;
-    case CONTROLLER_COMPARE_CHANGED_TO: result = delta != 0 && current == target; break;
-    case CONTROLLER_COMPARE_INCREASED_BY: result = delta == target; break;
-    case CONTROLLER_COMPARE_DECREASED_BY: result = delta == -(s64)target; break;
-    case CONTROLLER_COMPARE_INCREASED_BY_AT_LEAST: result = delta >= target; break;
-    case CONTROLLER_COMPARE_DECREASED_BY_AT_LEAST: result = -(s64)delta >= target; break;
-    case CONTROLLER_COMPARE_INCREASED: result = delta > 0; break;
-    case CONTROLLER_COMPARE_DECREASED: result = delta < 0; break;
-    case CONTROLLER_COMPARE_CHANGED: result = delta != 0; break;
-    case CONTROLLER_COMPARE_UNCHANGED: result = delta == 0; break;
-  }
+  int result = controllerConditionCompareInt(current, delta, target, condition->Stat.CompareType);
   pvars->State.LastInt32Value[conditionIdx] = value;
   pvars->State.StatValueInitialized |= bit;
   pvars->State.CounterValue[conditionIdx] = condition->Stat.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? delta : current;
@@ -846,6 +891,8 @@ void controllerUpdateTriggers(Moby* moby)
       case CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS: count += 1; succeeded += controllerContractStatusConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT: count += 1; succeeded += controllerContractCountConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_STAT: count += 1; succeeded += controllerStatConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_REWARD_BANK_VALUE: count += 1; succeeded += controllerRewardBankValueConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_REWARD_BANK_HAS_REWARDS: count += 1; succeeded += controllerRewardBankHasRewardsConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_COUNTER: count += 1; succeeded += controllerCounterConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHALLENGE: count += 1; succeeded += controllerChallengeConditionTrue(moby, i); break;
       default: break;
@@ -1407,6 +1454,17 @@ int controllerControlSetZoneDifficulty(Moby* moby, struct ControllerTarget* targ
 }
 
 //--------------------------------------------------------------------------
+int controllerControlRewardBank(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  return rewardBankUpdate(target->RewardBank.Moby, target->RewardBank.Action,
+    target->RewardBank.Field, target->RewardBank.Amount);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateStat(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1528,6 +1586,7 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_START_TASK: changed += controllerControlStartTask(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT: changed += controllerControlUpdateContractCount(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT: changed += controllerControlUpdateStat(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_REWARD_BANK: changed += controllerControlRewardBank(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY: changed += controllerControlSetZoneDifficulty(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
@@ -1742,6 +1801,11 @@ void controllerOnGuberCreated(Moby* moby)
       {
         if (pvars->Targets[i].Contract.ValueSource == 1)
           pvars->Targets[i].Contract.CounterMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Contract.CounterMoby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_REWARD_BANK:
+      {
+        pvars->Targets[i].RewardBank.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].RewardBank.Moby);
         break;
       }
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER:

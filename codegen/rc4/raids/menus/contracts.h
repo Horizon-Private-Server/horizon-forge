@@ -9,7 +9,6 @@
 #include <libdl/math3d.h>
 
 void contractsDrawHud(float x, float y);
-void contractsDrawRewardPopup(void);
 void contractsFrameTick(void);
 void contractsTick(void);
 void contractsInit(void);

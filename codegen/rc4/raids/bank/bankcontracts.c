@@ -10,6 +10,7 @@
 #include "game.h"
 #include "utils.h"
 #include "common.h"
+#include "menus/rewards.h"
 
 struct RaidsContractRuleUpload
 {
@@ -34,9 +35,6 @@ struct BankContractsState {
 
   struct RaidsActionContractRequest Action;
   RaidsPlayerAccount_t AccountBeforeAction;
-
-  char Summary[384];
-  u32 SummaryVersion;
 
   struct RaidsContractStatusResponse Status;
   u32 StatusRequestId;
@@ -85,18 +83,6 @@ int bankHasPendingContractsRequest(void)
 int bankContractActionPending(void)
 {
   return bankContracts.ActionPending;
-}
-
-//--------------------------------------------------------------------------
-char* bankGetContractSummary(void)
-{
-  return bankContracts.Summary;
-}
-
-//--------------------------------------------------------------------------
-u32 bankGetContractSummaryVersion(void)
-{
-  return bankContracts.SummaryVersion;
 }
 
 //--------------------------------------------------------------------------
@@ -641,16 +627,11 @@ int bankOnContractActionRemote(void* connection, void* data)
       RaidsPlayerAccount_t* account = &bankLocalBank.Account;
       if (result & RAIDS_CONTRACT_RESULT_SUCCESS) {
         if (result & RAIDS_CONTRACT_RESULT_CLAIMED) {
-          snprintf(bankContracts.Summary, sizeof(bankContracts.Summary),
-            "Bolts: +%'u\x01"
-            "Dread Points: +%'llu\x01"
-            "Hero XP: +%'llu\x01"
-            "Weapon XP: +%.0f",
+          rewardsShowPopup(
             account->Bolts > before->Bolts ? account->Bolts - before->Bolts : 0,
-            (unsigned long long)(account->Dreadpoints > before->Dreadpoints ? account->Dreadpoints - before->Dreadpoints : 0),
-            (unsigned long long)(account->Experience > before->Experience ? account->Experience - before->Experience : 0),
-            account->WeaponExperience > before->WeaponExperience ? account->WeaponExperience - before->WeaponExperience : 0);
-          ++bankContracts.SummaryVersion;
+            account->Experience > before->Experience ? account->Experience - before->Experience : 0,
+            account->WeaponExperience > before->WeaponExperience ? account->WeaponExperience - before->WeaponExperience : 0,
+            account->Dreadpoints > before->Dreadpoints ? account->Dreadpoints - before->Dreadpoints : 0, NULL);
         }
         if (result & RAIDS_CONTRACT_RESULT_REFRESHED)
           pushSnack(0, "Expired contracts refreshed", 180);

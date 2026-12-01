@@ -23,6 +23,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public static readonly int GOLDBOLT_OCLASS = 0x400E;
     public static readonly int SKILLFIELD_OCLASS = 0x4013;
     public static readonly int DIALOGSEQUENCE_OCLASS = 0x4015;
+    public static readonly int REWARD_BANK_OCLASS = 0x4019;
 
     public enum RAIDS_MISSION_TYPES
     {
@@ -224,6 +225,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/path.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/levelselect.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/contracts.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/rewards.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/rewardbank.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/inventory.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/settings.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/menu.o");
@@ -318,6 +321,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"mobys/bolts.h\"");
         state.Includes.Add("#include \"menus/levelselect.h\"");
         state.Includes.Add("#include \"menus/contracts.h\"");
+        state.Includes.Add("#include \"menus/rewards.h\"");
         state.Includes.Add("#include \"classes/classes.h\"");
         state.Includes.Add("#include \"interop.h\"");
         state.Includes.Add("#include \"snack.h\"");
@@ -353,6 +357,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.InitBody.Add($"mobInit();");
             state.InitBody.Add($"levelselectInit();");
             state.InitBody.Add($"contractsInit();");
+            state.InitBody.Add("rewardsInit();");
             state.InitBody.Add($"spawnerInit();");
             state.InitBody.Add($"vendorInit();");
             state.InitBody.Add($"ammodropInit();");
@@ -414,7 +419,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.DrawBody.Add("settingsFrameTick();");
             state.DrawBody.Add("skillsDraw();");
             state.DrawBody.Add("dialogSequenceDraw();");
-            state.DrawBody.Add("contractsDrawRewardPopup();");
+            state.DrawBody.Add("rewardsDrawPopup();");
         }
 
         // ready
@@ -793,6 +798,17 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         moby.OClass = DIALOGSEQUENCE_OCLASS;
         moby.RCVersion = RCVER.DL;
         moby.UpdateDistance = 255;
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Raids/Reward Bank Moby", priority = 52)]
+    public static void CreateRewardBankMoby()
+    {
+        var go = new GameObject("Reward Bank");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = REWARD_BANK_OCLASS;
+        moby.RCVersion = RCVER.DL;
         moby.InitializePVarReferences();
         OnAfterCreateGameObject(go);
     }

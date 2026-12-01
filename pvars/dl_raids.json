@@ -1,5 +1,53 @@
 [
   {
+    "Name": "Reward Bank",
+    "RCVersion": 4,
+    "CustomMode": "Raids",
+    "MobyOClass": 16409,
+    "Length": 16,
+    "States": {
+      "Destroyed": -1,
+      "Active": 0
+    },
+    "Overlay": [
+      {
+        "Name": "Bolts",
+        "DataType": "Integer",
+        "Offset": 0,
+        "Min": 0,
+        "Max": 2147483647,
+        "Default": 0,
+        "Tooltip": "Local stored rewards. Controllers add to individual fields, reset all, or submit to this client account. Use Host Sync to Clients on the driving controllers to give every client the same rewards."
+      },
+      {
+        "Name": "XP",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Min": 0,
+        "Max": 2147483647,
+        "Default": 0,
+        "Tooltip": "Awarded to both hero XP and weapon XP on submission."
+      },
+      {
+        "Name": "Dread Points",
+        "DataType": "Integer",
+        "Offset": 8,
+        "Min": 0,
+        "Max": 2147483647,
+        "Default": 0
+      },
+      {
+        "Name": "Popup Title",
+        "DataType": "VarString",
+        "Offset": 12,
+        "DataSize": 4,
+        "MaxLength": 31,
+        "Default": "",
+        "Tooltip": "Optional payout popup title. Leave empty to use Your DreadZone Payout. Preserved when rewards are reset or submitted."
+      }
+    ]
+  },
+  {
     "Name": "Node Base",
     "RCVersion": 4,
     "CustomMode": "Raids",

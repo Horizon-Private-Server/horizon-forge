@@ -856,8 +856,6 @@ void bankSelectPendingContracts(int offset);
 int bankContractsIsPendingPage(void);
 int bankContractActionPending(void);
 int bankProcessContracts(void);
-char* bankGetContractSummary(void);
-u32 bankGetContractSummaryVersion(void);
 int bankGetHasContractStatus(void);
 u32 bankGetContractClaimableCount(void);
 u32 bankGetContractExpiredCount(void);

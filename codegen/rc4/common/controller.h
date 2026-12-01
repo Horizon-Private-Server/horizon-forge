@@ -49,6 +49,8 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS,
   CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT,
   CONTROLLER_CONDITION_TYPE_STAT,
+  CONTROLLER_CONDITION_TYPE_REWARD_BANK_VALUE,
+  CONTROLLER_CONDITION_TYPE_REWARD_BANK_HAS_REWARDS,
 };
 
 enum ControllerContractStatus {
@@ -136,6 +138,7 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_START_TASK,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT,
+  CONTROLLER_TARGET_UPDATE_TYPE_REWARD_BANK,
 };
 
 struct ControllerRuntimeState
@@ -247,6 +250,16 @@ struct ControllerCondition
       float Value;
       char Normalized;
     } PlayerHealth;
+
+    // trigger if a local reward bank field matches
+    struct {
+      union {
+        s32 Value;
+        u8 HasRewards;
+      };
+      u8 Field;
+      u8 CompareType;
+    } RewardBank;
 
     // trigger if saved or since-load stat value
     struct {
@@ -395,6 +408,14 @@ struct ControllerTarget
       int ZoneIdx;
       int Difficulty;
     } Zone;
+
+    // local reward bank action
+    struct {
+      Moby* Moby;
+      s32 Amount;
+      u8 Action;
+      u8 Field;
+    } RewardBank;
 
     // local account stat update
     struct {

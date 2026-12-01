@@ -97,7 +97,7 @@ void bankRequestAccountFromServer(void)
     .DestTimeFlagAddress = (u32)&bankLastAccountRequestTime,
     .AccountSize = sizeof(bankLocalBank.Account)
   };
-  netSendCustomAppMessage(NET_DELIVERY_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_GET_RAIDS_BANK_ACCOUNT_REQUEST, sizeof(msg), &msg);
+  netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_GET_RAIDS_BANK_ACCOUNT_REQUEST, sizeof(msg), &msg);
   DPRINTF("request account\n");
 }
 
