@@ -75,6 +75,7 @@ int controllerInitialized = 0;
 int playerKillsLast[GAME_MAX_PLAYERS][MOB_DAMAGE_SOURCE_COUNT-1][MAX_MOB_SPAWN_PARAMS] = {};
 #endif
 float playerHealthLast[GAME_MAX_PLAYERS] = {};
+s16 controllerPlayerStateLast[GAME_MAX_PLAYERS] = {};
 
 //--------------------------------------------------------------------------
 int controllerAmIOwner(Moby* moby)
@@ -313,6 +314,47 @@ int controllerIsPlayerButtonConditionTrue(Moby* moby, int conditionIdx, char val
   }
 
   return succeeded > 0;
+}
+
+//--------------------------------------------------------------------------
+int controllerIsPlayerStateConditionTrue(Moby* moby, int conditionIdx, char validPlayers[GAME_MAX_PLAYERS])
+{
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  int playerCount = 0;
+  int playerMatch = 0;
+  int acceptsHost = (condition->PlayerState.PlayerMask & CONTROLLER_PLAYER_MASK_HOST) && controllerAmIOwner(moby);
+  int i;
+
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (!playerIsValid(player)) {
+      validPlayers[i] = 0;
+      continue;
+    }
+
+    int bit = 1 << i;
+    if (!(condition->PlayerState.PlayerMask & bit) && !(acceptsHost && player->IsLocal)) {
+      validPlayers[i] = 0;
+      continue;
+    }
+
+    // include death states and suppress changes before the first cached sample
+    int value = player->PlayerState;
+    int lastValue = controllerPlayerStateLast[i];
+    if (lastValue < 0) lastValue = value;
+    int result = controllerConditionCompare(value, lastValue, condition->PlayerState.State, condition->PlayerState.CompareType);
+    ++playerCount;
+    if (result && validPlayers[i]) {
+      ++playerMatch;
+      pvars->State.TriggeredByMoby = player->PlayerMoby;
+      pvars->State.CounterValue[conditionIdx] = condition->PlayerState.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? value - lastValue : value;
+    } else {
+      validPlayers[i] = 0;
+    }
+  }
+
+  return playerMatch > 0 && (!condition->PlayerState.MatchAllPlayers || playerMatch == playerCount);
 }
 
 //--------------------------------------------------------------------------
@@ -877,6 +919,7 @@ void controllerUpdateTriggers(Moby* moby)
       case CONTROLLER_CONDITION_TYPE_CUBOID: count += 1; succeeded += controllerIsCuboidConditionTrue(moby, i, validPlayers); break;
       case CONTROLLER_CONDITION_TYPE_MOBY_STATE: count += 1; succeeded += controllerIsMobyStateConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_BUTTON: count += 1; succeeded += controllerIsPlayerButtonConditionTrue(moby, i, validPlayers); break;
+      case CONTROLLER_CONDITION_TYPE_PLAYER_STATE: count += 1; succeeded += controllerIsPlayerStateConditionTrue(moby, i, validPlayers); break;
       case CONTROLLER_CONDITION_TYPE_DELAY: count += 1; succeeded += controllerIsDelayConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_XOR: count += 1; succeeded += controllerIsXORConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_NPC_TARGET_CUBOID: count += 1; succeeded += controllerIsNpcTargetCuboidConditionTrue(moby, i); break;
@@ -1937,6 +1980,7 @@ void controllerStart(void)
   for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
 
     Player* player = playerGetFromIndex(i);
+    controllerPlayerStateLast[i] = playerIsValid(player) ? player->PlayerState : -1;
     if (!playerIsValid(player)) continue;
     
 #if RAIDS
@@ -1952,6 +1996,7 @@ void controllerStart(void)
 //--------------------------------------------------------------------------
 void controllerInit(void)
 {
+  memset(controllerPlayerStateLast, 0xFF, sizeof(controllerPlayerStateLast));
 #if RAIDS
   memset(playerKillsLast, 0, sizeof(playerKillsLast));
 #endif

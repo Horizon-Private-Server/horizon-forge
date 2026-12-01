@@ -1119,6 +1119,7 @@ public static class PvarOverlayConstants
     public static readonly Dictionary<string, Dictionary<string, long>> PVAR_OPTIONS_LOOKUP = new Dictionary<string, Dictionary<string, long>>()
     {
         { "padmask", FromEnum<DLPadMask>() },
+        { "playerstates", FromEnum<DLPlayerState>() },
         { "alignment", FromEnum<DLAlignment>() },
         { "raidsdifficulty", FromEnum<DLRaidsDifficulties>() },
         { "raidsdifficultymask", FromEnum<DLRaidsDifficultyMask>() },

@@ -51,6 +51,7 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_STAT,
   CONTROLLER_CONDITION_TYPE_REWARD_BANK_VALUE,
   CONTROLLER_CONDITION_TYPE_REWARD_BANK_HAS_REWARDS,
+  CONTROLLER_CONDITION_TYPE_PLAYER_STATE,
 };
 
 enum ControllerContractStatus {
@@ -188,6 +189,14 @@ struct ControllerCondition
       short PlayerMask;
       short PadMask;
     } PlayerButtons;
+
+    // trigger if player state
+    struct {
+      u16 PlayerMask;
+      u16 State;
+      u8 CompareType;
+      u8 MatchAllPlayers;
+    } PlayerState;
     
     // trigger if delay
     struct {

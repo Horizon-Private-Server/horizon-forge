@@ -553,6 +553,7 @@
               "Player/Count": 15,
               "Player/Health": 12,
               "Player/Kills": 11,
+              "Player/State": 23,
               "Random Chance": 9,
               "Reward Bank/Value": 21,
               "Reward Bank/Has Rewards": 22,
@@ -923,7 +924,55 @@
               "Host (Local if No Sync)": 1024
             },
             "DisplayIf": [
-              { "Field": "Type", "Op": "in", "Values": [ "3", "11", "12" ] }
+              { "Field": "Type", "Op": "in", "Values": [ "3", "11", "12", "23" ] }
+            ]
+          },
+          {
+            "Name": "Trigger By Players",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 13,
+            "Options": {
+              "Match Any": 0,
+              "Match All": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 12,
+            "OptionsLookupKey": "NumberComparisons",
+            "Tooltip": "State changes compare against the previous tick. Includes dead players and respects preceding cuboid, button and player state conditions.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" }
+            ]
+          },
+          {
+            "Name": "Player State",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 10,
+            "OptionsLookupKey": "PlayerStates",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" },
+              { "Field": "Condition", "Op": "<", "Value": "7" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 10,
+            "Min": 0,
+            "Max": 65535,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" },
+              { "Field": "Condition", "Op": ">=", "Value": "7" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
             ]
           },
           {
