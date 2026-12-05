@@ -126,7 +126,7 @@ public class UnityColliderToInstancedCollider : RenderSelectionBase, IAsset, IIn
     private int[] GetLayerCollisionIds(TerrainData terrainData)
     {
         // default when no layers configured
-        if (terrainData.terrainLayers.Length == 0)
+        if (!terrainData || terrainData.terrainLayers.Length == 0)
             return new int[] { 0x2f };
 
         if (m_TerrainLayerCollisionIds == null) m_TerrainLayerCollisionIds = new List<TfragLayerToCollisionId>();

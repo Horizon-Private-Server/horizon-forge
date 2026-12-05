@@ -1,9 +1,14 @@
 #ifndef FORGE_CGM_SCORE_H
 #define FORGE_CGM_SCORE_H
 
+#include <tamtypes.h>
 #include <libdl/game.h>
+
 #include "cgm.h"
 
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
 enum CgmScoreScoreboardType
 {
 	CGM_SCORE_BOARD_TYPE_NORMAL,
@@ -80,6 +85,9 @@ enum CgmScoreStatSource
 	CGM_SCORE_STAT_SOURCE_COUNT,
 };
 
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
 struct CgmScoreTarget
 {
 	enum CgmScoreStatTargetSource Target;
@@ -91,61 +99,83 @@ struct CgmScoreTarget
 
 struct CgmScoreStat
 {
-	char Name[16];
-	enum CgmScoreStatSource Source;
-	enum CgmScoreStatValueType ValueType;
-	enum CgmScoreStatTrackerType TrackerType;
-	enum CgmScoreStatTrackerSave TrackerSave;
-	char TrackerSlot;
-	char DisplayOnEndGameScoreboard;
-	char RoundAggregateType;
+  char Name[16];
+  enum CgmScoreStatSource Source;
+  enum CgmScoreStatValueType ValueType;
+  enum CgmScoreStatTrackerType TrackerType;
+  enum CgmScoreStatTrackerSave TrackerSave;
+  char TrackerSlot;
+  char DisplayOnEndGameScoreboard;
+  char RoundAggregateType;
+  char TrackInDzo;
 };
 
 struct CgmScoreState
 {
-	// Custom player stats set by map/custom mode code. Indexed by custom stat slot, then player id.
-	int CustomPlayerStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Custom player stats set by map/custom mode code. Indexed by custom stat slot, then player id.
+  int CustomPlayerStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Custom team stats set by map/custom mode code. Indexed by custom stat slot, then team id.
-	int CustomTeamStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Custom team stats set by map/custom mode code. Indexed by custom stat slot, then team id.
+  int CustomTeamStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Resettable, round-visible player stat mirror. Indexed by first configured custom stat slot for each source.
-	int RoundPlayerStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Resettable, round-visible player stat mirror. Indexed by first configured custom stat slot for each source.
+  int RoundPlayerStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Resettable, round-visible team stat mirror. Indexed by first configured custom stat slot for each source.
-	int RoundTeamStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Resettable, round-visible team stat mirror. Indexed by first configured custom stat slot for each source.
+  int RoundTeamStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Last raw player stat sample used to compute deltas into RoundPlayerStats.
-	int LastPlayerStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Last raw player stat sample used to compute deltas into RoundPlayerStats.
+  int LastPlayerStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Last raw team stat sample used to compute deltas into RoundTeamStats.
-	int LastTeamStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Last raw team stat sample used to compute deltas into RoundTeamStats.
+  int LastTeamStats[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Built-in manual player stats. These are local tracking values and are not directly synced.
-	int ManualPlayerDistanceTravelled[GAME_MAX_PLAYERS];
-	int ManualPlayerTimeAliveMs[GAME_MAX_PLAYERS];
-	int ManualPlayerTimeAliveRoundStartMs[GAME_MAX_PLAYERS];
-	char ManualPlayerTimeAliveFinalized[GAME_MAX_PLAYERS];
-	VECTOR ManualPlayerLastPosition[GAME_MAX_PLAYERS];
-	char ManualPlayerHasLastPosition[GAME_MAX_PLAYERS];
-	char ManualPlayerWasAlive[GAME_MAX_PLAYERS];
-	int ManualPlayerLastDistanceSampleTime;
-	int ManualPlayerLastUpdateTime;
+  // Built-in manual player stats. These are local tracking values and are not directly synced.
+  int ManualPlayerDistanceTravelled[GAME_MAX_PLAYERS];
+  int ManualPlayerTimeAliveMs[GAME_MAX_PLAYERS];
+  int ManualPlayerTimeAliveRoundStartMs[GAME_MAX_PLAYERS];
+  char ManualPlayerTimeAliveFinalized[GAME_MAX_PLAYERS];
+  VECTOR ManualPlayerLastPosition[GAME_MAX_PLAYERS];
+  char ManualPlayerHasLastPosition[GAME_MAX_PLAYERS];
+  char ManualPlayerWasAlive[GAME_MAX_PLAYERS];
+  int ManualPlayerLastDistanceSampleTime;
+  int ManualPlayerLastUpdateTime;
 
-	// Match-level aggregate values for individual players. Used by player scoreboard/stat export rows.
-	int RoundPlayerAggregateValues[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Match-level aggregate values for individual players. Used by player scoreboard/stat export rows.
+  int RoundPlayerAggregateValues[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Match-level aggregate values for teams. Used by final team scoring and team scoreboard rows.
-	int RoundAggregateValues[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
+  // Match-level aggregate values for teams. Used by final team scoring and team scoreboard rows.
+  int RoundAggregateValues[MAX_CUSTOM_STATS][GAME_MAX_PLAYERS];
 
-	// Local guard for the last round committed into aggregate tables.
-	int RoundAggregateCount;
+  // Local guard for the last round committed into aggregate tables.
+  int RoundAggregateCount;
 
-	// Optional explicit winner override for the score module's final game winner decision.
-	char HasWinnerOverride;
-	char WinnerOverride;
+  u32 DzoStatsPublished;
+  u32 DzoParticipantMask;
+
+  // Optional explicit winner override for the score module's final game winner decision.
+  char HasWinnerOverride;
+  char WinnerOverride;
+  char DzoParticipantTeams[GAME_MAX_PLAYERS];
+  u8 DzoMatchStatsPublished;
+  u8 DzoLocalPlayerLeft;
 };
 
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
+extern struct CgmScoreTarget cgmScoreTarget;
+extern struct CgmScoreStat cgmScoreStats[];
+extern struct CgmScoreState cgmScoreState;
+extern const int cgmScoreStatsCount;
+extern const char cgmScoreDzoSharedRankCode[32];
+extern const int cgmScoreDzoMinTeamsForStats;
+extern const int cgmScoreDzoMinTeamsForRank;
+extern const int cgmScoreDzoTrackMatchStats;
+
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
 int cgmScoreGetCustomPlayerIntStat(int playerId, int statId);
 int cgmScoreSetCustomPlayerIntStat(int playerId, int statId, int value, int force);
 int cgmScoreIncCustomPlayerIntStat(int playerId, int statId, int amount, int force);
@@ -193,10 +223,5 @@ void cgmScoreCleanup(void);
 void cgmScoreInit(void);
 void cgmScoreCheckTargetScoreReached(void);
 void cgmScoreCheckForBroadcastCustomStats(void);
-
-extern struct CgmScoreTarget cgmScoreTarget;
-extern struct CgmScoreStat cgmScoreStats[];
-extern struct CgmScoreState cgmScoreState;
-extern const int cgmScoreStatsCount;
 
 #endif // FORGE_CGM_SCORE_H

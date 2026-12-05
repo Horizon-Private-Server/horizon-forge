@@ -49,7 +49,7 @@ public class ForgeCustomModeData : CustomModeData, ICodeGen, IBuildHook
 	[HelpBox("Whether vanilla leaderboard stats like Kills will be changed by this mode.")]
 	public bool TrackBaseStats = false;
 
-	[HelpBox("Whether custom stats are tracked.")]
+	[HelpBox("Whether custom stats are tracked. Also enables automatic DZO Games Played, Wins and Losses using the minimum-team settings below.")]
 	public bool TrackCustomStats = false;
 
 	[HelpBox("Number of teams required for game to count towards Rank/Wins/Losses/Ranked Custom Stats.\nSet to 11 to disable rank.")]

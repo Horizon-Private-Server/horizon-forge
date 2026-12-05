@@ -176,6 +176,8 @@ public class ForgeCustomModeScoreModule : MonoBehaviour, IForgeCustomModeModule
 	{
 		public string Name;
 		public bool DisplayOnEndGameScoreboard;
+		[Tooltip("Post this stat to DZO at game end using TrackerType/TrackerSave. No server TrackerSlot is required. Key: custom.<SharedRankCode or map filename>.<Name>.")]
+		public bool TrackInDzo;
 		public StatSource Source = StatSource.Kills;
 		public StatValueType ValueType = StatValueType.Integer;
 		[Tooltip("Optional in-match aggregate to keep behind the scenes when rounds reset this stat.")]
@@ -271,6 +273,7 @@ public class ForgeCustomModeScoreModule : MonoBehaviour, IForgeCustomModeModule
 
 		var sb = new StringBuilder();
 		var objectiveValueType = GetObjectiveValueType();
+		var mode = GetComponentInParent<ForgeCustomModeData>();
 
 		var customTarget = 0;
 		switch (objectiveValueType)
@@ -295,6 +298,10 @@ public class ForgeCustomModeScoreModule : MonoBehaviour, IForgeCustomModeModule
 		sb.AppendLine("#include \"cgm_score.h\"");
 		sb.AppendLine();
 
+		sb.AppendLine($"const char cgmScoreDzoSharedRankCode[32] = \"{(mode ? mode.SharedRankCode : "").MaxLength(31).Escape()}\";");
+		sb.AppendLine($"const int cgmScoreDzoMinTeamsForStats = {(mode ? mode.MinTeamsForStats : 2)};");
+		sb.AppendLine($"const int cgmScoreDzoMinTeamsForRank = {(mode ? mode.MinTeamsForRank : 2)};");
+		sb.AppendLine($"const int cgmScoreDzoTrackMatchStats = {(mode && mode.TrackCustomStats ? 1 : 0)};");
 		sb.AppendLine("struct CgmScoreTarget cgmScoreTarget = {");
 		sb.AppendLine($"\t.Target = {Objective.Target.GetDescription()},");
 		sb.AppendLine($"\t.SortAscending = {(Objective.Sort == ScoreTargetSort.Least ? 1 : 0)},");
@@ -308,12 +315,13 @@ public class ForgeCustomModeScoreModule : MonoBehaviour, IForgeCustomModeModule
 		foreach (var stat in Stats)
 		{
 			sb.AppendLine("\t{");
-			sb.AppendLine($"\t\t.Name = \"{stat.Name.MaxLength(16).Escape()}\",");
+			sb.AppendLine($"\t\t.Name = \"{stat.Name.MaxLength(15).Escape()}\",");
 			sb.AppendLine($"\t\t.Source = {stat.Source.GetDescription()},");
 			sb.AppendLine($"\t\t.ValueType = {stat.ValueType.GetDescription()},");
 			sb.AppendLine($"\t\t.TrackerType = {stat.TrackerType.GetDescription()},");
 			sb.AppendLine($"\t\t.TrackerSave = {stat.TrackerSave.GetDescription()},");
 			sb.AppendLine($"\t\t.TrackerSlot = {(int)stat.TrackerSlot},");
+			sb.AppendLine($"\t\t.TrackInDzo = {(stat.TrackInDzo ? 1 : 0)},");
 			sb.AppendLine($"\t\t.DisplayOnEndGameScoreboard = {(stat.DisplayOnEndGameScoreboard ? 1 : 0)},");
 			sb.AppendLine($"\t\t.RoundAggregateType = {stat.RoundAggregateType.GetDescription()},");
 			sb.AppendLine("\t},");
@@ -374,6 +382,14 @@ public class ForgeCustomModeScoreModule : MonoBehaviour, IForgeCustomModeModule
 		var emptyStatIndex = Stats.FindIndex(x => string.IsNullOrWhiteSpace(x.Name));
 		if (emptyStatIndex >= 0)
 			throw new InvalidOperationException($"Score stat {emptyStatIndex + 1} must have a name.");
+
+		var mode = GetComponentInParent<ForgeCustomModeData>();
+		if (mode && mode.TrackCustomStats)
+		{
+			var reservedStat = Stats.FirstOrDefault(x => x.TrackInDzo && (x.Name == "Games Played" || x.Name == "Wins" || x.Name == "Losses"));
+			if (reservedStat != null)
+				throw new InvalidOperationException($"DZO stat name '{reservedStat.Name}' is reserved for automatic match tracking.");
+		}
 
 		var duplicateName = Stats.GroupBy(x => x.Name).FirstOrDefault(x => x.Count() > 1)?.Key;
 		if (!string.IsNullOrWhiteSpace(duplicateName))

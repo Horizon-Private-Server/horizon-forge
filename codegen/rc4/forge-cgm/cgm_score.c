@@ -7,12 +7,23 @@
 #include <libdl/stdio.h>
 #include <libdl/string.h>
 #include <libdl/time.h>
+
 #include "cgm.h"
 #include "cgm_score.h"
 
 #ifdef FORGE_CGM_ROUNDS
 #include "cgm_rounds.h"
 #endif
+
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
+enum CgmScoreDzoMatchStatFlags
+{
+  CGM_SCORE_DZO_GAMES_PLAYED = (1 << 0),
+  CGM_SCORE_DZO_WINS = (1 << 1),
+  CGM_SCORE_DZO_LOSSES = (1 << 2),
+};
 
 //--------------------------------------------------------------------------
 struct CgmScoreState cgmScoreState = {};
@@ -46,6 +57,7 @@ int cgmScoreBroadcastCustomStatsTicker = 0;
 
 //--------------------------------------------------------------------------
 void cgmScoreSendSerializedStatsUpstreamToMode(void);
+void cgmScoreFinalizeActiveRoundAggregatesForGameEnd(void);
 int cgmScoreGetRoundAggregateCurrentValue(int row, int statIndex, int teamsEnabled);
 
 //--------------------------------------------------------------------------
@@ -185,8 +197,151 @@ void cgmScoreBroadcastLocalPlayerRoundAggregates(void)
 }
 
 //--------------------------------------------------------------------------
+// remember participants so leaving players do not reduce the final eligibility count
+void cgmScoreObserveDzoTeams(void)
+{
+  GameSettings* settings = gameGetSettings();
+  GameOptions* options = gameGetOptions();
+  if (!settings || !options) return;
+
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    if (settings->PlayerClients[i] < 0) continue;
+    Player* participant = playerGetFromIndex(i);
+    int team = options->GameFlags.MultiplayerGameFlags.Teamplay ? (participant ? playerGetJuggSafeTeam(participant) : settings->PlayerTeams[i]) : i;
+    if (team < 0 || team >= GAME_MAX_PLAYERS) continue;
+    cgmScoreState.DzoParticipantMask |= 1 << i;
+    cgmScoreState.DzoParticipantTeams[i] = team;
+  }
+}
+
+//--------------------------------------------------------------------------
+// the server permits tied ffa winners but treats tied teams as losses
+int cgmScoreGetDzoMatchWon(int playerId, int teamsEnabled)
+{
+  GameSettings* settings = gameGetSettings();
+  if (cgmScoreState.DzoLocalPlayerLeft || settings->PlayerClients[playerId] < 0) return 0;
+
+  int localTeam = cgmScoreState.DzoParticipantTeams[playerId];
+  int bestTeam = -1;
+  int bestScore = 0;
+  int isDraw = 0;
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    if (!(cgmScoreState.DzoParticipantMask & (1 << i)) || settings->PlayerClients[i] < 0) continue;
+    int team = cgmScoreState.DzoParticipantTeams[i];
+    if (team < 0 || team >= GAME_MAX_PLAYERS) continue;
+    int score = cgmScoreGetLiveStatValueForTeam(team, cgmScoreTarget.StatIndex, teamsEnabled);
+    int better = cgmScoreTarget.SortAscending ? score < bestScore : score > bestScore;
+    if (bestTeam < 0 || better) {
+      bestTeam = team;
+      bestScore = score;
+      isDraw = 0;
+    } else if (score == bestScore && team != bestTeam) {
+      isDraw = 1;
+    }
+  }
+
+  if (bestTeam < 0 || localTeam < 0 || localTeam >= GAME_MAX_PLAYERS) return 0;
+  if (teamsEnabled) return !isDraw && localTeam == bestTeam;
+  return cgmScoreGetLiveStatValueForTeam(localTeam, cgmScoreTarget.StatIndex, teamsEnabled) == bestScore;
+}
+
+//--------------------------------------------------------------------------
+void cgmScorePublishDzoMatchStats(int playerId, int teamCount, int teamsEnabled, enum DzoCustomStatScope scope, const char* scopeName)
+{
+  if (!cgmScoreDzoTrackMatchStats) return;
+
+  if (teamCount >= cgmScoreDzoMinTeamsForStats && !(cgmScoreState.DzoMatchStatsPublished & CGM_SCORE_DZO_GAMES_PLAYED)) {
+    if (dzoSendCustomStatInt(scope, scopeName, "Games Played", DZO_CUSTOM_STAT_TYPE_ADD, 1))
+      cgmScoreState.DzoMatchStatsPublished |= CGM_SCORE_DZO_GAMES_PLAYED;
+  }
+
+  if (teamCount < cgmScoreDzoMinTeamsForRank) return;
+  int won = cgmScoreGetDzoMatchWon(playerId, teamsEnabled);
+  if (!(cgmScoreState.DzoMatchStatsPublished & CGM_SCORE_DZO_WINS)) {
+    if (dzoSendCustomStatInt(scope, scopeName, "Wins", DZO_CUSTOM_STAT_TYPE_ADD, won))
+      cgmScoreState.DzoMatchStatsPublished |= CGM_SCORE_DZO_WINS;
+  }
+  if (!(cgmScoreState.DzoMatchStatsPublished & CGM_SCORE_DZO_LOSSES)) {
+    if (dzoSendCustomStatInt(scope, scopeName, "Losses", DZO_CUSTOM_STAT_TYPE_ADD, !won))
+      cgmScoreState.DzoMatchStatsPublished |= CGM_SCORE_DZO_LOSSES;
+  }
+}
+
+//--------------------------------------------------------------------------
+// publish the same finalized local values and merge policy as server stat export
+void cgmScorePublishDzoStats(void)
+{
+  GameData* gameData = gameGetData();
+  GameSettings* settings = gameGetSettings();
+  GameOptions* options = gameGetOptions();
+  Player* player = playerGetFromSlot(0);
+  if (!gameData || (!gameData->GameIsOver && !cgmScoreState.DzoLocalPlayerLeft) || !settings || !options || !player ||
+      player->PlayerId < 0 || player->PlayerId >= GAME_MAX_PLAYERS ||
+      !PATCH_INTEROP || !PATCH_INTEROP->GameConfig || PATCH_INTEROP->GameConfig->drFreecam) return;
+
+  // a level can transition before the match has started
+  if (!(cgmScoreState.DzoParticipantMask & (1 << player->PlayerId))) return;
+  cgmScoreObserveDzoTeams();
+
+  int teams = 0;
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    if (!(cgmScoreState.DzoParticipantMask & (1 << i))) continue;
+    int team = cgmScoreState.DzoParticipantTeams[i];
+    if (team >= 0 && team < GAME_MAX_PLAYERS) teams |= 1 << team;
+  }
+
+  int teamCount = 0;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    if (teams & (1 << i)) ++teamCount;
+  }
+
+  enum DzoCustomStatScope scope = cgmScoreDzoSharedRankCode[0] ? DZO_CUSTOM_STAT_SCOPE_MODE : DZO_CUSTOM_STAT_SCOPE_MAP;
+  const char* scopeName = cgmScoreDzoSharedRankCode[0] ? cgmScoreDzoSharedRankCode : NULL;
+  cgmScorePublishDzoMatchStats(player->PlayerId, teamCount, options->GameFlags.MultiplayerGameFlags.Teamplay, scope, scopeName);
+  for (i = 0; i < cgmScoreStatsCount && i < MAX_CUSTOM_STATS; ++i) {
+    struct CgmScoreStat* stat = &cgmScoreStats[i];
+    if (!stat->TrackInDzo || (cgmScoreState.DzoStatsPublished & (1 << i))) continue;
+    int threshold = stat->TrackerSave == CGM_SCORE_STAT_TRACK_SAVE_WITH_RANK ? cgmScoreDzoMinTeamsForRank : cgmScoreDzoMinTeamsForStats;
+    if (teamCount < threshold) continue;
+    int value = cgmScoreGetStatValueForPlayer(player->PlayerId, i, 1);
+
+    // server minima use zero as an uninitialized sentinel
+    if (stat->TrackerType == CGM_SCORE_STAT_TRACK_MIN && value == 0) continue;
+    if (stat->TrackerType == CGM_SCORE_STAT_TRACK_MAX && value < 0) value = 0;
+
+    enum DzoCustomStatType type = (enum DzoCustomStatType)stat->TrackerType;
+    int sent;
+    switch (stat->ValueType) {
+      case CGM_SCORE_STAT_TYPE_FLOAT:
+        sent = dzoSendCustomStatFloat(scope, scopeName, stat->Name, type, value / 1024.0);
+        break;
+      case CGM_SCORE_STAT_TYPE_TIME_SECONDS:
+        sent = dzoSendCustomStatMs(scope, scopeName, stat->Name, type, (s64)value * 1000);
+        break;
+      case CGM_SCORE_STAT_TYPE_TIME_MILLISECONDS:
+        sent = dzoSendCustomStatMs(scope, scopeName, stat->Name, type, value);
+        break;
+      default:
+        sent = dzoSendCustomStatInt(scope, scopeName, stat->Name, type, value);
+        break;
+    }
+
+    if (sent) cgmScoreState.DzoStatsPublished |= 1 << i;
+  }
+}
+
+//--------------------------------------------------------------------------
 void cgmScoreCheckForBroadcastCustomStats(void)
 {
+  cgmScoreObserveDzoTeams();
+  if (gameGetData()->GameIsOver) {
+    cgmScoreFinalizeActiveRoundAggregatesForGameEnd();
+    cgmScorePublishDzoStats();
+  }
+
 	cgmScoreUpdateManualStatSources();
 	cgmScoreUpdateRoundTrackedStats();
 
@@ -1510,6 +1665,9 @@ int cgmScoreBroadcastGameEndedOverride(int transport, void *connection, int toCl
 //--------------------------------------------------------------------------
 void cgmScoreAfterGameOverDataUpdated(void)
 {
+  cgmScoreFinalizeActiveRoundAggregatesForGameEnd();
+  cgmScorePublishDzoStats();
+
 	void *gameOverData = (void *)0x001e0d78;
 
 	int *playerPoints = (int *)(gameOverData + 0x7c0);
@@ -1644,9 +1802,19 @@ void cgmScoreUpdateGameState(PatchStateContainer_t *gameState)
 //--------------------------------------------------------------------------
 void cgmScoreCleanup(void)
 {
-	netUninstallCustomMsgHandler(CGM_MSG_ID_SEND_CUSTOM_PLAYER_STAT, &cgmScoreOnRecvCustomPlayerStats);
-	netUninstallCustomMsgHandler(CGM_MSG_ID_SEND_CUSTOM_TEAM_STAT, &cgmScoreOnRecvCustomTeamStats);
-	netUninstallCustomMsgHandler(CGM_MSG_ID_SEND_PLAYER_ROUND_AGGREGATES, &cgmScoreOnRecvPlayerRoundAggregates);
+  // the level-transition hook runs cleanup before player data unloads
+  GameData* gameData = gameGetData();
+  if (gameData && cgmScoreState.DzoParticipantMask) {
+    if (!gameData->GameIsOver) cgmScoreState.DzoLocalPlayerLeft = 1;
+    cgmScoreUpdateManualStatSources();
+    cgmScoreUpdateRoundTrackedStats();
+    cgmScoreFinalizeActiveRoundAggregatesForGameEnd();
+    cgmScorePublishDzoStats();
+  }
+
+  netUninstallCustomMsgHandler(CGM_MSG_ID_SEND_CUSTOM_PLAYER_STAT, &cgmScoreOnRecvCustomPlayerStats);
+  netUninstallCustomMsgHandler(CGM_MSG_ID_SEND_CUSTOM_TEAM_STAT, &cgmScoreOnRecvCustomTeamStats);
+  netUninstallCustomMsgHandler(CGM_MSG_ID_SEND_PLAYER_ROUND_AGGREGATES, &cgmScoreOnRecvPlayerRoundAggregates);
 }
 
 //--------------------------------------------------------------------------
@@ -1680,6 +1848,12 @@ void cgmScoreInit(void)
 	netInstallCustomMsgHandler(CGM_MSG_ID_SEND_CUSTOM_PLAYER_STAT, &cgmScoreOnRecvCustomPlayerStats);
 	netInstallCustomMsgHandler(CGM_MSG_ID_SEND_CUSTOM_TEAM_STAT, &cgmScoreOnRecvCustomTeamStats);
 	netInstallCustomMsgHandler(CGM_MSG_ID_SEND_PLAYER_ROUND_AGGREGATES, &cgmScoreOnRecvPlayerRoundAggregates);
+
+  cgmScoreState.DzoStatsPublished = 0;
+  cgmScoreState.DzoMatchStatsPublished = 0;
+  cgmScoreState.DzoLocalPlayerLeft = 0;
+  cgmScoreState.DzoParticipantMask = 0;
+  memset(cgmScoreState.DzoParticipantTeams, -1, sizeof(cgmScoreState.DzoParticipantTeams));
 
 	// reset winner override
 	cgmScoreState.WinnerOverride = -1;

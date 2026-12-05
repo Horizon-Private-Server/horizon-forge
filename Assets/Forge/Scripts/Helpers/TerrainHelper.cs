@@ -23,6 +23,9 @@ public static class TerrainHelper
         const int HEIGHTMAP_SAMPLE_RESOLUTION = 10;
         Hash128 hash = new Hash128();
 
+        if (!terrainData)
+            return hash;
+
         float sum = 0f;
         for (int i = 0; i < (HEIGHTMAP_SAMPLE_RESOLUTION * HEIGHTMAP_SAMPLE_RESOLUTION); ++i)
         {
@@ -50,6 +53,9 @@ public static class TerrainHelper
 
     public static Mesh GetCollider(this TerrainCollider terrainCollider, float faceSize = 4f, float splatRamp = 1f, bool force = false)
     {
+        if (!terrainCollider.terrainData)
+            return null;
+
         var hash = terrainCollider.terrainData.ComputeHash();
         hash.Append(faceSize);
         hash.Append(terrainCollider.GetHashCode());

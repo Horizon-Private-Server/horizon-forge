@@ -6,6 +6,7 @@
 #include <libdl/random.h>
 #include <libdl/camera.h>
 #include <libdl/math3d.h>
+
 #include "common.h"
 #include "messageid.h"
 
@@ -610,4 +611,71 @@ void gfxHelperDrawBillboard_WS(const VECTOR position, float offsetX, float offse
     position[0], position[1], position[2], 1
   };
   gfxHelperDrawRectQuad_WS(worldMatrix, width, height, color, texId, textureSource, blend, internalFlags | INTERNAL_QUAD_BILLBOARD, offsetX, offsetY);
+}
+
+//--------------------------------------------------------------------------
+int dzoCustomStatCopyName(char* destination, const char* source, int capacity)
+{
+  if (!source || !source[0]) return 0;
+
+  int i;
+  for (i = 0; i < capacity; ++i) {
+    char c = source[i];
+    if (c && (unsigned char)c < 32) return 0;
+    destination[i] = c;
+    if (!c) return 1;
+  }
+
+  return 0;
+}
+
+//--------------------------------------------------------------------------
+int dzoSendCustomStatRaw(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, enum DzoCustomStatKind kind, u64 value)
+{
+  if (scope < DZO_CUSTOM_STAT_SCOPE_MAP || scope > DZO_CUSTOM_STAT_SCOPE_MODE ||
+      type < DZO_CUSTOM_STAT_TYPE_ADD || type > DZO_CUSTOM_STAT_TYPE_SET ||
+      !PATCH_DZO_INTEROP_FUNCS || !PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient) return 0;
+
+  if (scope == DZO_CUSTOM_STAT_SCOPE_MAP && !scopeName && PATCH_INTEROP)
+    scopeName = PATCH_INTEROP->MapLoaderFilename;
+
+  struct DzoCustomStatCommand command;
+  memset(&command, 0, sizeof(command));
+  if (!dzoCustomStatCopyName(command.Namespace, scopeName, sizeof(command.Namespace)) ||
+      !dzoCustomStatCopyName(command.Name, name, sizeof(command.Name))) return 0;
+
+  command.Value = value;
+  command.Version = 1;
+  command.Scope = scope;
+  command.Type = type;
+  command.Kind = kind;
+  PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient(CUSTOM_DZO_CMD_ID_CUSTOM_STAT, sizeof(command), &command);
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int dzoSendCustomStatInt(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, s64 value)
+{
+  return dzoSendCustomStatRaw(scope, scopeName, name, type, DZO_CUSTOM_STAT_KIND_INT, (u64)value);
+}
+
+//--------------------------------------------------------------------------
+int dzoSendCustomStatFloat(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, double value)
+{
+  union
+  {
+    double Float;
+    u64 Bits;
+  } number;
+
+  number.Float = value;
+  return dzoSendCustomStatRaw(scope, scopeName, name, type, DZO_CUSTOM_STAT_KIND_FLOAT, number.Bits);
+}
+
+//--------------------------------------------------------------------------
+int dzoSendCustomStatMs(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, s64 milliseconds)
+{
+  if (milliseconds < 0) return 0;
+
+  return dzoSendCustomStatRaw(scope, scopeName, name, type, DZO_CUSTOM_STAT_KIND_MILLISECONDS, (u64)milliseconds);
 }

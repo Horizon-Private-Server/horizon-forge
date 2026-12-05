@@ -1,6 +1,7 @@
 #ifndef _FORGE_RC4_COMMON_H_
 #define _FORGE_RC4_COMMON_H_
 
+#include <tamtypes.h>
 #include <libdl/gamesettings.h>
 #include <libdl/graphics.h>
 #include <libdl/math3d.h>
@@ -368,6 +369,53 @@ enum COMMON_QUAD_FLAGS
   COMMON_QUAD_CLAMP = 2,
 };
 
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
+enum DzoCustomStatScope
+{
+  DZO_CUSTOM_STAT_SCOPE_MAP,
+  DZO_CUSTOM_STAT_SCOPE_MODE,
+};
+
+enum DzoCustomStatType
+{
+  DZO_CUSTOM_STAT_TYPE_ADD,
+  DZO_CUSTOM_STAT_TYPE_MAX,
+  DZO_CUSTOM_STAT_TYPE_MIN,
+  DZO_CUSTOM_STAT_TYPE_SET,
+};
+
+enum DzoCustomStatKind
+{
+  DZO_CUSTOM_STAT_KIND_INT,
+  DZO_CUSTOM_STAT_KIND_FLOAT,
+  DZO_CUSTOM_STAT_KIND_MILLISECONDS,
+};
+
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+struct DzoCustomStatCommand
+{
+  u64 Value;
+  char Namespace[48];
+  char Name[64];
+  u8 Version;
+  u8 Scope;
+  u8 Type;
+  u8 Kind;
+  u8 Padding[4];
+};
+
+//--------------------------------------------------------------------------
+// layout checks
+//--------------------------------------------------------------------------
+typedef char DzoCustomStatCommandSizeCheck[(sizeof(struct DzoCustomStatCommand) == 128) ? 1 : -1];
+
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
 /*
  * NAME :    randomUnit
  *
@@ -660,5 +708,82 @@ void gfxHelperDrawQuadFromEuler_WS(VECTOR position, float width, float height, V
  *
  */
 void gfxHelperDrawBillboard_WS(const VECTOR position, float offsetX, float offsetY, float width, float height, float rotation, u32 color, int texId, enum COMMON_QUAD_TEXTURE textureSource, enum COMMON_QUAD_BLEND blend, enum COMMON_QUAD_FLAGS flags);
+
+/*
+ * NAME :    dzoSendCustomStatInt
+ *
+ * DESCRIPTION :
+ *       Sends a signed integer custom progression stat to the local DZO client.
+ *
+ * NOTES :
+ *       Updates the local DZO client. Strings must be null-terminated and nonempty,
+ *       with no bytes below 0x20. ADD sends an amount; MAX/MIN send a record;
+ *       SET overwrites the value.
+ *
+ * ARGS :
+ *      scope:          Map or mode namespace.
+ *      scopeName:      Namespace, at most 47 bytes excluding the terminator.
+ *                      NULL uses the current map loader filename for map scope.
+ *      name:           Stat name, at most 63 bytes excluding the terminator.
+ *      type:           ADD, MAX, MIN, or SET merge operation.
+ *      value:          Signed 64-bit integer amount or record.
+ *
+ * RETURN :
+ *       1 if the command is emitted, otherwise 0.
+ *
+ */
+int dzoSendCustomStatInt(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, s64 value);
+
+/*
+ * NAME :    dzoSendCustomStatFloat
+ *
+ * DESCRIPTION :
+ *       Sends a floating-point custom progression stat to the local DZO client.
+ *
+ * NOTES :
+ *       Updates the local DZO client. Strings must be null-terminated and nonempty,
+ *       with no bytes below 0x20. ADD sends an amount; MAX/MIN send a record;
+ *       SET overwrites the value.
+ *       The caller is responsible for supplying a finite value.
+ *
+ * ARGS :
+ *      scope:          Map or mode namespace.
+ *      scopeName:      Namespace, at most 47 bytes excluding the terminator.
+ *                      NULL uses the current map loader filename for map scope.
+ *      name:           Stat name, at most 63 bytes excluding the terminator.
+ *      type:           ADD, MAX, MIN, or SET merge operation.
+ *      value:          Finite double-precision amount or record.
+ *
+ * RETURN :
+ *       1 if the command is emitted, otherwise 0.
+ *
+ */
+int dzoSendCustomStatFloat(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, double value);
+
+/*
+ * NAME :    dzoSendCustomStatMs
+ *
+ * DESCRIPTION :
+ *       Sends a custom progression time stat to the local DZO client.
+ *
+ * NOTES :
+ *       Updates the local DZO client. Strings must be null-terminated and nonempty,
+ *       with no bytes below 0x20. ADD sends an amount; MAX/MIN send a record;
+ *       SET overwrites the value.
+ *       Negative times are rejected.
+ *
+ * ARGS :
+ *      scope:          Map or mode namespace.
+ *      scopeName:      Namespace, at most 47 bytes excluding the terminator.
+ *                      NULL uses the current map loader filename for map scope.
+ *      name:           Stat name, at most 63 bytes excluding the terminator.
+ *      type:           ADD, MAX, MIN, or SET merge operation.
+ *      milliseconds:   Nonnegative time amount or record in milliseconds.
+ *
+ * RETURN :
+ *       1 if the command is emitted, otherwise 0.
+ *
+ */
+int dzoSendCustomStatMs(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, s64 milliseconds);
 
 #endif // _FORGE_RC4_COMMON_H_
