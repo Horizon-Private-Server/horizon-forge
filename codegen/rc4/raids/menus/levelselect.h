@@ -41,6 +41,7 @@ typedef struct LevelselectDrawState
   int NumPlanets;
   int ShowChallengesDialog;
   int ChallengesDialogSelectedIdx;
+  int StatsDialogSelectedIdx;
   char SelectedMapFilename[64];
   struct RaidsBankMapStats MapStats;
   CustomMapDef_t* SelectedMapDef;
@@ -48,6 +49,7 @@ typedef struct LevelselectDrawState
     struct RaidsCustomMapExtraData SelectedMapExtraData;
     char SelectedMapExtraDataBuf[RAIDS_MAX_EXDATA_SIZE];
   };
+  u8 ShowStatsDialog;
 } LevelselectDrawState_t;
 
 char* levelselectGetMissionTypeName(int missionType);

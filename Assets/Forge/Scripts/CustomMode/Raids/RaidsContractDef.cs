@@ -141,6 +141,7 @@ public class RaidsContractDef : MonoBehaviour
         var mask = GetMobMask(mobs);
         if (Type == RaidsContractType.RaidCompletion && (raidsData == null || raidsData.MissionType != RaidsModeData.RAIDS_MISSION_TYPES.Raid))
             throw new InvalidOperationException($"{Name}: completion contracts require raid mode data to resolve travel and Class XP rewards.");
+        
         writer.Write((ushort)Type);
         writer.Write(mask);
         writer.WriteString(ExportName, 32);

@@ -13,6 +13,7 @@
 #include <libdl/ui.h>
 #include <libdl/graphics.h>
 #include "menus/levelselect.h"
+#include "stats.h"
 #include "game.h"
 #include "utils.h"
 #include "window.h"
@@ -52,6 +53,9 @@ void levelselectRefreshMaps(void)
   levelselectDrawState.SelectedMapFilename[0] = 0;
   levelselectDrawState.NumPlanets = 0;
   levelselectDrawState.MapStats.Invalid = 1;
+  levelselectDrawState.SelectedMapExtraData.StatsCount = 0;
+  levelselectDrawState.ShowStatsDialog = 0;
+  statsCancelMapValues();
 
   if (!PATCH_INTEROP || !PATCH_INTEROP->GetCustomMapDefCount || !PATCH_INTEROP->GetCustomMapDef || !PATCH_INTEROP->ReadCustomMapExtraData) return;
 
@@ -97,6 +101,8 @@ void levelselectClose(void)
   if (state->MenuOpen != RAIDS_CUSTOM_MENU_LEVELSELECT) return;
 
   state->MenuOpen = RAIDS_CUSTOM_MENU_NONE;
+  levelselectDrawState.ShowStatsDialog = 0;
+  statsCancelMapValues();
   if (levelselectCompatibleMaps) free(levelselectCompatibleMaps);
   levelselectCompatibleMaps = NULL;
   levelselectMapCount = 0;
@@ -256,6 +262,62 @@ void levelselectDrawChallengesDialog(Window_t* drawWindow, int selectedIdx)
   if (desc)
     windowDrawTextWindow(&windowDesc, TEXT_ALIGN_TOPLEFT, 5, 5, 0.8, textColor, desc, -1, TEXT_ALIGN_TOPLEFT);
   menuDrawPanelDivider(drawWindow, padding + columnWidth + gutter * 0.5, bodyY, bodyHeight - 4);
+  menuDrawFrameBorder(drawWindow);
+}
+
+//--------------------------------------------------------------------------
+void levelselectDrawStatsDialog(Window_t* drawWindow, int selectedIdx)
+{
+  LevelselectDrawState_t* drawState = &levelselectDrawState;
+  struct RaidsCustomMapExtraData* extra = &drawState->SelectedMapExtraData;
+  struct RaidsStatDisplayDef* defs = (struct RaidsStatDisplayDef*)&drawState->SelectedMapExtraDataBuf[extra->StatsOffset];
+  const float padding = RAIDS_MENU_POPUP_PADDING;
+  const float keyHeight = RAIDS_MENU_POPUP_FOOTER_HEIGHT;
+  float bodyY = RAIDS_MENU_POPUP_TITLE_HEIGHT + padding;
+  float bodyHeight = drawWindow->Height - bodyY - RAIDS_MENU_POPUP_FOOTER_HEIGHT - keyHeight - padding;
+  float width = drawWindow->Width - 2 * padding - RAIDS_MENU_SHADOW_OFFSET;
+  int visibleRows;
+  float rowStride = menuGetListRowStride(bodyHeight, 18, &visibleRows);
+  float rowHeight = rowStride - RAIDS_MENU_LIST_SPACING - RAIDS_MENU_SHADOW_OFFSET;
+  int first = selectedIdx >= visibleRows ? selectedIdx - visibleRows + 1 : 0;
+  char text[64];
+
+  snprintf(text, sizeof(text), "%s Stats", drawState->SelectedMapDef->Name);
+  menuDrawPopupFrame(drawWindow, text, RAIDS_MENU_TEXT_COLOR, "\x1D \x1C SELECT        \x12 CLOSE");
+  menuDrawListRows(drawWindow, padding, bodyY, width, rowHeight, rowStride, visibleRows);
+
+  int i;
+  for (i = first; i < extra->StatsCount && i < first + visibleRows; ++i) {
+    float y = bodyY + (i - first) * rowStride;
+    char* name = &drawState->SelectedMapExtraDataBuf[defs[i].NameOffset];
+    s32 value;
+    int ready = statsGetMapValue(i, &value);
+
+    if (i == selectedIdx) menuDrawSelection(drawWindow, padding, y, width, rowHeight, 1);
+
+    // reserve the right column while the selected name scrolls
+    menuDrawFittedTextEx(drawWindow, padding + 5, y + rowHeight * 0.5, width - 110, 0.7,
+      RAIDS_MENU_TEXT_COLOR, name, TEXT_ALIGN_MIDDLELEFT, i == selectedIdx);
+
+    if (ready) {
+      snprintf(text, sizeof(text), "%'d", value);
+    } else {
+      snprintf(text, sizeof(text), "Loading...");
+    }
+
+    menuDrawFittedText(drawWindow, padding + width - 5, y + rowHeight * 0.5, 95, 0.7,
+      RAIDS_MENU_TEXT_COLOR, text, TEXT_ALIGN_MIDDLERIGHT);
+  }
+
+  // keep the selected key above the navigation controls
+  if (selectedIdx >= 0 && selectedIdx < extra->StatsCount) {
+    char* key = &drawState->SelectedMapExtraDataBuf[defs[selectedIdx].StorageKeyOffset];
+    snprintf(text, sizeof(text), "Key: %s", key);
+    menuDrawFittedText(drawWindow, drawWindow->Width * 0.5,
+      drawWindow->Height - RAIDS_MENU_POPUP_FOOTER_HEIGHT - keyHeight * 0.5, width, 0.6,
+      RAIDS_MENU_SECONDARY_COLOR, text, TEXT_ALIGN_MIDDLECENTER);
+  }
+
   menuDrawFrameBorder(drawWindow);
 }
 
@@ -460,6 +522,8 @@ void levelselectDrawFooter(Window_t* drawWindow)
   snprintf(strBuf, sizeof(strBuf), "\x1D \x1C MAP    ");
   if (!levelselectDrawState.MapStats.Invalid && levelselectDrawState.MapStats.ChallengesCount > 0)
     strcat(strBuf, "\x11 CHALLENGES    ");
+  if (levelselectDrawState.SelectedMapDef && levelselectDrawState.SelectedMapExtraData.StatsCount > 0)
+    strcat(strBuf, "\x15 STATS    ");
   if (levelselectDrawState.SelectedMapDef && levelselectDrawState.SelectedMapExtraData.MissionType == RAIDS_MISSION_RAID)
     strcat(strBuf, "\x1A \x1B STARS    ");
   strcat(strBuf, "\x13 REFRESH    \x12 CLOSE");
@@ -498,7 +562,27 @@ void levelselectDraw(void)
     CustomMapDef_t* def = levelselectDrawState.SelectedMapDef;
     if (strncmp(def->Filename, levelselectDrawState.SelectedMapFilename, sizeof(levelselectDrawState.SelectedMapFilename)) != 0) {
       safe_strcpy(levelselectDrawState.SelectedMapFilename, def->Filename, sizeof(levelselectDrawState.SelectedMapFilename));
-      PATCH_INTEROP->ReadCustomMapExtraData(def->Filename, levelselectDrawState.SelectedMapExtraDataBuf, sizeof(levelselectDrawState.SelectedMapExtraDataBuf), CUSTOM_MODE_RAIDS);
+      memset(levelselectDrawState.SelectedMapExtraDataBuf, 0, sizeof(levelselectDrawState.SelectedMapExtraDataBuf));
+      int length = PATCH_INTEROP->ReadCustomMapExtraData(def->Filename, levelselectDrawState.SelectedMapExtraDataBuf, sizeof(levelselectDrawState.SelectedMapExtraDataBuf), CUSTOM_MODE_RAIDS);
+      struct RaidsCustomMapExtraData* extra = &levelselectDrawState.SelectedMapExtraData;
+
+      // validate the stat table and its strings before opening the popup
+      int statsEnd = extra->StatsOffset + extra->StatsCount * sizeof(struct RaidsStatDisplayDef);
+      if (extra->StatsCount > RAIDS_MAX_STATS || extra->StatsOffset < sizeof(*extra)
+          || (extra->StatsOffset & 1) || statsEnd > length) extra->StatsCount = 0;
+
+      int i;
+      for (i = 0; i < extra->StatsCount; ++i) {
+        struct RaidsStatDisplayDef* stat = (struct RaidsStatDisplayDef*)&levelselectDrawState.SelectedMapExtraDataBuf[extra->StatsOffset + i * sizeof(*stat)];
+        if (stat->NameOffset < statsEnd || stat->NameOffset >= length
+            || stat->StorageKeyOffset < statsEnd || stat->StorageKeyOffset >= length) {
+          extra->StatsCount = 0;
+          break;
+        }
+      }
+      levelselectDrawState.SelectedMapExtraDataBuf[sizeof(levelselectDrawState.SelectedMapExtraDataBuf) - 1] = 0;
+      statsCancelMapValues();
+
       levelselectDrawState.MapStats.Invalid = 1;
       levelselectDrawState.MapStats.ChallengesCount = levelselectDrawState.SelectedMapExtraData.ChallengesCount;
       levelselectDrawState.MapStats.CollectiblesCount = levelselectDrawState.SelectedMapExtraData.CollectiblesCount;
@@ -521,15 +605,18 @@ void levelselectDraw(void)
   // draw border
   menuDrawFrameBorder(&drawWindow);
   
-  // challenges dialog
-  if (levelselectDrawState.ShowChallengesDialog) {
+  // map details dialog
+  if (levelselectDrawState.ShowChallengesDialog || levelselectDrawState.ShowStatsDialog) {
 
     // fade
     menuDrawBackdrop(&drawWindow);
 
-    Window_t windowChallengesDialog;
-    windowCreateFrom(&windowChallengesDialog, &drawWindow, 0, 0, 400, 200, TEXT_ALIGN_MIDDLECENTER);
-    levelselectDrawChallengesDialog(&windowChallengesDialog, levelselectDrawState.ChallengesDialogSelectedIdx);
+    Window_t windowDialog;
+    windowCreateFrom(&windowDialog, &drawWindow, 0, 0, 400, 200, TEXT_ALIGN_MIDDLECENTER);
+    if (levelselectDrawState.ShowStatsDialog)
+      levelselectDrawStatsDialog(&windowDialog, levelselectDrawState.StatsDialogSelectedIdx);
+    else
+      levelselectDrawChallengesDialog(&windowDialog, levelselectDrawState.ChallengesDialogSelectedIdx);
   }
 }
 
@@ -543,26 +630,29 @@ void levelselectHandleInput(void)
   RaidsPlayerBank_t* bank = bankGetLocalBank();
   if (!bank) return;
 
-  if (levelselectDrawState.ShowChallengesDialog) {
+  if (levelselectDrawState.ShowChallengesDialog || levelselectDrawState.ShowStatsDialog) {
       
     // handle close input
     if (padGetButtonDown(0, PAD_TRIANGLE) > 0) {
       levelselectDrawState.ShowChallengesDialog = 0;
+      levelselectDrawState.ShowStatsDialog = 0;
+      statsCancelMapValues();
       levelselectDrawState.InputCooldownTicks = LEVELSELECT_INPUT_COOLDOWN;
       uiPlaySound(UI_SOUND_ID_CANCEL, 0);
       return;
     }
 
     // handle navigation
-    int previousChallenge = levelselectDrawState.ChallengesDialogSelectedIdx;
-    if (levelselectDrawState.MapStats.ChallengesCount > 0 && padGetButtonDown(0, PAD_DOWN) > 0) {                           // NAV DOWN
-      levelselectDrawState.ChallengesDialogSelectedIdx = (levelselectDrawState.ChallengesDialogSelectedIdx+1) % levelselectDrawState.MapStats.ChallengesCount;
-    } else if (levelselectDrawState.MapStats.ChallengesCount > 0 && padGetButtonDown(0, PAD_UP) > 0) {                         // NAV UP
-      levelselectDrawState.ChallengesDialogSelectedIdx = (levelselectDrawState.ChallengesDialogSelectedIdx-1) % levelselectDrawState.MapStats.ChallengesCount;
-      if (levelselectDrawState.ChallengesDialogSelectedIdx < 0) levelselectDrawState.ChallengesDialogSelectedIdx = levelselectDrawState.MapStats.ChallengesCount - 1;
+    int* selectedIdx = levelselectDrawState.ShowStatsDialog ? &levelselectDrawState.StatsDialogSelectedIdx : &levelselectDrawState.ChallengesDialogSelectedIdx;
+    int count = levelselectDrawState.ShowStatsDialog ? levelselectDrawState.SelectedMapExtraData.StatsCount : levelselectDrawState.MapStats.ChallengesCount;
+    int previousSelection = *selectedIdx;
+    if (count > 0 && padGetButtonDown(0, PAD_DOWN) > 0) {
+      *selectedIdx = (*selectedIdx + 1) % count;
+    } else if (count > 0 && padGetButtonDown(0, PAD_UP) > 0) {
+      *selectedIdx = (*selectedIdx + count - 1) % count;
     }
 
-    if (previousChallenge != levelselectDrawState.ChallengesDialogSelectedIdx)
+    if (previousSelection != *selectedIdx)
       uiPlaySound(UI_SOUND_ID_NAVIGATE, 0);
     return;
   }
@@ -598,6 +688,20 @@ void levelselectHandleInput(void)
   } else if (!levelselectDrawState.MapStats.Invalid && levelselectDrawState.MapStats.ChallengesCount > 0 && padGetButtonDown(0, PAD_CIRCLE) > 0) {   // CHALLENGES
     levelselectDrawState.ChallengesDialogSelectedIdx = 0;
     levelselectDrawState.ShowChallengesDialog = 1;
+    uiPlaySound(UI_SOUND_ID_OPEN_DIALOG, 0);
+  } else if (levelselectDrawState.SelectedMapDef && levelselectDrawState.SelectedMapExtraData.StatsCount > 0 && padGetButtonDown(0, PAD_R1) > 0) {
+    struct RaidsCustomMapExtraData* extra = &levelselectDrawState.SelectedMapExtraData;
+    struct RaidsStatDisplayDef* defs = (struct RaidsStatDisplayDef*)&levelselectDrawState.SelectedMapExtraDataBuf[extra->StatsOffset];
+    const char* storageKeys[RAIDS_MAX_STATS];
+    int i;
+    for (i = 0; i < extra->StatsCount; ++i) {
+      storageKeys[i] = &levelselectDrawState.SelectedMapExtraDataBuf[defs[i].StorageKeyOffset];
+    }
+
+    if (!statsRequestMapValues(levelselectDrawState.SelectedMapFilename, storageKeys, extra->StatsCount)) return;
+
+    levelselectDrawState.StatsDialogSelectedIdx = 0;
+    levelselectDrawState.ShowStatsDialog = 1;
     uiPlaySound(UI_SOUND_ID_OPEN_DIALOG, 0);
   } else if (padGetButtonDown(0, PAD_CROSS) > 0) {                                             // TRAVEL
     levelselectGo(&levelselectDrawState);
@@ -656,6 +760,8 @@ void levelselectStart(void)
 //--------------------------------------------------------------------------
 void levelselectInit(void)
 {
+  memset(&levelselectDrawState, 0, sizeof(levelselectDrawState));
+  levelselectDrawState.InputCooldownTicks = 10;
   levelselectDrawState.SelectedIdx = 0;
   levelselectDrawState.SelectedDifficulty = MapConfig.State ? MapConfig.State->DifficultyStars : 0;
 }

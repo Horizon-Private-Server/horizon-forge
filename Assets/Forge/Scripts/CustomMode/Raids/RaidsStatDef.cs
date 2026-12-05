@@ -6,11 +6,14 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class RaidsStatDef : MonoBehaviour
 {
-    public const int MaxStats = 32;
+    public const int MaxStats = 16;
     public const int StorageKeySize = 32;
 
     [Tooltip("Permanent identifier within this map, for example arena_waves. Changing this key starts a new stat; renaming the GameObject preserves progress.")]
     public string StorageKey;
+
+    [Tooltip("Show this stat's name and saved value in Planet Select.")]
+    public bool ShowInPlanetSelect = true;
 
     public string Name => gameObject.name;
 

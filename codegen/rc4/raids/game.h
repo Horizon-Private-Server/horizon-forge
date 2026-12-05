@@ -384,10 +384,12 @@ struct RaidsCustomMapExtraData
   char Description[256];
   u16 ContractRulesOffset;
   u16 ContractRulesCount;
+  u16 StatsOffset;
+  u16 StatsCount;
   char* Challenges[0]; // array of char* tuples, for challenge name & description
 };
 
-typedef char RaidsExtraDataSizeCheck[sizeof(struct RaidsCustomMapExtraData) == 332 ? 1 : -1];
+typedef char RaidsExtraDataSizeCheck[sizeof(struct RaidsCustomMapExtraData) == 336 ? 1 : -1];
 
 struct RaidsGameData
 {

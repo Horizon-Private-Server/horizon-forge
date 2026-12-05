@@ -16,7 +16,7 @@
 //--------------------------------------------------------------------------
 // defines
 //--------------------------------------------------------------------------
-#define RAIDS_MAX_STATS (32)
+#define RAIDS_MAX_STATS (16)
 #define RAIDS_STAT_KEY_SIZE (32)
 
 //--------------------------------------------------------------------------
@@ -25,6 +25,13 @@
 struct RaidsStatDef
 {
   char StorageKey[RAIDS_STAT_KEY_SIZE];
+};
+
+// offsets are relative to the map's extra-data buffer
+struct RaidsStatDisplayDef
+{
+  u16 NameOffset;
+  u16 StorageKeyOffset;
 };
 
 //--------------------------------------------------------------------------
@@ -45,6 +52,15 @@ int statsGetValue(int statIdx, s32* value, s32* initialValue);
 
 // world hops must wait for map-owned fetch replies and queued updates
 int statsHasPendingLoad(void);
+
+// starts or replaces the single map read; storage keys are copied
+int statsRequestMapValues(const char* mapFilename, const char* storageKeys[], int count);
+
+// returns live values for the loaded map, or fetched values for another map
+int statsGetMapValue(int statIdx, s32* value);
+
+// stops further pages while allowing an outstanding reply to finish
+void statsCancelMapValues(void);
 
 void statsInit(void);
 void statsTick(void);

@@ -15,6 +15,7 @@
 #include <libdl/time.h>
 
 #include "stats.h"
+#include "bank/bank.h"
 #include "controller.h"
 #include "game.h"
 #include "utils.h"
@@ -22,8 +23,8 @@
 //--------------------------------------------------------------------------
 // defines
 //--------------------------------------------------------------------------
-#define STATS_PAGE_SIZE (10)
 #define STATS_MAX_PENDING_UPDATES (128)
+#define STATS_PAGE_SIZE (10)
 #define STATS_SYNC_INTERVAL (3 * TIME_SECOND * SYSTEM_TIME_TICKS_PER_MS)
 #define STATS_FETCH_RETRY_INTERVAL (2 * TIME_SECOND * SYSTEM_TIME_TICKS_PER_MS)
 
@@ -55,6 +56,21 @@ struct RaidsStatsReply
   s32 Values[STATS_PAGE_SIZE];
 };
 
+struct RaidsStatReadState
+{
+  long LastSend;
+  struct RaidsStatsRequest Request;
+  struct RaidsStatsReply Reply;
+  s32 Values[RAIDS_MAX_STATS];
+  char MapFilename[64];
+  char StorageKeys[RAIDS_MAX_STATS][RAIDS_STAT_KEY_SIZE];
+  u8 Count;
+  u8 LoadedCount;
+  u8 Active;
+  u8 Pending;
+  u8 DiscardReply;
+};
+
 struct RaidsStatState
 {
   s32 InitialValue;
@@ -80,6 +96,7 @@ struct RaidsStatState statsState[RAIDS_MAX_STATS];
 struct RaidsStatPendingUpdate statsPendingUpdates[STATS_MAX_PENDING_UPDATES];
 struct RaidsStatsRequest statsRequest;
 struct RaidsStatsReply statsReply;
+struct RaidsStatReadState statsReadState;
 long statsLastSend;
 int statsPendingUpdateCount;
 int statsFetching;
@@ -135,19 +152,70 @@ int statsGetValue(int statIdx, s32* value, s32* initialValue)
 //--------------------------------------------------------------------------
 int statsHasPendingLoad(void)
 {
-  return statsFetching || statsPendingUpdateCount > 0;
+  return statsFetching || statsPendingUpdateCount > 0 || statsReadState.Pending;
 }
 
 //--------------------------------------------------------------------------
-int statsSendRequest(void)
+int statsRequestMapValues(const char* mapFilename, const char* storageKeys[], int count)
 {
-  statsLastSend = timerGetSystemTime();
+  if (!mapFilename || !mapFilename[0] || !storageKeys || count <= 0 || count > RAIDS_MAX_STATS) return 0;
+
+  // copy the selection so callers can release or replace their metadata buffer
+  safe_strcpy(statsReadState.MapFilename, mapFilename, sizeof(statsReadState.MapFilename));
+  int i;
+  for (i = 0; i < count; ++i) {
+    safe_strcpy(statsReadState.StorageKeys[i], storageKeys[i], RAIDS_STAT_KEY_SIZE);
+  }
+
+  statsReadState.Count = count;
+  statsReadState.LoadedCount = 0;
+  statsReadState.Active = 1;
+
+  // drain an older request without applying its values to the new selection
+  statsReadState.DiscardReply = statsReadState.Pending;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int statsGetMapValue(int statIdx, s32* value)
+{
+  if (!value || !statsReadState.Active || statIdx < 0 || statIdx >= statsReadState.Count) return 0;
+
+  // include unsaved changes when browsing the loaded map
+  if (MapConfig.State && MapConfig.State->CurrentMapDef
+      && strcmp(statsReadState.MapFilename, MapConfig.State->CurrentMapDef->Filename) == 0) {
+    int i;
+    for (i = 0; i < mapStatCount && i < RAIDS_MAX_STATS; ++i) {
+      if (strcmp(statsReadState.StorageKeys[statIdx], mapStatDefs[i].StorageKey) == 0) {
+        return statsGetValue(i, value, NULL);
+      }
+    }
+
+    return 0;
+  }
+
+  if (statIdx >= statsReadState.LoadedCount) return 0;
+
+  *value = statsReadState.Values[statIdx];
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+void statsCancelMapValues(void)
+{
+  // keep pending replies alive until they arrive and the map can safely unload
+  statsReadState.Active = 0;
+}
+
+//--------------------------------------------------------------------------
+int statsSendRequest(struct RaidsStatsRequest* request)
+{
   void* connection = netGetLobbyServerConnection();
   if (!connection) return 0;
 
-  int size = offsetof(struct RaidsStatsRequest, Stats) + statsRequest.Count * sizeof(struct RaidsStatUpdate);
+  int size = offsetof(struct RaidsStatsRequest, Stats) + request->Count * sizeof(struct RaidsStatUpdate);
   return netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX,
-    CUSTOM_MSG_ID_RAIDS_SYNC_STATS, size, &statsRequest) == 0;
+    CUSTOM_MSG_ID_RAIDS_SYNC_STATS, size, request) == 0;
 }
 
 //--------------------------------------------------------------------------
@@ -178,7 +246,8 @@ void statsSendPage(int offset, int write)
     statsRequest.Stats[i].Value = statsState[offset + i].Value;
     safe_strcpy(statsRequest.Stats[i].StorageKey, mapStatDefs[offset + i].StorageKey, RAIDS_STAT_KEY_SIZE);
   }
-  if (!statsSendRequest()) return;
+  statsLastSend = timerGetSystemTime();
+  if (!statsSendRequest(&statsRequest)) return;
 
   if (write) {
     // reliable ordered delivery carries absolute values; application-level retries are unnecessary
@@ -192,8 +261,65 @@ void statsSendPage(int offset, int write)
 }
 
 //--------------------------------------------------------------------------
+void statsTickMapRead(void)
+{
+  struct RaidsStatReadState* state = &statsReadState;
+  struct RaidsStatsRequest* request = &state->Request;
+  struct RaidsStatsReply* reply = &state->Reply;
+  long now = timerGetSystemTime();
+
+  // finish outstanding reads even after cancellation, before allowing a map hop
+  if (state->Pending) {
+    if (reply->RequestId == request->RequestId
+        && reply->Offset == request->Offset && reply->Count == request->Count) {
+      // cancelled or replaced selections still consume their outstanding reply
+      if (!state->DiscardReply && state->Active && strcmp(request->MapFilename, state->MapFilename) == 0
+          && request->Offset == state->LoadedCount && request->Offset + request->Count <= state->Count) {
+        memcpy(&state->Values[request->Offset], reply->Values, request->Count * sizeof(s32));
+        state->LoadedCount += request->Count;
+      }
+
+      state->Pending = 0;
+      state->DiscardReply = 0;
+    } else if (now - state->LastSend >= STATS_FETCH_RETRY_INTERVAL) {
+      // retry the same page without changing its request id
+      state->LastSend = now;
+      statsSendRequest(request);
+    }
+
+    if (state->Pending) return;
+  }
+
+  // allow replies to finish during a hop, but do not start another page
+  if (!state->Active || !MapConfig.State || hasPendingWorldHop() || !bankGetHasAccount()
+      || state->LoadedCount >= state->Count) return;
+
+  // the loaded map is read directly by statsGetMapValue
+  if (MapConfig.State->CurrentMapDef
+      && strcmp(state->MapFilename, MapConfig.State->CurrentMapDef->Filename) == 0) return;
+
+  request->ReplyAddress = (u32)reply;
+  ++request->RequestId;
+  request->Offset = state->LoadedCount;
+  request->Count = state->Count - request->Offset;
+  if (request->Count > STATS_PAGE_SIZE) request->Count = STATS_PAGE_SIZE;
+
+  safe_strcpy(request->MapFilename, state->MapFilename, sizeof(request->MapFilename));
+  int i;
+  for (i = 0; i < request->Count; ++i) {
+    safe_strcpy(request->Stats[i].StorageKey, state->StorageKeys[request->Offset + i], RAIDS_STAT_KEY_SIZE);
+  }
+
+  state->LastSend = now;
+  state->Pending = statsSendRequest(request);
+}
+
+//--------------------------------------------------------------------------
 void statsTick(void)
 {
+  // browsing must also work on maps with no stat definitions of their own
+  statsTickMapRead();
+
   if (mapStatCount <= 0 || mapStatCount > RAIDS_MAX_STATS || !MapConfig.State || !MapConfig.State->CurrentMapDef) return;
 
   // the patch may select the destination map before this overlay unloads
@@ -228,7 +354,10 @@ void statsTick(void)
   long now = timerGetSystemTime();
   if (statsFetching) {
     // fetches are read-only, so retrying a delayed reply cannot restore an old value
-    if (now - statsLastSend >= STATS_FETCH_RETRY_INTERVAL) statsSendRequest();
+    if (now - statsLastSend >= STATS_FETCH_RETRY_INTERVAL) {
+      statsLastSend = now;
+      statsSendRequest(&statsRequest);
+    }
     return;
   }
 
@@ -252,7 +381,9 @@ void statsInit(void)
   memset(statsPendingUpdates, 0, sizeof(statsPendingUpdates));
   memset(&statsRequest, 0, sizeof(statsRequest));
   memset(&statsReply, 0, sizeof(statsReply));
+  memset(&statsReadState, 0, sizeof(statsReadState));
   statsRequest.RequestId = (u32)(timerGetSystemTime() / SYSTEM_TIME_TICKS_PER_MS);
+  statsReadState.Request.RequestId = statsRequest.RequestId;
   statsLastSend = 0;
   statsPendingUpdateCount = 0;
   statsFetching = 0;

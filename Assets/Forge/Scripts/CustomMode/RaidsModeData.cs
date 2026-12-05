@@ -656,17 +656,44 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     {
         ValidateDefinitionLimits();
         var challenges = GetChallenges();
+        var contractRules = GetContractRules();
+        var stats = GetStats().Where(x => x.ShowInPlanetSelect).ToList();
         var mapConfig = FindObjectOfType<MapConfig>();
         var mobys = mapConfig.GetMobys(RCVER.DL);
         var goldBoltCount = mobys.Count(x => x.OClass == GOLDBOLT_OCLASS);
-        var challengesCount = challenges.Count;
-        var baseOffset = writer.BaseStream.Position;
 
+        // Prepare variable-length sections so every offset is known before writing the header.
+        var challengeStrings = challenges.SelectMany(x => new[] { x.Name, x.Description })
+            .Select(EncodeExtraDataString).ToArray();
+        var statStrings = stats.SelectMany(x => new[] { x.Name, x.StorageKey })
+            .Select(EncodeExtraDataString).ToArray();
+        var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled).ToList();
+        byte[] contractData;
+        using (var stream = new MemoryStream())
+        using (var contractWriter = new BinaryWriter(stream))
+        {
+            foreach (var rule in contractRules) rule.Write(contractWriter, enabledMobs, this);
+            contractData = stream.ToArray();
+        }
+
+        // Layout: fixed header, challenge table/strings, aligned contracts, stat table/strings.
+        // All offsets are relative to the start of Raids extra data.
+        const int headerSize = 336; // sizeof(RaidsCustomMapExtraData)
+        var challengeStringsOffset = headerSize + challenges.Count * 2 * sizeof(int);
+        var challengeStringsEnd = challengeStringsOffset + challengeStrings.Sum(x => x.Length);
+        var rulesOffset = (challengeStringsEnd + 3) & ~3;
+        var statsOffset = rulesOffset + contractData.Length;
+        var statStringsOffset = statsOffset + stats.Count * 2 * sizeof(ushort);
+        var dataSize = statStringsOffset + statStrings.Sum(x => x.Length);
+        if (dataSize > 2048)
+            throw new InvalidOperationException("Raids map metadata exceeds the 2048-byte runtime buffer.");
+
+        // Fixed header (RaidsCustomMapExtraData).
         writer.Write(RAIDS_VERSION);
         writer.Write((int)MissionType);
         writer.Write(MinLevelRequired);
         writer.Write(goldBoltCount);
-        writer.Write(challengesCount);
+        writer.Write(challenges.Count);
         writer.Write(Cost1Star);
         writer.Write(Cost2Star);
         writer.Write(Cost3Star);
@@ -677,44 +704,37 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         writer.WriteString(BinaryHelper.StrToRatchetStr(mapConfig.MapDescription), 255);
         writer.Write((byte)0);
 
-        var contractHeaderOffset = writer.BaseStream.Position;
-        writer.Write(new byte[4]);
-
-        // prewrite header
-        var offsets = new List<int>();
-        var headerOffset = writer.BaseStream.Position;
-        writer.Write(new byte[8 * challengesCount]);
-
-        if (challenges.Count > 0)
-        {
-            foreach (var challenge in challenges)
-            {
-                offsets.Add((int)(writer.BaseStream.Position - baseOffset));
-                writer.WriteCString(BinaryHelper.StrToRatchetStr(challenge.Name));
-                offsets.Add((int)(writer.BaseStream.Position - baseOffset));
-                writer.WriteCString(BinaryHelper.StrToRatchetStr(challenge.Description));
-            }
-        }
-
-        // align rule tables for direct reads on the EE
-        while ((writer.BaseStream.Position - baseOffset) % 4 != 0) writer.Write((byte)0);
-        var rulesOffset = writer.BaseStream.Position - baseOffset;
-        var contractRules = GetContractRules();
-        var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled).ToList();
-        foreach (var rule in contractRules) rule.Write(writer, enabledMobs, this);
-        var endOffset = writer.BaseStream.Position;
-        if (endOffset - baseOffset > 2048)
-            throw new InvalidOperationException("Raids map metadata exceeds the 2048-byte runtime buffer.");
-        writer.BaseStream.Position = contractHeaderOffset;
         writer.Write(checked((ushort)rulesOffset));
         writer.Write(checked((ushort)contractRules.Count));
+        writer.Write(checked((ushort)statsOffset));
+        writer.Write(checked((ushort)stats.Count));
 
-        // rewrite header
-        writer.BaseStream.Position = headerOffset;
-        foreach (var offset in offsets)
-            writer.Write(offset);
+        // Challenge name/description offsets, followed by their strings.
+        var stringOffset = challengeStringsOffset;
+        foreach (var text in challengeStrings)
+        {
+            writer.Write(stringOffset);
+            stringOffset += text.Length;
+        }
+        foreach (var text in challengeStrings) writer.Write(text);
 
-        writer.BaseStream.Position = endOffset;
+        // Contract rules start on a four-byte boundary for direct reads on the EE.
+        writer.Write(new byte[rulesOffset - challengeStringsEnd]);
+        writer.Write(contractData);
+
+        // Stat name/key offsets, followed by their strings.
+        stringOffset = statStringsOffset;
+        foreach (var text in statStrings)
+        {
+            writer.Write(checked((ushort)stringOffset));
+            stringOffset += text.Length;
+        }
+        foreach (var text in statStrings) writer.Write(text);
+    }
+
+    private static byte[] EncodeExtraDataString(string value)
+    {
+        return Encoding.ASCII.GetBytes((BinaryHelper.StrToRatchetStr(value) ?? string.Empty) + '\0');
     }
 
     public uint GetSubSort()
