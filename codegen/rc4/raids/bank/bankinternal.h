@@ -14,6 +14,10 @@ void bankAccountTick(void);
 void bankAccountInit(void);
 void bankAccountCleanup(void);
 
+// suppress notifications while replaying local rewards after a server claim
+extern int bankProgressionRewardsSuppressed;
+void bankProgressionReward(int kind, u64 amount);
+
 // classes
 extern int bankHasEquippedClassProgress;
 void bankClassesTick(void);

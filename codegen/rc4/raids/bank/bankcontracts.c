@@ -6,10 +6,12 @@
 #include <libdl/time.h>
 #include <libdl/player.h>
 #include <libdl/stdio.h>
+
 #include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
 #include "common.h"
+#include "interop.h"
 #include "menus/rewards.h"
 
 struct RaidsContractRuleUpload
@@ -429,9 +431,17 @@ void bankSelectPendingContracts(int offset)
 }
 
 //--------------------------------------------------------------------------
+void bankProgressionContracts(u32 completed)
+{
+  if (!MapConfig.State || !MapConfig.Functions.ModeProgressionContractsFunc) return;
+  MapConfig.Functions.ModeProgressionContractsFunc(completed);
+}
+
+//--------------------------------------------------------------------------
 int bankOnContractPageRemote(void* connection, void* data)
 {
   RaidsContractPage_t* page = (RaidsContractPage_t*)data;
+  bankProgressionContracts(page->CompletedCount);
   RaidsContractPage_t* current = &bankLocalBank.ContractPage;
   if (page->RequestId != bankContracts.Request.RequestId || page->Count > 3 || page->Difficulty > 4
       || strncmp(page->MapFilename, bankContracts.Request.MapFilename, 64) != 0)
@@ -511,13 +521,15 @@ int bankOnContractPageRemote(void* connection, void* data)
 //--------------------------------------------------------------------------
 int bankOnContractProgressRemote(void* connection, void* data)
 {
-  struct RaidsUpdateContractStatsRequest* msg = data;
+  struct RaidsContractProgressResponse* response = data;
+  struct RaidsUpdateContractStatsRequest* msg = &response->Progress;
+  bankProgressionContracts(response->CompletedCount);
   RaidsContractPage_t* page = &bankLocalBank.ContractPage;
   if (!bankContracts.HasPage || msg->BoardId != page->BoardId || msg->OwnerAccountId != page->OwnerAccountId
       || msg->HostClientId != gameGetHostId() || msg->Sequence < page->Sequence || msg->Count > 3)
-    return sizeof(*msg);
+    return sizeof(*response);
   if (!gameAmIHost() && msg->Sequence == page->Sequence)
-    return sizeof(*msg);
+    return sizeof(*response);
 
   // match entries by uid because the server may have replaced an offer
   page->Sequence = msg->Sequence;
@@ -575,7 +587,7 @@ int bankOnContractProgressRemote(void* connection, void* data)
     bankRequestContractsFromServer();
   }
 
-  return sizeof(*msg);
+  return sizeof(*response);
 }
 
 //--------------------------------------------------------------------------
@@ -592,6 +604,7 @@ int bankOnContractActionRemote(void* connection, void* data)
     if (status->RequestId == bankContracts.StatusRequestId) {
       bankContracts.Status = *status;
       bankContracts.HasStatus = 1;
+      bankProgressionContracts(status->CompletedCount);
     }
     return sizeof(*status);
   }
@@ -640,6 +653,13 @@ int bankOnContractActionRemote(void* connection, void* data)
       }
     }
 
+    // report the confirmed payout separately from already-counted in-flight local earnings
+    RaidsPlayerAccount_t* awarded = &bankLocalBank.Account;
+    bankProgressionReward(RAIDS_PROGRESSION_BOLTS, awarded->Bolts > before->Bolts ? awarded->Bolts - before->Bolts : 0);
+    bankProgressionReward(RAIDS_PROGRESSION_HERO_XP, awarded->Experience > before->Experience ? awarded->Experience - before->Experience : 0);
+    bankProgressionReward(RAIDS_PROGRESSION_DREAD_POINTS, awarded->Dreadpoints > before->Dreadpoints ? awarded->Dreadpoints - before->Dreadpoints : 0);
+    bankProgressionRewardsSuppressed = 1;
+
     // retain combat rewards and spending while the claim was in flight
     u64 dreadpoints = bankLocalBank.Account.Dreadpoints;
     if (local.Experience > before->Experience)
@@ -661,6 +681,7 @@ int bankOnContractActionRemote(void* connection, void* data)
     bankLocalBank.Account.Bolts = bolts < 0 ? 0 : bolts > (u32)-1 ? (u32)-1 : (u32)bolts;
 
     bankLocalBank.Account.EquippedClass = local.EquippedClass;
+    bankProgressionRewardsSuppressed = 0;
 
     bankUpdateLocalState(playerGetFromSlot(0));
     bankRequestEquippedClassProgressFromServer();

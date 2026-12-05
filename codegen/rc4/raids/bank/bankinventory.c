@@ -269,7 +269,7 @@ int bankSellItem(RaidsInventoryItem_t* item)
   bankSendInventoryItemToServer(item, RAIDS_ITEM_UPDATE_SELL);
 
   // apply sell
-  localBank->Account.Bolts += item->Price;
+  bankAddBolts(item->Price);
   memset(item, 0, sizeof(RaidsInventoryItem_t));
 
   return 1;

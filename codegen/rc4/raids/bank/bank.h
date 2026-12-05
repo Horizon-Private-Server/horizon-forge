@@ -488,6 +488,7 @@ typedef struct RaidsContractPage
   u32 OwnerAccountId;
   u32 Sequence; // host progress counter used to discard stale updates
   u32 RequestId; // echoed page request id used to discard stale responses
+  u32 CompletedCount; // this player, independent of the displayed board owner
   u16 PendingCount; // total unclaimed rewards for this player across all maps
   u8 Difficulty;
   u8 Count;
@@ -530,6 +531,12 @@ struct RaidsUpdateContractStatsRequest
   struct RaidsContractProgress Contracts[BANK_MAX_CONTRACTS];
 };
 
+struct RaidsContractProgressResponse
+{
+  struct RaidsUpdateContractStatsRequest Progress;
+  u32 CompletedCount;
+};
+
 struct RaidsActionContractRequest
 {
   u32 ContractUid;
@@ -545,9 +552,10 @@ struct RaidsContractStatusResponse
   u32 ClaimableCount;
   u32 Result;
   u32 ExpiredCount;
+  u32 CompletedCount;
 };
 
-typedef char RaidsContractStatusSizeCheck[sizeof(struct RaidsContractStatusResponse) == 16 ? 1 : -1];
+typedef char RaidsContractStatusSizeCheck[sizeof(struct RaidsContractStatusResponse) == 20 ? 1 : -1];
 typedef char RaidsContractRuleHeaderSizeCheck[sizeof(struct RaidsContractRuleHeader) == 36 ? 1 : -1];
 typedef char RaidsCountContractRuleSizeCheck[sizeof(struct RaidsCountContractRule) == 32 ? 1 : -1];
 typedef char RaidsContractRewardSizeCheck[sizeof(RaidsContractReward_t) == 16 ? 1 : -1];
@@ -556,11 +564,13 @@ typedef char RaidsContractSizeCheck[sizeof(RaidsContract_t) == 96 ? 1 : -1];
 typedef char RaidsContractRuleIndexOffsetCheck[offsetof(RaidsContract_t, RuleIndex) == 8 && sizeof(((RaidsContract_t*)0)->RuleIndex) == 4 ? 1 : -1];
 typedef char RaidsContractDataOffsetCheck[offsetof(RaidsContract_t, Kill) == 28 && offsetof(RaidsContract_t, Task) == 28 && offsetof(RaidsContract_t, Completion) == 28 ? 1 : -1];
 typedef char RaidsContractNameOffsetCheck[offsetof(RaidsContract_t, Name) == 64 ? 1 : -1];
-typedef char RaidsContractPageSizeCheck[sizeof(RaidsContractPage_t) == 404 ? 1 : -1];
+typedef char RaidsContractPageSizeCheck[sizeof(RaidsContractPage_t) == 408 ? 1 : -1];
+typedef char RaidsContractPageCompletedCountOffsetCheck[offsetof(RaidsContractPage_t, CompletedCount) == 16 ? 1 : -1];
 typedef char RaidsContractRequestSizeCheck[sizeof(struct RaidsGetContractsRequest) == 80 ? 1 : -1];
 typedef char RaidsContractProgressEntrySizeCheck[sizeof(struct RaidsContractProgress) == 12 ? 1 : -1];
 typedef char RaidsContractProgressDataOffsetCheck[offsetof(struct RaidsContractProgress, Count) == 4 && offsetof(struct RaidsContractProgress, CompletedTimeMs) == 4 ? 1 : -1];
 typedef char RaidsContractProgressSizeCheck[sizeof(struct RaidsUpdateContractStatsRequest) == 56 ? 1 : -1];
+typedef char RaidsContractProgressResponseSizeCheck[sizeof(struct RaidsContractProgressResponse) == 60 ? 1 : -1];
 typedef char RaidsContractActionSizeCheck[sizeof(struct RaidsActionContractRequest) == 20 ? 1 : -1];
 
 // map progression

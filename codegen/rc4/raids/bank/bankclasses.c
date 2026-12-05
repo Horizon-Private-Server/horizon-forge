@@ -5,11 +5,13 @@
 #include <libdl/stdio.h>
 #include <libdl/string.h>
 #include <libdl/utils.h>
+
 #include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
 #include "classes/skills.h"
 #include "common.h"
+#include "interop.h"
 
 #define BANK_TEMPORARY_SKILL_BATCH_SIZE          (60)
 
@@ -478,6 +480,7 @@ u64 bankAddDreadpoints(u64 amount, int classType)
   // count the full award before applying the class xp cap
   u64 remaining = (u64)-1 - bankLocalBank.Account.Dreadpoints;
   bankLocalBank.Account.Dreadpoints += amount > remaining ? remaining : amount;
+  bankProgressionReward(RAIDS_PROGRESSION_DREAD_POINTS, amount > remaining ? remaining : amount);
 
   RaidsPlayerClassProgress_t playerClass = { .ClassType = classType };
   u64 xp = bankGetClassXP(classType);

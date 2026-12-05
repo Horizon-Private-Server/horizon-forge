@@ -4,6 +4,7 @@
 #include <libdl/player.h>
 #include <libdl/stdio.h>
 #include <libdl/string.h>
+
 #include "bank/bankinternal.h"
 #include "game.h"
 #include "utils.h"
@@ -11,15 +12,29 @@
 #include "bank/banktitles.h"
 #include "bank/bankconsumables.h"
 #include "stats.h"
+#include "interop.h"
 
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
 int bankHasAccount = 0;
 long bankLastAccountRequestTime = 0;
 int bankAccountSavePending;
+int bankProgressionRewardsSuppressed;
 
 struct {
   u64 Xp;
   int Valid;
 } bankHeroXpNotification;
+
+//--------------------------------------------------------------------------
+void bankProgressionReward(int kind, u64 amount)
+{
+  if (!bankHasAccount || bankProgressionRewardsSuppressed || !amount || !MapConfig.State
+      || !MapConfig.Functions.ModeProgressionRewardFunc) return;
+
+  MapConfig.Functions.ModeProgressionRewardFunc(kind, amount);
+}
 
 //--------------------------------------------------------------------------
 int bankOnSetPlayerAccountRemote(void * connection, void * data)
@@ -137,7 +152,12 @@ void bankRequestAccountReset(void)
 u32 bankGetBolts(void) { return bankLocalBank.Account.Bolts; }
 
 //--------------------------------------------------------------------------
-u32 bankAddBolts(u32 amount) { return bankLocalBank.Account.Bolts += amount; }
+u32 bankAddBolts(u32 amount)
+{
+  bankLocalBank.Account.Bolts += amount;
+  bankProgressionReward(RAIDS_PROGRESSION_BOLTS, amount);
+  return bankLocalBank.Account.Bolts;
+}
 
 //--------------------------------------------------------------------------
 u32 bankSubtractBolts(u32 amount)
@@ -162,6 +182,7 @@ u64 bankAddXP(u64 amount)
 
   // add xp
   bankLocalBank.Account.Experience += amount;
+  bankProgressionReward(RAIDS_PROGRESSION_HERO_XP, amount);
 
   // persist locally earned levels; ticks also observe server rewards
   if (getLevelFromXp(bankLocalBank.Account.Experience) > getLevelFromXp(xp)) bankSendAccountToServer();
@@ -223,6 +244,7 @@ void bankAccountTick(void)
 void bankAccountInit(void)
 {
   bankAccountSavePending = 0;
+  bankProgressionRewardsSuppressed = 0;
   memset(&bankHeroXpNotification, 0, sizeof(bankHeroXpNotification));
   netInstallCustomMsgHandler(CUSTOM_MSG_SET_PLAYER_ACCOUNT, &bankOnSetPlayerAccountRemote);
 }
