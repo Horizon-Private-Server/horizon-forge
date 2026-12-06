@@ -50,7 +50,8 @@ typedef struct RaidsTitleStatus
 char* bankGetTitleName(int title);
 u32 bankGetTitleColor(int title);
 int bankHasTitle(int title);
-int bankTitleAction(int action, u32 argument);
+// purchases validate eligibility and spend locally; pass zero price for equip/status
+int bankTitleAction(int action, u32 argument, u32 price);
 int bankTitleActionPending(void);
 void bankRequestTitleStatus(int title);
 RaidsTitleStatus_t* bankGetTitleStatus(void);

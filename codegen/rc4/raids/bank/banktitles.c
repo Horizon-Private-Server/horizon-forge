@@ -174,6 +174,7 @@ struct RaidsTitleRequest
   u32 RequestId;
   u32 ReplyAddress;
   u32 AccountSize;
+  u32 Bolts;
 };
 
 struct RaidsTitleReply
@@ -186,7 +187,7 @@ struct RaidsTitleReply
   RaidsTitleStatus_t Status;
 };
 
-typedef char RaidsTitleRequestSizeCheck[sizeof(struct RaidsTitleRequest) == 20 ? 1 : -1];
+typedef char RaidsTitleRequestSizeCheck[sizeof(struct RaidsTitleRequest) == 24 ? 1 : -1];
 typedef char RaidsTitleReplySizeCheck[sizeof(struct RaidsTitleReply) == 480 ? 1 : -1];
 typedef char RaidsTitleRequirementStatusSizeCheck[sizeof(RaidsTitleRequirementStatus_t) == 104 && offsetof(RaidsTitleRequirementStatus_t, Description) == 8 ? 1 : -1];
 typedef char RaidsTitleStatusSizeCheck[sizeof(RaidsTitleStatus_t) == 448 && offsetof(RaidsTitleStatus_t, Requirements) == 24 ? 1 : -1];
@@ -201,7 +202,6 @@ struct RaidsTitleReply bankTitleReply;
 RaidsTitleStatus_t bankTitleStatus;
 int bankHasTitleStatus;
 int bankTitlePending;
-u32 bankTitleBoltsBefore;
 long bankTitleLastSend;
 
 //--------------------------------------------------------------------------
@@ -254,14 +254,34 @@ void bankSendTitleAction(void)
 }
 
 //--------------------------------------------------------------------------
-int bankTitleAction(int action, u32 argument)
+int bankTitleAction(int action, u32 argument, u32 price)
 {
   if (!bankGetHasAccount() || bankHasPendingAccountRequest() || bankHasPendingAccountAction() || shouldCloseHubMenu()
       || !netGetLobbyServerConnection()) return 0;
 
-  // save earned bolts before the server charges
+  if (argument >= RAIDS_PLAYER_TITLE_COUNT) return 0;
+  RaidsPlayerAccount_t* account = &bankGetLocalBank()->Account;
+  u32 owned[BANK_TITLE_CAPACITY / 32];
+  memcpy(owned, &account->OwnedTitles, sizeof(owned));
+  if (action == RAIDS_TITLE_BUY) {
+    if (!argument || bankHasTitle(argument) || !bankHasTitleStatus) return 0;
+    u32 eligible[BANK_TITLE_CAPACITY / 32];
+    memcpy(eligible, &bankTitleStatus.EligibleTitles, sizeof(eligible));
+    if (!(eligible[argument / 32] & (1u << (argument % 32)))) return 0;
+    if (account->Bolts < price) return 0;
+  } else if (action == RAIDS_TITLE_EQUIP) {
+    if (!bankHasTitle(argument)) return 0;
+  } else if (action != RAIDS_TITLE_GET_STATUS) {
+    return 0;
+  }
+
   if (action != RAIDS_TITLE_GET_STATUS) bankSendAccountToServer();
-  bankTitleBoltsBefore = bankGetBolts();
+  if (action == RAIDS_TITLE_BUY) {
+    bankSubtractBolts(price);
+    owned[argument / 32] |= 1u << (argument % 32);
+    memcpy(&account->OwnedTitles, owned, sizeof(owned));
+  }
+  if (action != RAIDS_TITLE_GET_STATUS) account->EquippedTitle = argument;
   memset(&bankTitleReply, 0, sizeof(bankTitleReply));
 
   // retain the same request id on retries
@@ -273,7 +293,9 @@ int bankTitleAction(int action, u32 argument)
   if (!bankTitleRequest.RequestId) bankTitleRequest.RequestId = 1;
   bankTitleRequest.ReplyAddress = (u32)&bankTitleReply;
   bankTitleRequest.AccountSize = sizeof(RaidsPlayerAccount_t);
+  bankTitleRequest.Bolts = account->Bolts;
   bankTitlePending = 1;
+  if (action != RAIDS_TITLE_GET_STATUS) bankSendAccountToServer();
   bankSendTitleAction();
   return 1;
 }
@@ -282,7 +304,7 @@ int bankTitleAction(int action, u32 argument)
 void bankRequestTitleStatus(int title)
 {
   if (title < 0 || title >= RAIDS_PLAYER_TITLE_COUNT) return;
-  bankTitleAction(RAIDS_TITLE_GET_STATUS, title);
+  bankTitleAction(RAIDS_TITLE_GET_STATUS, title, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -293,11 +315,6 @@ void bankTitlesTick(void)
   if (bankTitlePending && bankTitleReply.RequestId == bankTitleRequest.RequestId) {
     RaidsPlayerAccount_t* account = &bankGetLocalBank()->Account;
 
-    // retain bolts earned while the purchase was pending
-    if (bankTitleRequest.Action != RAIDS_TITLE_GET_STATUS) {
-      s64 bolts = (s64)bankTitleReply.Bolts + (s64)account->Bolts - bankTitleBoltsBefore;
-      account->Bolts = bolts < 0 ? 0 : bolts > (u32)-1 ? (u32)-1 : (u32)bolts;
-    }
     account->OwnedTitles = bankTitleReply.OwnedTitles;
     account->EquippedTitle = bankTitleReply.EquippedTitle;
     bankTitleStatus = bankTitleReply.Status;
@@ -325,6 +342,5 @@ void bankTitlesInit(void)
   memset(&bankTitleStatus, 0, sizeof(bankTitleStatus));
   bankHasTitleStatus = 0;
   bankTitlePending = 0;
-  bankTitleBoltsBefore = 0;
   bankTitleLastSend = 0;
 }

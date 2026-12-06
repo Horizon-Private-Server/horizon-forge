@@ -27,6 +27,8 @@ struct RaidsConsumableRequest
   u32 RequestId;
   u32 ReplyAddress;
   u32 AccountSize;
+  u32 Bolts;
+  u32 Count;
 };
 
 struct RaidsConsumableReply
@@ -38,7 +40,7 @@ struct RaidsConsumableReply
   u32 Counts[RAIDS_CONSUMABLE_COUNT];
 };
 
-typedef char RaidsConsumableRequestSizeCheck[sizeof(struct RaidsConsumableRequest) == 20 ? 1 : -1];
+typedef char RaidsConsumableRequestSizeCheck[sizeof(struct RaidsConsumableRequest) == 28 ? 1 : -1];
 typedef char RaidsConsumableReplySizeCheck[sizeof(struct RaidsConsumableReply) == (4 + 2 * RAIDS_CONSUMABLE_COUNT) * sizeof(u32) ? 1 : -1];
 typedef char RaidsConsumableReplyPayloadSizeCheck[sizeof(struct RaidsConsumableReply) <= 504 ? 1 : -1];
 
@@ -57,7 +59,6 @@ int bankHasConsumableTimers;
 int bankHasConsumables;
 int bankConsumablePending;
 u32 bankConsumableCounts[RAIDS_CONSUMABLE_COUNT];
-u32 bankConsumableBoltsBefore;
 long bankConsumableLastSend;
 long bankConsumableLastTick;
 u32 bankConsumablePendingElapsedMs;
@@ -145,15 +146,30 @@ void bankSendConsumableAction(void)
 }
 
 //--------------------------------------------------------------------------
-int bankConsumableAction(int action, u32 argument)
+int bankConsumableAction(int action, u32 argument, u32 price)
 {
   if (!bankGetHasAccount() || bankHasPendingAccountRequest() || bankHasPendingAccountAction()
       || !netGetLobbyServerConnection()) return 0;
   if (action != RAIDS_CONSUMABLE_GET_STATUS && (shouldCloseHubMenu() || !bankHasConsumableTimers)) return 0;
 
+  RaidsPlayerAccount_t* account = &bankGetLocalBank()->Account;
+  int type = bankGetConsumableType(argument);
+  if (action == RAIDS_CONSUMABLE_BUY) {
+    if (type < 0 || type == RAIDS_CONSUMABLE_DOUBLE_XP) return 0;
+    if (!bankHasConsumables || !price || account->Bolts < price) return 0;
+    if (bankConsumableCounts[type] == (u32)-1) return 0;
+  } else if (action == RAIDS_CONSUMABLE_ACTIVATE) {
+    if (!bankCanConsume(argument)) return 0;
+  } else if (action != RAIDS_CONSUMABLE_GET_STATUS) {
+    return 0;
+  }
+
   // account snapshots carry the wallet, never the effect timers
   if (action != RAIDS_CONSUMABLE_GET_STATUS) bankSendAccountToServer();
-  bankConsumableBoltsBefore = bankGetBolts();
+  if (action == RAIDS_CONSUMABLE_BUY) {
+    bankSubtractBolts(price);
+    ++bankConsumableCounts[type];
+  }
   memset(&bankConsumableReply, 0, sizeof(bankConsumableReply));
 
   u32 previousId = bankConsumableRequest.RequestId;
@@ -164,8 +180,11 @@ int bankConsumableAction(int action, u32 argument)
   if (!bankConsumableRequest.RequestId) bankConsumableRequest.RequestId = 1;
   bankConsumableRequest.ReplyAddress = (u32)&bankConsumableReply;
   bankConsumableRequest.AccountSize = sizeof(RaidsPlayerAccount_t);
+  bankConsumableRequest.Bolts = account->Bolts;
+  bankConsumableRequest.Count = type >= 0 ? bankConsumableCounts[type] : 0;
   bankConsumablePendingElapsedMs = 0;
   bankConsumablePending = 1;
+  if (action == RAIDS_CONSUMABLE_BUY) bankSendAccountToServer();
   bankSendConsumableAction();
   return 1;
 }
@@ -174,7 +193,7 @@ int bankConsumableAction(int action, u32 argument)
 void bankRequestConsumables(void)
 {
   bankHasConsumables = 0;
-  bankConsumableAction(RAIDS_CONSUMABLE_GET_STATUS, 0);
+  bankConsumableAction(RAIDS_CONSUMABLE_GET_STATUS, 0, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -221,13 +240,8 @@ void bankConsumablesTick(void)
     }
   }
 
-  // apply confirmed quantities and purchases independently of account sync
+  // replies update quantities and timers without replacing the locally managed wallet
   if (bankConsumablePending && bankConsumableReply.RequestId == bankConsumableRequest.RequestId) {
-    if (bankConsumableRequest.Action != RAIDS_CONSUMABLE_GET_STATUS) {
-      RaidsPlayerAccount_t* account = &bankGetLocalBank()->Account;
-      s64 bolts = (s64)bankConsumableReply.Bolts + (s64)account->Bolts - bankConsumableBoltsBefore;
-      account->Bolts = bolts < 0 ? 0 : bolts > (u32)-1 ? (u32)-1 : (u32)bolts;
-    }
     bankMergeConsumables(&bankConsumableReply.Consumables);
     memcpy(bankConsumableCounts, bankConsumableReply.Counts, sizeof(bankConsumableCounts));
     bankHasConsumables = 1;
@@ -240,7 +254,7 @@ void bankConsumablesTick(void)
   }
 
   if ((!bankHasConsumableTimers || !bankHasConsumables) && !bankConsumablePending)
-    bankConsumableAction(RAIDS_CONSUMABLE_GET_STATUS, 0);
+    bankConsumableAction(RAIDS_CONSUMABLE_GET_STATUS, 0, 0);
   if (bankConsumablePending && timerGetSystemTime() - bankConsumableLastSend >= 2 * TIME_SECOND * SYSTEM_TIME_TICKS_PER_MS)
     bankSendConsumableAction();
 }
@@ -255,7 +269,6 @@ void bankConsumablesInit(void)
   bankHasConsumableTimers = 0;
   bankHasConsumables = 0;
   bankConsumablePending = 0;
-  bankConsumableBoltsBefore = 0;
   bankConsumableLastSend = 0;
   bankConsumableLastTick = 0;
   bankConsumablePendingElapsedMs = 0;

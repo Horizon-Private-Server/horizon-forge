@@ -1011,7 +1011,7 @@ void inventoryHandleInput(void)
     } else if (padGetButtonDown(0, PAD_CROSS) > 0) {
       inventoryDrawState.ShowConsumeDialog = 0;
       int type = inventoryConsumeItem.MiscData.Type;
-      if (!bankCanConsume(type) || !bankConsumableAction(RAIDS_CONSUMABLE_ACTIVATE, type))
+      if (!bankCanConsume(type) || !bankConsumableAction(RAIDS_CONSUMABLE_ACTIVATE, type, 0))
         uiPlaySound(UI_SOUND_ID_REJECT, 0);
     }
     return;

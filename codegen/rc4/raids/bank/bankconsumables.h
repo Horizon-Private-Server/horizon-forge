@@ -38,7 +38,8 @@ u32 bankGetConsumableCount(int type);
 int bankCanConsume(int type);
 int bankGetHasConsumables(void);
 int bankConsumableActionPending(void);
-int bankConsumableAction(int action, u32 argument);
+// purchases validate and spend locally using the catalog price; pass zero for other actions
+int bankConsumableAction(int action, u32 argument, u32 price);
 void bankRequestConsumables(void);
 void bankConsumablesTick(void);
 void bankConsumablesInit(void);
