@@ -15,6 +15,24 @@
 #include "classes/skills.h"
 #include "common.h"
 
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
+#define BANK_JUMP_ATTACK_MAX_STEPS (4)
+
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+struct BankJumpAttackState
+{
+  Player* Player;
+  float Remainder;
+  int LastStateTimer;
+};
+
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
 u32 bankPaintColors[] = {
   0x00FFFFFF,         // white
   0x00FF6000,         // blue
@@ -28,6 +46,11 @@ u32 bankPaintColors[] = {
   0x0000FF9C,         // olive
   0x006000FF,         // maroon
 };
+
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+struct BankJumpAttackState bankJumpAttackStates[GAME_MAX_PLAYERS];
 
 struct {
   u64 XpBits;
@@ -203,15 +226,145 @@ float bankGetGadgetRefireRate(int gadgetId, int speedModCount)
 {
   float baseDelay = ((float (*)(int))0x00627768)(gadgetId);
 
+  // the mine launcher weapon update uses this field directly as a delay
+  if (gadgetId == WEAPON_ID_MINE_LAUNCHER)
+    baseDelay = weaponGetDef(gadgetId, 0)->shotsPerSec1;
+
   // clamp to max 15
   speedModCount = MIN(15, speedModCount);
 
   // add gadget cases to override speed-mod curves; delays are in seconds
   switch (gadgetId)
   {
+    case WEAPON_ID_FLAIL:
+      // +2.5% per speed mod
+      return baseDelay / (1.0f + 0.025f * speedModCount);
     default:
       return baseDelay - (baseDelay / 20.0f) * speedModCount;
   }
+}
+
+//--------------------------------------------------------------------------
+float bankGetGadgetBoxRefireRate(GadgetBox* gadgetBox, int gadgetId)
+{
+  int speedModCount = bankGetAlphaModCount(gadgetBox, gadgetId, ALPHA_MOD_SPEED);
+  return bankGetGadgetRefireRate(gadgetId, speedModCount);
+}
+
+//--------------------------------------------------------------------------
+float bankGetPlayerGadgetRefireRate(Player* player, int gadgetId)
+{
+  return bankGetGadgetBoxRefireRate(player ? player->GadgetBox : NULL, gadgetId);
+}
+
+//--------------------------------------------------------------------------
+float bankGetEquippedGadgetRefireRate(Player* player)
+{
+  // the equip routine has already assigned slot 0, even when switching to the wrench
+  return bankGetPlayerGadgetRefireRate(player, player->Gadgets[0].id);
+}
+
+//--------------------------------------------------------------------------
+float bankGetB6RefireRate(Player* player)
+{
+  return bankGetPlayerGadgetRefireRate(player, WEAPON_ID_B6);
+}
+
+//--------------------------------------------------------------------------
+float bankGetArbiterRefireRate(Player* player)
+{
+  return bankGetPlayerGadgetRefireRate(player, WEAPON_ID_ARBITER);
+}
+
+//--------------------------------------------------------------------------
+float bankGetEmpRefireRate(Player* player)
+{
+  return bankGetPlayerGadgetRefireRate(player, WEAPON_ID_EMP);
+}
+
+//--------------------------------------------------------------------------
+float bankGetFlailAnimationSpeed(GadgetBox* gadgetBox, int gadgetId)
+{
+  float baseDelay = ((float (*)(int))0x00627768)(gadgetId);
+
+  // convert the shared delay curve to a multiplier for the native animation target
+  return baseDelay / bankGetGadgetBoxRefireRate(gadgetBox, gadgetId);
+}
+
+//--------------------------------------------------------------------------
+int bankIsFlailJumpAttack(Player* player)
+{
+  if (!MapConfig.State) return 0;
+  if (!bankGetHasEquippedInventory()) return 0;
+  if (!player->IsLocal) return 0;
+
+  return player->PlayerState == PLAYER_STATE_JUMP_ATTACK && player->WeaponHeldId == WEAPON_ID_FLAIL;
+}
+
+//--------------------------------------------------------------------------
+void bankStepFlailJumpAttack(Player* player)
+{
+  // sync the previous movement step before evaluating the next animation pose
+  ((void (*)(Player*))0x005D6210)(player);
+
+  // advance only attack clocks; other player timers still run once per game frame
+  ++player->timers.state;
+  ++player->timers.stateType;
+  ++player->timers.subState;
+  ++player->timers.animState;
+
+  ((void (*)(Player*))0x005F0D20)(player); // animation
+  ((void (*)(Player*))0x005E3CA0)(player); // behavior, movement and collision
+  if (!bankIsFlailJumpAttack(player)) return;
+
+  ((void (*)(Player*))0x005D9F28)(player); // surface contacts and hazard transitions
+  if (!bankIsFlailJumpAttack(player)) return;
+
+  // native ledge update takes position, rotation and ledge state at these player offsets
+  ((u64 (*)(Player*, void*, void*, void*))0x005DA5F0)(player,
+    (u8*)player + 0xA0, (u8*)player + 0xB0, (u8*)player + 0x768);
+  if (!bankIsFlailJumpAttack(player)) return;
+
+  // retain native landing prediction, animation holds and attack completion
+  ((void (*)(Player*))0x006066B8)(player);
+}
+
+//--------------------------------------------------------------------------
+void bankUpdateFlailJumpAttack(Player* player)
+{
+  // the normal animation and movement step has already run before this call site
+  ((void (*)(Player*))0x006066B8)(player);
+
+  int pIdx = player->PlayerId;
+  if (pIdx < 0 || pIdx >= GAME_MAX_PLAYERS) return;
+
+  struct BankJumpAttackState* state = &bankJumpAttackStates[pIdx];
+  if (!bankIsFlailJumpAttack(player)) {
+    memset(state, 0, sizeof(*state));
+    return;
+  }
+
+  if (state->Player != player || player->timers.state <= state->LastStateTimer)
+    state->Remainder = 0;
+  state->Player = player;
+
+  float speed = bankGetFlailAnimationSpeed(player->GadgetBox, WEAPON_ID_FLAIL);
+  if (!(speed > 1)) {
+    state->Remainder = 0;
+  } else {
+    // add whole native steps without scaling velocity or replaying the network update
+    state->Remainder += MIN(speed, BANK_JUMP_ATTACK_MAX_STEPS) - 1;
+    while (state->Remainder >= 1) {
+      state->Remainder -= 1;
+      bankStepFlailJumpAttack(player);
+      if (!bankIsFlailJumpAttack(player)) {
+        memset(state, 0, sizeof(*state));
+        return;
+      }
+    }
+  }
+
+  state->LastStateTimer = player->timers.state;
 }
 
 //--------------------------------------------------------------------------
@@ -581,6 +734,7 @@ void bankWeaponsInit(void)
 
   memset(&bankWeaponProgressCache, 0, sizeof(bankWeaponProgressCache));
   memset(&bankWeaponXpNotification, 0, sizeof(bankWeaponXpNotification));
+  memset(bankJumpAttackStates, 0, sizeof(bankJumpAttackStates));
 
   // hooks
   POKE_U32(0x005DDF98, 0); // disable player ambient color affecting child mobys
@@ -594,8 +748,36 @@ void bankWeaponsInit(void)
 
   // pass the speed-mod count in s1 as a1; keep native vipers frame rounding
   HOOK_JAL_OP(0x0060F780, &bankGetGadgetRefireRate, 0x0220282D);
+  POKE_U32(0x0060F77C, 0); // preserve gadget id; the native base-delay getter handles the alias
   POKE_U32(0x0060F810, 0); // skip native vipers speed-mod reduction
   POKE_U32(0x0060F8A4, 0); // skip native speed-mod reduction for other gadgets
+
+  // weapon mobys maintain their own cooldowns; pass their owning player
+  HOOK_JAL_OP(0x003F22D8, &bankGetB6RefireRate, 0x0220202D); // move a0, s1
+  HOOK_JAL_OP(0x004051D8, &bankGetArbiterRefireRate, 0x0220202D); // move a0, s1
+  HOOK_JAL_OP(0x00430D8C, &bankGetEmpRefireRate, 0x8E040030); // lw a0, 0x30(s0)
+
+  // restore the same cooldown after equipping either weapon moby
+  HOOK_JAL_OP(0x005DD924, &bankGetEquippedGadgetRefireRate, 0x0240202D); // move a0, s2
+  HOOK_JAL_OP(0x005DD944, &bankGetEquippedGadgetRefireRate, 0x0240202D); // move a0, s2
+  HOOK_JAL_OP(0x005DDB64, &bankGetEquippedGadgetRefireRate, 0x0240202D); // move a0, s2
+  HOOK_JAL_OP(0x005DDB84, &bankGetEquippedGadgetRefireRate, 0x0240202D); // move a0, s2
+
+  // mine reloads bypass the native refire getter; retain the doubled delay after detonation
+  HOOK_JAL(0x004290D4, &bankGetGadgetBoxRefireRate);
+  POKE_U32(0x004290DC, 0x1000000C); // branch to the delay doubling at 0x00429110
+  POKE_U32(0x004290E0, 0x46000506); // mov.s f20, f0
+  HOOK_JAL(0x0042A5E4, &bankGetGadgetBoxRefireRate);
+  POKE_U32(0x0042A5EC, 0x1000000C); // branch to the reload timers at 0x0042A620
+  POKE_U32(0x0042A5F0, 0x46000506); // mov.s f20, f0
+
+  // flail attacks scale animation speed instead of using the firing cooldown
+  HOOK_JAL_OP(0x0060084C, &bankGetFlailAnimationSpeed, 0);
+  POKE_U32(0x00600854, 0x1000000B); // branch to the animation-target multiply at 0x00600884
+  POKE_U32(0x00600858, 0); // skip the native speed-mod multiplier
+
+  // add complete local jump-attack steps after the native state controller
+  HOOK_JAL(0x0060E670, &bankUpdateFlailJumpAttack);
 
   HOOK_JAL_OP(0x003C9AD0, &bankGetMineLauncherNapalmDamage, 0x0280202D);
   POKE_U32(0x003C9AD8, 0x7A440010); POKE_U32(0x003C9ADC, 0x46000306);
