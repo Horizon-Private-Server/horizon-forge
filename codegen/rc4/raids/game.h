@@ -359,6 +359,8 @@ struct RaidsMapConfig
   struct BankVTable* BankVTable;
   struct RaidsMapData* MapData;
   int ClassXpRewards[RAIDS_DIFFICULTY_COUNT];
+  float MobBoltsMultiplier;
+  float MobXpMultiplier;
 
   struct RaidsPartyScaling PartyScaling;
   struct RaidsInteropTable Functions;

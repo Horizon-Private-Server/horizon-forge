@@ -47,6 +47,10 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public int Cost3Star = 0;
     public int Cost4Star = 0;
     public int Cost5Star = 0;
+    [Min(0), Tooltip("Multiplier for bolt rewards from all mobs on this map.")]
+    public float MobBoltsMultiplier = 1;
+    [Min(0), Tooltip("Multiplier for hero and weapon XP rewards from all mobs on this map.")]
+    public float MobXpMultiplier = 1;
     [HideInInspector] public RaidsDifficultyValues<Int32Override> ClassXpOverrides = new RaidsDifficultyValues<Int32Override>();
     [HideInInspector] public RaidsPartyScaling PartyScaling = new RaidsPartyScaling();
 
@@ -108,6 +112,11 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
     private void ValidateDefinitionLimits()
     {
+        if (float.IsNaN(MobBoltsMultiplier) || float.IsInfinity(MobBoltsMultiplier) || MobBoltsMultiplier < 0)
+            throw new InvalidOperationException("Mob bolts multiplier must be finite and nonnegative.");
+        if (float.IsNaN(MobXpMultiplier) || float.IsInfinity(MobXpMultiplier) || MobXpMultiplier < 0)
+            throw new InvalidOperationException("Mob XP multiplier must be finite and nonnegative.");
+
         var stats = GetStats();
         if (stats.Count > RaidsStatDef.MaxStats)
             throw new InvalidOperationException($"Raids supports at most {RaidsStatDef.MaxStats} stat definitions.");
@@ -642,6 +651,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("//--------------------------------------------------------------------------\r\nvoid configInit(void)\r\n{\r\n  MapConfig.MobSpawnParams = mobSpawnParams;\r\n  MapConfig.MobSpawnParamsCount = COUNT_OF(mobSpawnParams);\r\n  MapConfig.TrackWhitelist = musicTrackWhitelist;\r\n  MapConfig.TrackWhitelistCount = musicTrackWhitelistCount;\r\n  MapConfig.TrackWhitelistEnabled = musicTrackWhitelistEnabled;\r\n");
         for (var difficulty = 0; difficulty < 5; ++difficulty)
             sb.AppendLine($"  MapConfig.ClassXpRewards[{difficulty}] = {GetClassXpReward(difficulty)};");
+        sb.AppendLine($"  MapConfig.MobBoltsMultiplier = {MobBoltsMultiplier.ToInvariantCulture("R")};");
+        sb.AppendLine($"  MapConfig.MobXpMultiplier = {MobXpMultiplier.ToInvariantCulture("R")};");
         sb.AppendLine($"  MapConfig.PartyScaling.Ramp = {PartyScaling.Ramp.ToInvariantCulture()};");
         sb.AppendLine($"  MapConfig.PartyScaling.Count = {PartyScaling.Count.ToInvariantCulture()};");
         sb.AppendLine($"  MapConfig.PartyScaling.Rate = {PartyScaling.Rate.ToInvariantCulture()};");
