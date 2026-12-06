@@ -1,5 +1,6 @@
 #include <libdl/game.h>
 #include <libdl/gamesettings.h>
+#include <libdl/math.h>
 #include <libdl/net.h>
 #include <libdl/player.h>
 #include <libdl/stdio.h>
@@ -163,10 +164,9 @@ u32 bankGetBolts(void)
 //--------------------------------------------------------------------------
 u32 bankAddBolts(u32 amount)
 {
-  u32 remaining = (u32)-1 - bankLocalBank.Account.Bolts;
-  if (amount > remaining) amount = remaining;
-  bankLocalBank.Account.Bolts += amount;
-  bankProgressionReward(RAIDS_PROGRESSION_BOLTS, amount);
+  u32 boltsBefore = bankLocalBank.Account.Bolts;
+  bankLocalBank.Account.Bolts = safeAddU32(bankLocalBank.Account.Bolts, amount);
+  bankProgressionReward(RAIDS_PROGRESSION_BOLTS_EARNED, bankLocalBank.Account.Bolts - boltsBefore);
   return bankLocalBank.Account.Bolts;
 }
 
@@ -177,7 +177,14 @@ int bankSpendBolts(u32 amount)
   if (amount > bankGetBolts()) return 0;
 
   bankLocalBank.Account.Bolts -= amount;
+  bankProgressionReward(RAIDS_PROGRESSION_BOLTS_SPENT, amount);
   return 1;
+}
+
+//--------------------------------------------------------------------------
+void bankRecordWeaponUpgrade(int successful)
+{
+  bankProgressionReward(successful ? RAIDS_PROGRESSION_UPGRADE_SUCCESS : RAIDS_PROGRESSION_UPGRADE_FAILED, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -212,8 +219,8 @@ u64 bankAddXP(u64 amount)
   u64 xp = bankGetXP();
 
   // add xp
-  bankLocalBank.Account.Experience += amount;
-  bankProgressionReward(RAIDS_PROGRESSION_HERO_XP, amount);
+  bankLocalBank.Account.Experience = safeAddU64(xp, amount);
+  bankProgressionReward(RAIDS_PROGRESSION_HERO_XP, bankLocalBank.Account.Experience - xp);
 
   // persist locally earned levels; ticks also observe server rewards
   if (getLevelFromXp(bankLocalBank.Account.Experience) > getLevelFromXp(xp)) bankSendAccountToServer();

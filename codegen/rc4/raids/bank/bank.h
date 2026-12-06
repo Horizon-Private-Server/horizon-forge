@@ -810,8 +810,10 @@ int bankHasPendingAccountAction(void);
 // spendable balance; account snapshots retain the full balance including local reservations
 u32 bankGetBolts(void);
 u32 bankAddBolts(u32 amount);
-// spends only available funds; callers save their completed transaction
+// spends only available funds and reports spending; callers save their completed transaction
 int bankSpendBolts(u32 amount);
+// reports one locally completed roll; invalid or unaffordable attempts must not call this
+void bankRecordWeaponUpgrade(int successful);
 // holds funds locally without saving or reporting progression; callers release each hold once
 int bankReserveBolts(u32 amount);
 // releases a hold without reporting earnings or spending; return then spend to commit

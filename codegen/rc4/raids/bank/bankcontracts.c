@@ -655,7 +655,7 @@ int bankOnContractActionRemote(void* connection, void* data)
 
     // report the confirmed payout separately from already-counted in-flight local earnings
     RaidsPlayerAccount_t* awarded = &bankLocalBank.Account;
-    bankProgressionReward(RAIDS_PROGRESSION_BOLTS, awarded->Bolts > before->Bolts ? awarded->Bolts - before->Bolts : 0);
+    bankProgressionReward(RAIDS_PROGRESSION_BOLTS_EARNED, awarded->Bolts > before->Bolts ? awarded->Bolts - before->Bolts : 0);
     bankProgressionReward(RAIDS_PROGRESSION_HERO_XP, awarded->Experience > before->Experience ? awarded->Experience - before->Experience : 0);
     bankProgressionReward(RAIDS_PROGRESSION_DREAD_POINTS, awarded->Dreadpoints > before->Dreadpoints ? awarded->Dreadpoints - before->Dreadpoints : 0);
     bankProgressionRewardsSuppressed = 1;
