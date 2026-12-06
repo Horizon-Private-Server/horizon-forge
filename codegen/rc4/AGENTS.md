@@ -55,6 +55,23 @@ Leave one blank line between the preceding declaration or function and its next 
 
 - Use two spaces per indentation level, no tabs, no trailing whitespace and a final newline. Separate logical blocks with one blank line.
 - Put function, enum and struct opening braces on their own line. Put control-flow opening braces on the same line as `if`, `for`, `while` or `switch`, and use `} else {` for alternatives. Short single-statement guards may stay on one line, as in the example above; use braces for multi-statement branches.
+- Prefer short early-return guards for independent preconditions. Split long, wrapped `&&`/`||` validation chains into separate guards so each failure is easy to read:
+
+  ```c
+  if (!predicateThatMustBeTrue) return;
+  if (count <= 0) return;
+  if (idx >= count) return;
+  ```
+
+- Extract a cohesive helper when it creates a useful boundary for these guards. Keep ordinary conditional blocks when the work belongs in the current function or later work must still run; do not extract helpers solely to enable early returns.
+- Closely related predicates may share a short guard: lower/upper bounds form one range check, and a pointer check may accompany its sole dependent dereference. This is optional; split the checks when the combined line becomes long or the pointer is needed for several subsequent checks. For example:
+
+  ```c
+  if (!definition) return 0;
+  if (type < DZO_CUSTOM_STAT_TYPE_ADD || type > DZO_CUSTOM_STAT_TYPE_SET) return 0;
+  if (!PATCH_DZO_INTEROP_FUNCS || !PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient) return 0;
+  ```
+
 - Put array/table initializer opening braces on the declaration line, use one designated entry per line, and retain trailing commas in multiline initializers and enums.
 - Prefer `Type* name` pointer declarations and `void` parameter lists for functions with no arguments. Preserve unrelated existing declaration formatting.
 - Use module-prefixed lower-camel-case functions and variables, descriptive PascalCase struct/enum names, the existing `_t` convention for typedefs, and uppercase underscore-separated macros and enum values. Match neighboring prefixes rather than inventing a parallel naming scheme.

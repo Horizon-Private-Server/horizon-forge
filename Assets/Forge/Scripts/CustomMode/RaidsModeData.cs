@@ -571,10 +571,17 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("");
 
         var stats = GetStats();
+        if (stats.Count > 0 && (string.IsNullOrWhiteSpace(mapConfig.MapName) || Encoding.UTF8.GetByteCount(mapConfig.MapName) > 63 || mapConfig.MapName.Any(char.IsControl)))
+            throw new InvalidOperationException("Raids map display names must contain 1-63 UTF-8 bytes without control characters for DZO sync.");
+        if (stats.Count > 0 && (string.IsNullOrWhiteSpace(mapConfig.MapFilename) || Encoding.UTF8.GetByteCount(mapConfig.MapFilename) > 47 ||
+            mapConfig.MapFilename.Any(char.IsControl) || mapConfig.MapFilename.Contains(".") || mapConfig.MapFilename.Contains("*")))
+            throw new InvalidOperationException("Raids DZO map filenames must contain 1-47 UTF-8 bytes without periods/control characters or asterisks.");
+        
+        sb.AppendLine($"const char mapStatMapDisplayName[64] = \"{(stats.Count > 0 ? mapConfig.MapName : "").Escape()}\";");
         sb.AppendLine($"int mapStatCount = {stats.Count};");
         sb.AppendLine("struct RaidsStatDef mapStatDefs[RAIDS_MAX_STATS] = {");
         for (var i = 0; i < stats.Count; ++i)
-            sb.AppendLine($"  [{i}] = {{ .StorageKey = \"{stats[i].StorageKey}\" }},");
+            sb.AppendLine($"  [{i}] = {{ .StorageKey = \"{stats[i].StorageKey}\", .Name = \"{stats[i].Name.Escape()}\", .TrackInDzo = {(stats[i].TrackInDzo ? 1 : 0)} }},");
         sb.AppendLine("};");
 
         var rules = GetContractRules();
@@ -683,7 +690,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var challengeStringsEnd = challengeStringsOffset + challengeStrings.Sum(x => x.Length);
         var rulesOffset = (challengeStringsEnd + 3) & ~3;
         var statsOffset = rulesOffset + contractData.Length;
-        var statStringsOffset = statsOffset + stats.Count * 2 * sizeof(ushort);
+        const int statDefSize = 2 * sizeof(ushort) + 2 * sizeof(byte); // sizeof(RaidsStatDisplayDef)
+        var statStringsOffset = statsOffset + stats.Count * statDefSize;
         var dataSize = statStringsOffset + statStrings.Sum(x => x.Length);
         if (dataSize > 2048)
             throw new InvalidOperationException("Raids map metadata exceeds the 2048-byte runtime buffer.");
@@ -722,12 +730,16 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         writer.Write(new byte[rulesOffset - challengeStringsEnd]);
         writer.Write(contractData);
 
-        // Stat name/key offsets, followed by their strings.
+        // Stat name/key offsets and DZO tracking flags, followed by their strings.
         stringOffset = statStringsOffset;
-        foreach (var text in statStrings)
+        for (var i = 0; i < stats.Count; ++i)
         {
             writer.Write(checked((ushort)stringOffset));
-            stringOffset += text.Length;
+            stringOffset += statStrings[i * 2].Length;
+            writer.Write(checked((ushort)stringOffset));
+            stringOffset += statStrings[i * 2 + 1].Length;
+            writer.Write((byte)(stats[i].TrackInDzo ? 1 : 0));
+            writer.Write((byte)0);
         }
         foreach (var text in statStrings) writer.Write(text);
     }

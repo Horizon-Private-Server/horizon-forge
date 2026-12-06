@@ -248,23 +248,36 @@ int cgmScoreGetDzoMatchWon(int playerId, int teamsEnabled)
 }
 
 //--------------------------------------------------------------------------
-void cgmScorePublishDzoMatchStats(int playerId, int teamCount, int teamsEnabled, enum DzoCustomStatScope scope, const char* scopeName)
+void cgmScorePublishDzoMatchStats(int playerId, int teamCount, int teamsEnabled, struct DzoCustomStatDefinition definition)
 {
   if (!cgmScoreDzoTrackMatchStats) return;
 
+  // rank-agnostic match stats first
+  // track games played
   if (teamCount >= cgmScoreDzoMinTeamsForStats && !(cgmScoreState.DzoMatchStatsPublished & CGM_SCORE_DZO_GAMES_PLAYED)) {
-    if (dzoSendCustomStatInt(scope, scopeName, "Games Played", DZO_CUSTOM_STAT_TYPE_ADD, 1))
+    definition.Key = "gamesPlayed";
+    definition.DisplayName = "Games Played";
+    if (dzoSendCustomStatInt(&definition, DZO_CUSTOM_STAT_TYPE_ADD, 1))
       cgmScoreState.DzoMatchStatsPublished |= CGM_SCORE_DZO_GAMES_PLAYED;
   }
 
+  // after this we only post ranked stats
   if (teamCount < cgmScoreDzoMinTeamsForRank) return;
   int won = cgmScoreGetDzoMatchWon(playerId, teamsEnabled);
+
+  // track wins
   if (!(cgmScoreState.DzoMatchStatsPublished & CGM_SCORE_DZO_WINS)) {
-    if (dzoSendCustomStatInt(scope, scopeName, "Wins", DZO_CUSTOM_STAT_TYPE_ADD, won))
+    definition.Key = "wins";
+    definition.DisplayName = "Wins";
+    if (dzoSendCustomStatInt(&definition, DZO_CUSTOM_STAT_TYPE_ADD, won))
       cgmScoreState.DzoMatchStatsPublished |= CGM_SCORE_DZO_WINS;
   }
+
+  // track losses
   if (!(cgmScoreState.DzoMatchStatsPublished & CGM_SCORE_DZO_LOSSES)) {
-    if (dzoSendCustomStatInt(scope, scopeName, "Losses", DZO_CUSTOM_STAT_TYPE_ADD, !won))
+    definition.Key = "losses";
+    definition.DisplayName = "Losses";
+    if (dzoSendCustomStatInt(&definition, DZO_CUSTOM_STAT_TYPE_ADD, !won))
       cgmScoreState.DzoMatchStatsPublished |= CGM_SCORE_DZO_LOSSES;
   }
 }
@@ -298,9 +311,13 @@ void cgmScorePublishDzoStats(void)
     if (teams & (1 << i)) ++teamCount;
   }
 
-  enum DzoCustomStatScope scope = cgmScoreDzoSharedRankCode[0] ? DZO_CUSTOM_STAT_SCOPE_MODE : DZO_CUSTOM_STAT_SCOPE_MAP;
-  const char* scopeName = cgmScoreDzoSharedRankCode[0] ? cgmScoreDzoSharedRankCode : NULL;
-  cgmScorePublishDzoMatchStats(player->PlayerId, teamCount, options->GameFlags.MultiplayerGameFlags.Teamplay, scope, scopeName);
+  // generated map identity stays valid after the loader selects the next map
+  struct DzoCustomStatDefinition definition = {
+    .Scope = cgmScoreDzoScope,
+    .MapFilename = cgmScoreDzoMapFilename,
+    .MapDisplayName = cgmScoreDzoMapDisplayName,
+  };
+  cgmScorePublishDzoMatchStats(player->PlayerId, teamCount, options->GameFlags.MultiplayerGameFlags.Teamplay, definition);
   for (i = 0; i < cgmScoreStatsCount && i < MAX_CUSTOM_STATS; ++i) {
     struct CgmScoreStat* stat = &cgmScoreStats[i];
     if (!stat->TrackInDzo || (cgmScoreState.DzoStatsPublished & (1 << i))) continue;
@@ -313,19 +330,21 @@ void cgmScorePublishDzoStats(void)
     if (stat->TrackerType == CGM_SCORE_STAT_TRACK_MAX && value < 0) value = 0;
 
     enum DzoCustomStatType type = (enum DzoCustomStatType)stat->TrackerType;
+    definition.Key = stat->Name;
+    definition.DisplayName = stat->Name;
     int sent;
     switch (stat->ValueType) {
       case CGM_SCORE_STAT_TYPE_FLOAT:
-        sent = dzoSendCustomStatFloat(scope, scopeName, stat->Name, type, value / 1024.0);
+        sent = dzoSendCustomStatFloat(&definition, type, value / 1024.0);
         break;
       case CGM_SCORE_STAT_TYPE_TIME_SECONDS:
-        sent = dzoSendCustomStatMs(scope, scopeName, stat->Name, type, (s64)value * 1000);
+        sent = dzoSendCustomStatMs(&definition, type, (s64)value * 1000);
         break;
       case CGM_SCORE_STAT_TYPE_TIME_MILLISECONDS:
-        sent = dzoSendCustomStatMs(scope, scopeName, stat->Name, type, value);
+        sent = dzoSendCustomStatMs(&definition, type, value);
         break;
       default:
-        sent = dzoSendCustomStatInt(scope, scopeName, stat->Name, type, value);
+        sent = dzoSendCustomStatInt(&definition, type, value);
         break;
     }
 

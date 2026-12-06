@@ -18,6 +18,7 @@
 //--------------------------------------------------------------------------
 #define RAIDS_MAX_STATS (16)
 #define RAIDS_STAT_KEY_SIZE (32)
+#define RAIDS_STAT_NAME_SIZE (64)
 
 //--------------------------------------------------------------------------
 // structs
@@ -25,6 +26,8 @@
 struct RaidsStatDef
 {
   char StorageKey[RAIDS_STAT_KEY_SIZE];
+  char Name[RAIDS_STAT_NAME_SIZE];
+  u8 TrackInDzo;
 };
 
 // offsets are relative to the map's extra-data buffer
@@ -32,19 +35,24 @@ struct RaidsStatDisplayDef
 {
   u16 NameOffset;
   u16 StorageKeyOffset;
+  u8 TrackInDzo;
+  u8 Reserved;
 };
 
 //--------------------------------------------------------------------------
 // globals
 //--------------------------------------------------------------------------
 extern int mapStatCount;
+extern const char mapStatMapDisplayName[64];
 extern struct RaidsStatDef mapStatDefs[RAIDS_MAX_STATS];
 
 //--------------------------------------------------------------------------
 // function declarations
 //--------------------------------------------------------------------------
-// uses ControllerCounterUpdateType; division truncates and overflow saturates
+// supports ControllerCounterUpdateType set/add/subtract/max/min; overflow saturates
 // early updates are queued until the baseline arrives, up to 128 pending updates
+// unless disabled, DZO receives only gameplay operations, never server lifetime snapshots
+// add/subtract use the requested delta, max/min use the record, and explicit set overwrites
 int statsUpdate(int statIdx, int op, s32 value);
 
 // returns false until the lifetime baseline has arrived from the server

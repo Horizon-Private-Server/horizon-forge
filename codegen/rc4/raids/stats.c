@@ -16,6 +16,7 @@
 
 #include "stats.h"
 #include "bank/bank.h"
+#include "common.h"
 #include "controller.h"
 #include "game.h"
 #include "utils.h"
@@ -103,11 +104,29 @@ int statsFetching;
 int statsNextPage;
 
 //--------------------------------------------------------------------------
+int statsSendDzoStat(int statIdx, enum DzoCustomStatType type, s64 value)
+{
+  if (!mapStatDefs[statIdx].TrackInDzo) return 0;
+  if (!MapConfig.State || !bankGetHasAccount() || !statsRequest.MapFilename[0]) return 0;
+
+  // keep the departing map's identity when the loader selects a hop destination
+  struct DzoCustomStatDefinition definition = {
+    .Scope = "Raids",
+    .MapFilename = statsRequest.MapFilename,
+    .MapDisplayName = mapStatMapDisplayName,
+    .Key = mapStatDefs[statIdx].StorageKey,
+    .DisplayName = mapStatDefs[statIdx].Name,
+  };
+  return dzoSendCustomStatInt(&definition, type, value);
+}
+
+//--------------------------------------------------------------------------
 int statsUpdate(int statIdx, int op, s32 value)
 {
-  if (statIdx < 0 || statIdx >= mapStatCount || statIdx >= RAIDS_MAX_STATS
-      || op < CONTROLLER_COUNTER_SET || op > CONTROLLER_COUNTER_MIN
-      || (op == CONTROLLER_COUNTER_DIV && !value)) return 0;
+  if (statIdx < 0 || statIdx >= mapStatCount) return 0;
+  if (statIdx >= RAIDS_MAX_STATS) return 0;
+  if (op < CONTROLLER_COUNTER_SET || op > CONTROLLER_COUNTER_MIN) return 0;
+  if (op == CONTROLLER_COUNTER_MUL || op == CONTROLLER_COUNTER_DIV) return 0;
 
   struct RaidsStatState* state = &statsState[statIdx];
   if (!state->Ready) {
@@ -119,18 +138,37 @@ int statsUpdate(int statIdx, int op, s32 value)
     return 1;
   }
 
-  // evaluate in 64 bits so overflow and INT_MIN / -1 never invoke undefined behavior
+  // evaluate in 64 bits before saturating additions and subtractions to signed 32-bit limits
   s64 next = state->Value;
   switch (op) {
     case CONTROLLER_COUNTER_SET: next = value; break;
     case CONTROLLER_COUNTER_ADD: next += value; break;
     case CONTROLLER_COUNTER_SUB: next -= value; break;
-    case CONTROLLER_COUNTER_MUL: next *= value; break;
-    case CONTROLLER_COUNTER_DIV: next /= value; break;
     case CONTROLLER_COUNTER_MAX: if (next < value) next = value; break;
     case CONTROLLER_COUNTER_MIN: if (next > value) next = value; break;
   }
   state->Value = next < INT_MIN ? INT_MIN : next > INT_MAX ? INT_MAX : (s32)next;
+
+  enum DzoCustomStatType type = DZO_CUSTOM_STAT_TYPE_SET;
+  s64 dzoValue = value;
+  switch (op) {
+    case CONTROLLER_COUNTER_ADD:
+      type = DZO_CUSTOM_STAT_TYPE_ADD;
+      break;
+    case CONTROLLER_COUNTER_SUB:
+      type = DZO_CUSTOM_STAT_TYPE_ADD;
+      dzoValue = -(s64)value;
+      break;
+    case CONTROLLER_COUNTER_MAX:
+      type = DZO_CUSTOM_STAT_TYPE_MAX;
+      break;
+    case CONTROLLER_COUNTER_MIN:
+      type = DZO_CUSTOM_STAT_TYPE_MIN;
+      break;
+  }
+
+  // DZO tracks local operations across accounts, independently of server lifetime values
+  statsSendDzoStat(statIdx, type, dzoValue);
 
   // an unchanged host value must still replay on clients with different values
   return 1;

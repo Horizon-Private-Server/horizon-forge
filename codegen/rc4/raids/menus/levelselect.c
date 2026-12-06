@@ -280,7 +280,7 @@ void levelselectDrawStatsDialog(Window_t* drawWindow, int selectedIdx)
   float rowStride = menuGetListRowStride(bodyHeight, 18, &visibleRows);
   float rowHeight = rowStride - RAIDS_MENU_LIST_SPACING - RAIDS_MENU_SHADOW_OFFSET;
   int first = selectedIdx >= visibleRows ? selectedIdx - visibleRows + 1 : 0;
-  char text[64];
+  char text[128];
 
   snprintf(text, sizeof(text), "%s Stats", drawState->SelectedMapDef->Name);
   menuDrawPopupFrame(drawWindow, text, RAIDS_MENU_TEXT_COLOR, "\x1D \x1C SELECT        \x12 CLOSE");
@@ -310,9 +310,9 @@ void levelselectDrawStatsDialog(Window_t* drawWindow, int selectedIdx)
   }
 
   // keep the selected key above the navigation controls
-  if (selectedIdx >= 0 && selectedIdx < extra->StatsCount) {
+  if (selectedIdx >= 0 && selectedIdx < extra->StatsCount && defs[selectedIdx].TrackInDzo) {
     char* key = &drawState->SelectedMapExtraDataBuf[defs[selectedIdx].StorageKeyOffset];
-    snprintf(text, sizeof(text), "Key: %s", key);
+    snprintf(text, sizeof(text), "Key: custom.Raids.%s.%s", drawState->SelectedMapFilename, key);
     menuDrawFittedText(drawWindow, drawWindow->Width * 0.5,
       drawWindow->Height - RAIDS_MENU_POPUP_FOOTER_HEIGHT - keyHeight * 0.5, width, 0.6,
       RAIDS_MENU_SECONDARY_COLOR, text, TEXT_ALIGN_MIDDLECENTER);

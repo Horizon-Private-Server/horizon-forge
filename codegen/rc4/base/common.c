@@ -614,39 +614,79 @@ void gfxHelperDrawBillboard_WS(const VECTOR position, float offsetX, float offse
 }
 
 //--------------------------------------------------------------------------
+// dzo custom stats
+//--------------------------------------------------------------------------
+
+//--------------------------------------------------------------------------
+// capacity includes the terminator; reject control bytes and space-only names
 int dzoCustomStatCopyName(char* destination, const char* source, int capacity)
 {
-  if (!source || !source[0]) return 0;
+  if (!source) return 0;
+  if (!source[0]) return 0;
 
+  int hasVisibleCharacter = 0;
   int i;
   for (i = 0; i < capacity; ++i) {
-    char c = source[i];
-    if (c && (unsigned char)c < 32) return 0;
+    unsigned char c = source[i];
+    if (c && c < 32) return 0;
+    if (c == 127) return 0;
+
     destination[i] = c;
-    if (!c) return 1;
+    if (!c) return hasVisibleCharacter;
+    if (c != ' ') hasVisibleCharacter = 1;
+  }
+
+  // no terminator fit within the destination buffer
+  return 0;
+}
+
+//--------------------------------------------------------------------------
+// scope and map names form path segments; stat keys may contain literal periods
+int dzoCustomStatHasReserved(const char* value, int rejectPeriods)
+{
+  int i;
+  for (i = 0; value[i]; ++i) {
+    if (value[i] == '*') return 1;
+    if (rejectPeriods && value[i] == '.') return 1;
   }
 
   return 0;
 }
 
 //--------------------------------------------------------------------------
-int dzoSendCustomStatRaw(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, enum DzoCustomStatKind kind, u64 value)
+int dzoSendCustomStatRaw(const struct DzoCustomStatDefinition* definition, enum DzoCustomStatType type, enum DzoCustomStatKind kind, u64 value)
 {
-  if (scope < DZO_CUSTOM_STAT_SCOPE_MAP || scope > DZO_CUSTOM_STAT_SCOPE_MODE ||
-      type < DZO_CUSTOM_STAT_TYPE_ADD || type > DZO_CUSTOM_STAT_TYPE_SET ||
-      !PATCH_DZO_INTEROP_FUNCS || !PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient) return 0;
+  if (!definition) return 0;
+  if (type < DZO_CUSTOM_STAT_TYPE_ADD || type > DZO_CUSTOM_STAT_TYPE_SET) return 0;
+  if (!PATCH_DZO_INTEROP_FUNCS || !PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient) return 0;
 
-  if (scope == DZO_CUSTOM_STAT_SCOPE_MAP && !scopeName && PATCH_INTEROP)
-    scopeName = PATCH_INTEROP->MapLoaderFilename;
+  // explicit map identities stay valid when the loader selects a hop destination
+  const char* mapFilename = definition->MapFilename;
+  if (!mapFilename && PATCH_INTEROP) mapFilename = PATCH_INTEROP->MapLoaderFilename;
 
+  // readable labels fall back to their stable keys when omitted
+  const char* displayName = definition->DisplayName;
+  if (!displayName || !displayName[0]) displayName = definition->Key;
+
+  const char* mapDisplayName = definition->MapDisplayName;
+  if (!mapDisplayName || !mapDisplayName[0]) mapDisplayName = mapFilename;
+
+  // zero unused bytes so padding and reserved fields have a stable wire representation
   struct DzoCustomStatCommand command;
   memset(&command, 0, sizeof(command));
-  if (!dzoCustomStatCopyName(command.Namespace, scopeName, sizeof(command.Namespace)) ||
-      !dzoCustomStatCopyName(command.Name, name, sizeof(command.Name))) return 0;
+  if (!dzoCustomStatCopyName(command.Scope, definition->Scope, sizeof(command.Scope))) return 0;
+  if (!dzoCustomStatCopyName(command.MapFilename, mapFilename, sizeof(command.MapFilename))) return 0;
+  if (!dzoCustomStatCopyName(command.Key, definition->Key, sizeof(command.Key))) return 0;
+  if (!dzoCustomStatCopyName(command.DisplayName, displayName, sizeof(command.DisplayName))) return 0;
+  if (!dzoCustomStatCopyName(command.MapDisplayName, mapDisplayName, sizeof(command.MapDisplayName))) return 0;
+
+  // wildcards select maps in unlock rules; stored paths must identify one concrete stat
+  if (dzoCustomStatHasReserved(command.Scope, 1)) return 0;
+  if (dzoCustomStatHasReserved(command.MapFilename, 1)) return 0;
+  if (dzoCustomStatHasReserved(command.Key, 0)) return 0;
 
   command.Value = value;
-  command.Version = 1;
-  command.Scope = scope;
+  command.Version = 2;
   command.Type = type;
   command.Kind = kind;
   PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient(CUSTOM_DZO_CMD_ID_CUSTOM_STAT, sizeof(command), &command);
@@ -654,13 +694,13 @@ int dzoSendCustomStatRaw(enum DzoCustomStatScope scope, const char* scopeName, c
 }
 
 //--------------------------------------------------------------------------
-int dzoSendCustomStatInt(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, s64 value)
+int dzoSendCustomStatInt(const struct DzoCustomStatDefinition* definition, enum DzoCustomStatType type, s64 value)
 {
-  return dzoSendCustomStatRaw(scope, scopeName, name, type, DZO_CUSTOM_STAT_KIND_INT, (u64)value);
+  return dzoSendCustomStatRaw(definition, type, DZO_CUSTOM_STAT_KIND_INT, (u64)value);
 }
 
 //--------------------------------------------------------------------------
-int dzoSendCustomStatFloat(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, double value)
+int dzoSendCustomStatFloat(const struct DzoCustomStatDefinition* definition, enum DzoCustomStatType type, double value)
 {
   union
   {
@@ -668,14 +708,17 @@ int dzoSendCustomStatFloat(enum DzoCustomStatScope scope, const char* scopeName,
     u64 Bits;
   } number;
 
+  // an all-ones IEEE 754 exponent identifies NaN and infinity
   number.Float = value;
-  return dzoSendCustomStatRaw(scope, scopeName, name, type, DZO_CUSTOM_STAT_KIND_FLOAT, number.Bits);
+  if ((number.Bits & 0x7ff0000000000000ULL) == 0x7ff0000000000000ULL) return 0;
+
+  return dzoSendCustomStatRaw(definition, type, DZO_CUSTOM_STAT_KIND_FLOAT, number.Bits);
 }
 
 //--------------------------------------------------------------------------
-int dzoSendCustomStatMs(enum DzoCustomStatScope scope, const char* scopeName, const char* name, enum DzoCustomStatType type, s64 milliseconds)
+int dzoSendCustomStatMs(const struct DzoCustomStatDefinition* definition, enum DzoCustomStatType type, s64 milliseconds)
 {
   if (milliseconds < 0) return 0;
 
-  return dzoSendCustomStatRaw(scope, scopeName, name, type, DZO_CUSTOM_STAT_KIND_MILLISECONDS, (u64)milliseconds);
+  return dzoSendCustomStatRaw(definition, type, DZO_CUSTOM_STAT_KIND_MILLISECONDS, (u64)milliseconds);
 }
