@@ -48,7 +48,7 @@ Moby * spawnExplosion(VECTOR position, float size, u32 color)
 {
 	// SpawnMoby_5025
   Moby* moby = mobySpawnExplosion(
-    vector_read(position), 0, 0, 0, 0, 16, 0, 16, 0, 1, 0, 0, 0, 0,
+    vector_read(position), 0, 0, 0, 0, 16, 0, 0, 0, 1, 0, 0, 0, 0,
     0, 0, color, color, color, color, color, color, color, color,
     0, 0, 0, 0, 0, size / 2.5, 0, 0, 0
   );
@@ -63,7 +63,7 @@ Moby * spawnExplosionDamage(VECTOR position, float size, u32 color, Moby* damage
 {
 	// SpawnMoby_5025
   Moby* moby = mobySpawnExplosion(
-    vector_read(position), 0, 0, 0, 0, 16, 0, 16, 0, 1, 0, 0, 0, 0,
+    vector_read(position), 0, 0, 0, 0, 16, 0, 0, 0, 1, 0, 0, 0, 0,
     damageFlags, 0, color, color, color, color, color, color, color, color,
     0, 0, damager, 0, 0, size / 2.5, 0, damage, size
   );
