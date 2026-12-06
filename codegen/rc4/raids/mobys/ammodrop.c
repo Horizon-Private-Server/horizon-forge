@@ -246,10 +246,7 @@ void ammodropOnMobKilled(Moby* moby, int killedByPlayerId)
 
   // use integer progress to avoid float rounding
   u32 credit = (u32)(frequency * AMMODROP_PROGRESS_PER_DROP + 0.5f);
-  if (ammoDropProgress <= 0xFFFFFFFFU - credit)
-    ammoDropProgress += credit;
-  else
-    ammoDropProgress = 0xFFFFFFFFU;
+  ammoDropProgress = safeAddU32(ammoDropProgress, credit);
 
   // create one drop and carry over remaining progress
   // only spend progress if spawn succeeds

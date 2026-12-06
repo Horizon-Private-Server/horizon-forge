@@ -105,9 +105,9 @@ void debugmenuAction(int action)
     bankAddDreadpoints(bankGetClassXpForLevel(playerClass, level + 1) - bankGetClassXP(playerClass->ClassType), playerClass->ClassType);
     safe_strcpy(debugmenuState.Message, "Dread Points awarded.", sizeof(debugmenuState.Message));
   } else if (action == DEBUGMENU_BOLTS) {
-    u32 amount = 500000;
-    if (amount > 0xFFFFFFFFU - bankGetBolts()) amount = 0xFFFFFFFFU - bankGetBolts();
-    bankAddBolts(amount);
+    u32 boltsBefore = bankGetBolts();
+    bankAddBolts(500000);
+    u32 amount = bankGetBolts() - boltsBefore;
     bankSendAccountToServer();
     snprintf(debugmenuState.Message, sizeof(debugmenuState.Message), "Granted %'u bolts.", amount);
   } else if (action == DEBUGMENU_LOOT) {

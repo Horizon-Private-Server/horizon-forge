@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <libdl/game.h>
 #include <libdl/gamesettings.h>
+#include <libdl/math.h>
 #include <libdl/net.h>
 #include <libdl/string.h>
 #include <libdl/time.h>
@@ -674,8 +675,7 @@ int bankOnContractActionRemote(void* connection, void* data)
 
     // merge the full dreadpoints delta independently of capped class xp
     u64 earned = local.Dreadpoints > before->Dreadpoints ? local.Dreadpoints - before->Dreadpoints : 0;
-    u64 remaining = (u64)-1 - dreadpoints;
-    bankLocalBank.Account.Dreadpoints = dreadpoints + (earned > remaining ? remaining : earned);
+    bankLocalBank.Account.Dreadpoints = safeAddU64(dreadpoints, earned);
 
     s64 bolts = (s64)bankLocalBank.Account.Bolts + (s64)local.Bolts - (s64)before->Bolts;
     bankLocalBank.Account.Bolts = bolts < 0 ? 0 : bolts > (u32)-1 ? (u32)-1 : (u32)bolts;

@@ -8,6 +8,7 @@
  */
 
 #include <libdl/game.h>
+#include <libdl/math.h>
 #include <libdl/net.h>
 #include <libdl/pad.h>
 #include <libdl/player.h>
@@ -326,7 +327,7 @@ void contractsDrawReward(Window_t* window, float x, float rewardY, float width, 
 
   // include the speed bonus without overflowing the displayed reward
   if (includeBonus)
-    amount = bonus > (u32)-1 - amount ? (u32)-1 : amount + bonus;
+    amount = safeAddU32(amount, bonus);
 
   contractsDrawText(window, x + width/2, rewardY - 14, width - 8, 0.55, 0x80989898, label, TEXT_ALIGN_TOPCENTER);
   snprintf(text, sizeof(text), "%'u", amount);

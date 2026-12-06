@@ -8,7 +8,7 @@
 //--------------------------------------------------------------------------
 // includes
 //--------------------------------------------------------------------------
-#include <limits.h>
+#include <libdl/math.h>
 #include <libdl/net.h>
 #include <libdl/string.h>
 
@@ -51,8 +51,8 @@ int rewardBankUpdate(Moby* moby, int action, int field, s32 amount)
     {
       if (field < 0 || field >= REWARD_BANK_FIELD_COUNT || amount < 0) return 0;
 
-      s64 value = (s64)pvars->Values[field] + amount;
-      pvars->Values[field] = value > INT_MAX ? INT_MAX : value < 0 ? 0 : (s32)value;
+      s32 value = safeAddS32(pvars->Values[field], amount);
+      pvars->Values[field] = MAX(0, value);
       return 1;
     }
     case REWARD_BANK_ACTION_RESET:
@@ -68,9 +68,7 @@ int rewardBankUpdate(Moby* moby, int action, int field, s32 amount)
       void* connection = netGetLobbyServerConnection();
       if (!MapConfig.State || !connection || !bankGetHasAccount() || bankHasPendingAccountAction()) return 1;
 
-      u32 bolts = pvars->Values[REWARD_BANK_FIELD_BOLTS];
-      u32 remainingBolts = (u32)-1 - bankGetBolts();
-      bankAddBolts(bolts > remainingBolts ? remainingBolts : bolts);
+      bankAddBolts(pvars->Values[REWARD_BANK_FIELD_BOLTS]);
       bankAddXP(pvars->Values[REWARD_BANK_FIELD_XP]);
       bankAddWeaponXP(pvars->Values[REWARD_BANK_FIELD_XP]);
       bankAddDreadpoints(pvars->Values[REWARD_BANK_FIELD_DREADPOINTS], bankGetLocalBank()->Account.EquippedClass);

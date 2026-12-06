@@ -1,5 +1,6 @@
 #include <libdl/game.h>
 #include <libdl/gamesettings.h>
+#include <libdl/math.h>
 #include <libdl/net.h>
 #include <libdl/player.h>
 #include <libdl/stdio.h>
@@ -478,9 +479,9 @@ u64 bankAddDreadpoints(u64 amount, int classType)
 {
   if (!bankHasAccount || classType < 0 || classType >= BANK_MAX_CLASSES || !classesGetDefinition(classType)) return 0;
   // count the full award before applying the class xp cap
-  u64 remaining = (u64)-1 - bankLocalBank.Account.Dreadpoints;
-  bankLocalBank.Account.Dreadpoints += amount > remaining ? remaining : amount;
-  bankProgressionReward(RAIDS_PROGRESSION_DREAD_POINTS, amount > remaining ? remaining : amount);
+  u64 dreadpointsBefore = bankLocalBank.Account.Dreadpoints;
+  bankLocalBank.Account.Dreadpoints = safeAddU64(bankLocalBank.Account.Dreadpoints, amount);
+  bankProgressionReward(RAIDS_PROGRESSION_DREAD_POINTS, bankLocalBank.Account.Dreadpoints - dreadpointsBefore);
 
   RaidsPlayerClassProgress_t playerClass = { .ClassType = classType };
   u64 xp = bankGetClassXP(classType);

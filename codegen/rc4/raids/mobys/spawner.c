@@ -275,13 +275,7 @@ struct SpawnerSpawnConfig spawnerGetConfig(Moby* moby)
           break;
         }
 
-        // treat an overflowing sum as unlimited
-        if (mobParams->MaxCanSpawnOrUnlimited >= 0x7fffffff - capacity) {
-          unlimited = 1;
-          break;
-        }
-
-        capacity += mobParams->MaxCanSpawnOrUnlimited;
+        capacity = safeAddS32(capacity, mobParams->MaxCanSpawnOrUnlimited);
       }
 
       if (!unlimited && config.NumMobsToSpawn > capacity) config.NumMobsToSpawn = capacity;

@@ -8,6 +8,7 @@
  */
 
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -718,8 +719,7 @@ void npcDoAction(Moby* moby)
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->Mob.MobVars.MoveVars.IsStuck) {
-            if (pvars->Mob.MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->Mob.MobVars.MoveVars.StuckJumpCount++;
+            pvars->Mob.MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->Mob.MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed

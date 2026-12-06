@@ -8,8 +8,8 @@
 //--------------------------------------------------------------------------
 // includes
 //--------------------------------------------------------------------------
-#include <limits.h>
 #include <stddef.h>
+#include <libdl/math.h>
 #include <libdl/net.h>
 #include <libdl/string.h>
 #include <libdl/time.h>
@@ -138,16 +138,16 @@ int statsUpdate(int statIdx, int op, s32 value)
     return 1;
   }
 
-  // evaluate in 64 bits before saturating additions and subtractions to signed 32-bit limits
-  s64 next = state->Value;
+  // widen the subtraction delta before negation so INT_MIN remains valid
+  s32 next = state->Value;
   switch (op) {
     case CONTROLLER_COUNTER_SET: next = value; break;
-    case CONTROLLER_COUNTER_ADD: next += value; break;
-    case CONTROLLER_COUNTER_SUB: next -= value; break;
+    case CONTROLLER_COUNTER_ADD: next = safeAddS32(next, value); break;
+    case CONTROLLER_COUNTER_SUB: next = safeAddS32(next, -(s64)value); break;
     case CONTROLLER_COUNTER_MAX: if (next < value) next = value; break;
     case CONTROLLER_COUNTER_MIN: if (next > value) next = value; break;
   }
-  state->Value = next < INT_MIN ? INT_MIN : next > INT_MAX ? INT_MAX : (s32)next;
+  state->Value = next;
 
   enum DzoCustomStatType type = DZO_CUSTOM_STAT_TYPE_SET;
   s64 dzoValue = value;

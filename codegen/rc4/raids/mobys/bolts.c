@@ -122,9 +122,7 @@ u32 boltsGetScaledValue(u32 mean, int denomination)
   u32 whole = mean / BOLTS_DENOMINATION_MEAN_DIVISOR;
   u32 fraction = ((mean % BOLTS_DENOMINATION_MEAN_DIVISOR) * value
       + BOLTS_DENOMINATION_MEAN_DIVISOR / 2) / BOLTS_DENOMINATION_MEAN_DIVISOR;
-  if (whole > (0xFFFFFFFFU - fraction) / value) return 0xFFFFFFFFU;
-
-  u32 scaled = whole * value + fraction;
+  u32 scaled = safeAddU32(fraction, (u64)whole * value);
   return scaled ? scaled : 1;
 }
 
