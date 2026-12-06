@@ -156,7 +156,7 @@ int bankConsumableAction(int action, u32 argument, u32 price)
   int type = bankGetConsumableType(argument);
   if (action == RAIDS_CONSUMABLE_BUY) {
     if (type < 0 || type == RAIDS_CONSUMABLE_DOUBLE_XP) return 0;
-    if (!bankHasConsumables || !price || account->Bolts < price) return 0;
+    if (!bankHasConsumables || !price || bankGetBolts() < price) return 0;
     if (bankConsumableCounts[type] == (u32)-1) return 0;
   } else if (action == RAIDS_CONSUMABLE_ACTIVATE) {
     if (!bankCanConsume(argument)) return 0;
@@ -167,7 +167,7 @@ int bankConsumableAction(int action, u32 argument, u32 price)
   // account snapshots carry the wallet, never the effect timers
   if (action != RAIDS_CONSUMABLE_GET_STATUS) bankSendAccountToServer();
   if (action == RAIDS_CONSUMABLE_BUY) {
-    bankSubtractBolts(price);
+    if (!bankSpendBolts(price)) return 0;
     ++bankConsumableCounts[type];
   }
   memset(&bankConsumableReply, 0, sizeof(bankConsumableReply));

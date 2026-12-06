@@ -54,7 +54,6 @@ struct BankVTable bankVTable = {
   .GetLevel = &bankGetLevel,
   .GetBolts = &bankGetBolts,
   .AddBolts = &bankAddBolts,
-  .SubBolts = &bankSubtractBolts,
   .GetWeaponXP = &bankGetWeaponXP,
   .AddWeaponXP = &bankAddWeaponXP,
   .GetClassXP = &bankGetClassXP,
@@ -62,6 +61,9 @@ struct BankVTable bankVTable = {
   .GetClassLevel = &bankGetClassLevel,
   .GetClassDefinition = &classesGetDefinition,
   .HasPendingAccountAction = &bankHasPendingAccountAction,
+  .SpendBolts = &bankSpendBolts,
+  .ReserveBolts = &bankReserveBolts,
+  .ReturnReservedBolts = &bankReturnReservedBolts,
 };
 
 char bankLevelUpBuf[64];

@@ -244,12 +244,7 @@ void restoreInputAfterMenu(void)
 //--------------------------------------------------------------------------
 int bankTryChargeLocalAccount(Player* player, u32 cost)
 {
-  RaidsPlayerBank_t* bank = bankGetLocalBank();
-  if (!bank) return 0;
-  if (bank->Account.Bolts < cost) return 0;
-
-  // charge
-  bank->Account.Bolts -= cost;
+  if (!bankSpendBolts(cost)) return 0;
   playPaidSound(player);
 
   // send new bolts to server

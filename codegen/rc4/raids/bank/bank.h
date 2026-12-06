@@ -657,7 +657,9 @@ typedef u64 (*BankAddXP_func)(u64 amt);
 typedef int (*BankGetLevel_func)(void);
 typedef u32 (*BankGetBolts_func)(void);
 typedef u32 (*BankAddBolts_func)(u32 amt);
-typedef u32 (*BankSubBolts_func)(u32 amt);
+typedef int (*BankSpendBolts_func)(u32 amount);
+typedef int (*BankReserveBolts_func)(u32 amount);
+typedef int (*BankReturnReservedBolts_func)(u32 amount);
 
 // classes
 typedef RaidsPlayerClassProgress_t* (*BankGetPlayerEquippedClass_func)(int playerId);
@@ -738,7 +740,6 @@ struct BankVTable
   BankGetLevel_func GetLevel;
   BankGetBolts_func GetBolts;
   BankAddBolts_func AddBolts;
-  BankSubBolts_func SubBolts;
   BankGetWeaponXP_func GetWeaponXP;
   BankAddWeaponXP_func AddWeaponXP;
   BankGetClassXP_func GetClassXP;
@@ -748,6 +749,11 @@ struct BankVTable
 
   // map unload must wait for account replies before saving
   BankHasPendingAccountAction_func HasPendingAccountAction;
+
+  // wallet transactions
+  BankSpendBolts_func SpendBolts;
+  BankReserveBolts_func ReserveBolts;
+  BankReturnReservedBolts_func ReturnReservedBolts;
 };
 
 //--------------------------------------------------------------------------
@@ -801,9 +807,15 @@ int bankGetHasAccount(void);
 int bankHasPendingAccountRequest(void);
 // includes title/consumable status requests; account loads use the request helper above
 int bankHasPendingAccountAction(void);
+// spendable balance; account snapshots retain the full balance including local reservations
 u32 bankGetBolts(void);
 u32 bankAddBolts(u32 amount);
-u32 bankSubtractBolts(u32 amount);
+// spends only available funds; callers save their completed transaction
+int bankSpendBolts(u32 amount);
+// holds funds locally without saving or reporting progression; callers release each hold once
+int bankReserveBolts(u32 amount);
+// releases a hold without reporting earnings or spending; return then spend to commit
+int bankReturnReservedBolts(u32 amount);
 u64 bankGetXP(void);
 u64 bankAddXP(u64 amount);
 int bankGetLevel(void);

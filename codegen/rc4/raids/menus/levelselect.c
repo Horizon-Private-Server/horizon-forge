@@ -127,7 +127,7 @@ char* levelselectGetVisitRestriction(LevelselectDrawState_t* drawState, char* bu
     snprintf(buf, bufSize, "Requires Hero Level %d", extra->MinPlayerLevel);
     return buf;
   }
-  if ((u32)extra->Cost[difficulty] > bank->Account.Bolts) return "Not enough bolts";
+  if ((u32)extra->Cost[difficulty] > bankGetBolts()) return "Not enough bolts";
   if (!gameAmIHost()) return "Only the host can travel";
   if (hasPendingWorldHop()) return "Travel in progress...";
   if (!MapConfig.Functions.ModeBeginWorldHopFunc) return "Travel unavailable";
@@ -506,7 +506,7 @@ void levelselectDrawMapInfo(Window_t* drawWindow)
   if (cost < 0) snprintf(costBuf, sizeof(costBuf), "Cost: --");
   else if (cost == 0) snprintf(costBuf, sizeof(costBuf), "Cost: FREE");
   else snprintf(costBuf, sizeof(costBuf), "Cost: %'d", cost);
-  if (hasAccount) snprintf(strBuf, sizeof(strBuf), "%s    Bolts: %'u", costBuf, bank->Account.Bolts);
+  if (hasAccount) snprintf(strBuf, sizeof(strBuf), "%s    Bolts: %'u", costBuf, bankGetBolts());
   else snprintf(strBuf, sizeof(strBuf), "%s    Bolts: --", costBuf);
   menuDrawFittedText(&travelWindow, travelWindow.Width * 0.5, 4, travelWindow.Width - 8, 0.6,
     canVisit ? textColor : secondaryColor, strBuf, TEXT_ALIGN_TOPCENTER);

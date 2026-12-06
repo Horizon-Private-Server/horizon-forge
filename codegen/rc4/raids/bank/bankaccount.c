@@ -22,6 +22,11 @@ long bankLastAccountRequestTime = 0;
 int bankAccountSavePending;
 int bankProgressionRewardsSuppressed;
 
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+u32 bankReservedBolts;
+
 struct {
   u64 Xp;
   int Valid;
@@ -149,23 +154,49 @@ void bankRequestAccountReset(void)
 }
 
 //--------------------------------------------------------------------------
-u32 bankGetBolts(void) { return bankLocalBank.Account.Bolts; }
+u32 bankGetBolts(void)
+{
+  u32 bolts = bankLocalBank.Account.Bolts;
+  return bolts > bankReservedBolts ? bolts - bankReservedBolts : 0;
+}
 
 //--------------------------------------------------------------------------
 u32 bankAddBolts(u32 amount)
 {
+  u32 remaining = (u32)-1 - bankLocalBank.Account.Bolts;
+  if (amount > remaining) amount = remaining;
   bankLocalBank.Account.Bolts += amount;
   bankProgressionReward(RAIDS_PROGRESSION_BOLTS, amount);
   return bankLocalBank.Account.Bolts;
 }
 
 //--------------------------------------------------------------------------
-u32 bankSubtractBolts(u32 amount)
+int bankSpendBolts(u32 amount)
 {
-  if (amount >= bankLocalBank.Account.Bolts) bankLocalBank.Account.Bolts = 0;
-  else bankLocalBank.Account.Bolts -= amount;
+  if (!bankHasAccount || bankHasPendingAccountRequest()) return 0;
+  if (amount > bankGetBolts()) return 0;
 
-  return amount;
+  bankLocalBank.Account.Bolts -= amount;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankReserveBolts(u32 amount)
+{
+  if (!bankHasAccount || bankHasPendingAccountRequest()) return 0;
+  if (amount > bankGetBolts()) return 0;
+
+  bankReservedBolts += amount;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankReturnReservedBolts(u32 amount)
+{
+  if (amount > bankReservedBolts) return 0;
+
+  bankReservedBolts -= amount;
+  return 1;
 }
 
 //--------------------------------------------------------------------------
@@ -243,6 +274,7 @@ void bankAccountTick(void)
 //--------------------------------------------------------------------------
 void bankAccountInit(void)
 {
+  bankReservedBolts = 0;
   bankAccountSavePending = 0;
   bankProgressionRewardsSuppressed = 0;
   memset(&bankHeroXpNotification, 0, sizeof(bankHeroXpNotification));

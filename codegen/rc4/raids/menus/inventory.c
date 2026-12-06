@@ -599,7 +599,7 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
     return;
   }
 
-  snprintf(strBuf, sizeof(strBuf), "Bolts: %'u", localBank->Account.Bolts);
+  snprintf(strBuf, sizeof(strBuf), "Bolts: %'u", bankGetBolts());
   menuDrawFittedText(drawWindow, 8, 4, statsWidth - 16, 0.7, textColor, strBuf, TEXT_ALIGN_TOPLEFT);
   const float barWidth = 80;
   float barX = statsWidth - 8 - barWidth;

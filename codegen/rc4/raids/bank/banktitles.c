@@ -268,7 +268,7 @@ int bankTitleAction(int action, u32 argument, u32 price)
     u32 eligible[BANK_TITLE_CAPACITY / 32];
     memcpy(eligible, &bankTitleStatus.EligibleTitles, sizeof(eligible));
     if (!(eligible[argument / 32] & (1u << (argument % 32)))) return 0;
-    if (account->Bolts < price) return 0;
+    if (bankGetBolts() < price) return 0;
   } else if (action == RAIDS_TITLE_EQUIP) {
     if (!bankHasTitle(argument)) return 0;
   } else if (action != RAIDS_TITLE_GET_STATUS) {
@@ -277,7 +277,7 @@ int bankTitleAction(int action, u32 argument, u32 price)
 
   if (action != RAIDS_TITLE_GET_STATUS) bankSendAccountToServer();
   if (action == RAIDS_TITLE_BUY) {
-    bankSubtractBolts(price);
+    if (!bankSpendBolts(price)) return 0;
     owned[argument / 32] |= 1u << (argument % 32);
     memcpy(&account->OwnedTitles, owned, sizeof(owned));
   }
