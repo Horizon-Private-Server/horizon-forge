@@ -626,6 +626,7 @@ int bankOnContractActionRemote(void* connection, void* data)
     return sizeof(bankLocalBank.Account) + 12;
 
   int processAll = bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_PROCESS_ALL;
+  int refreshExpired = bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_REFRESH_EXPIRED;
   int claimed = processAll || bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_CLAIM
     || bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS;
   bankContracts.LastAction = 0;
@@ -688,6 +689,10 @@ int bankOnContractActionRemote(void* connection, void* data)
     bankRequestAllClassProgressFromServer();
   }
 
+  // only a successful host refresh consumes this client's session refresh
+  if (refreshExpired && (result & RAIDS_CONTRACT_RESULT_SUCCESS) && MapConfig.State && gameAmIHost())
+    MapConfig.State->ContractsRefreshed = 1;
+
   bankContracts.ActionPending = 0;
   if (claimed)
     bankSendAccountToServer();
@@ -705,7 +710,7 @@ int bankOnContractActionRemote(void* connection, void* data)
     message = "Contract rerolled";
   bankContracts.RerollPending = 0;
 #endif
-  if (result && !processAll)
+  if (result && !processAll && !refreshExpired)
     pushSnack(0, message, 180);
 
   return sizeof(bankLocalBank.Account) + 12;
@@ -797,11 +802,14 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
   // claims need a loaded account; single-contract actions also need a hub board
   int partyClaim = action == RAIDS_CONTRACT_ACTION_CLAIM_PARTY_REWARDS;
   int processAll = action == RAIDS_CONTRACT_ACTION_PROCESS_ALL;
+  int refreshExpired = action == RAIDS_CONTRACT_ACTION_REFRESH_EXPIRED;
+  if (refreshExpired && !gameAmIHost()) return;
+
   if ((processAll || partyClaim || action == RAIDS_CONTRACT_ACTION_CLAIM)
       && (!bankGetHasAccount() || bankHasPendingAccountRequest()))
     return;
 
-  if (partyClaim || processAll) {
+  if (partyClaim || processAll || refreshExpired) {
     if (processAll && !isOnHubWorld())
       return;
   } else if (!contract || !contract->Uid || !bankContracts.HasPage || !isOnHubWorld())
@@ -820,7 +828,7 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
     if (!gameAmIHost() || bankContractsIsPendingPage() || contract->OwnerAccountId != bankLocalBank.ContractPage.OwnerAccountId)
       return;
 #endif
-  } else if (!partyClaim && !processAll) {
+  } else if (!partyClaim && !processAll && !refreshExpired) {
     return;
   }
 
@@ -842,8 +850,8 @@ void bankSendContractAction(RaidsContract_t* contract, enum RaidsContractAction 
 
   // retain the full request for retries until its response arrives
   bankContracts.Action = (struct RaidsActionContractRequest){
-    .ContractUid = processAll ? 0 : partyClaim ? bankContracts.PartyClaimPending : contract->Uid,
-    .OwnerAccountId = partyClaim || processAll ? 0 : contract->OwnerAccountId,
+    .ContractUid = processAll || refreshExpired ? 0 : partyClaim ? bankContracts.PartyClaimPending : contract->Uid,
+    .OwnerAccountId = partyClaim || processAll || refreshExpired ? 0 : contract->OwnerAccountId,
     .RequestId = ++bankContracts.NextRequestId,
     .Action = action,
     .HostClientId = gameGetHostId()
@@ -920,6 +928,15 @@ void bankContractsTick(void)
   long now = timerGetSystemTime();
   if (bankContracts.RetryTicks)
     --bankContracts.RetryTicks;
+
+  // a demoted host must stop retrying its pending refresh
+  int isHost = gameAmIHost();
+  if (!isHost && bankContracts.ActionPending && bankContracts.Action.Action == RAIDS_CONTRACT_ACTION_REFRESH_EXPIRED)
+    bankContracts.ActionPending = 0;
+
+  // guests leave the session refresh available until they become host
+  if (isHost && !MapConfig.State->ContractsRefreshed && !bankHasPendingAccountAction())
+    bankSendContractAction(NULL, RAIDS_CONTRACT_ACTION_REFRESH_EXPIRED);
 
   // keep clank's prompt current without changing the contract browser
   if (isOnHubWorld() && !bankContracts.ActionPending

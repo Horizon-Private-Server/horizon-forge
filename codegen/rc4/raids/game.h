@@ -323,11 +323,12 @@ struct RaidsState
   CustomMapDef_t* PendingWorldHopMapDef;
   CustomMapDef_t* CurrentMapDef;
   struct RaidsBankMapStats CurrentMapStats;
+  int MissionPartySize;
 	char NumTeams;
   char DesiredMusicTrackSkipTransition;
   char DesiredMusicTrackForce;
   char DesiredMusicTrackLoop;
-  int MissionPartySize;
+  u8 ContractsRefreshed; // session state survives world hops
 };
 
 struct RaidsMapData
