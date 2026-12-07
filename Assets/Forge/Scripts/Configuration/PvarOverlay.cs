@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
 
@@ -42,7 +43,6 @@ public class PvarOverlay
         var pvarValues = pvarObject.GetPVarValues();
         var pvarRefs = pvarObject.GetPVarReferences();
         var strings = pvarObject.GetPVarStrings();
-        if (pvarData == null) return length;
         if (Overlay == null) return length;
 
         // use variable length fields to determine real length from data
@@ -60,7 +60,7 @@ public class PvarOverlay
                         for (int i = 0; i < strCount; ++i)
                         {
                             int defOff = def.Offset + 4 + (i * 8);
-                            if (defOff < pvarData.Length)
+                            if (pvarData != null && defOff < pvarData.Length)
                             {
                                 int strLen = BinaryHelper.StrToRatchetStr(strings[i])?.Length ?? 0;
                                 if (strLen > VARSTRING_MAX_LENGTH) strLen = VARSTRING_MAX_LENGTH;
@@ -98,9 +98,46 @@ public class PvarOverlay
             }
         }
 
+        int variableLength = GetVariableLength(pvarObject, Overlay, "", includeStrings: true);
+        return variableLength > 0 ? (length + variableLength + 3) & ~3 : length;
+    }
+
+    public int GetFixedLength(IPVarObject pvarObject)
+    {
+        return Length + GetVariableLength(pvarObject, Overlay, "", includeStrings: false);
+    }
+
+    private int GetVariableLength(IPVarObject pvarObject, List<PvarOverlayDef> fields, string basePath, bool includeStrings)
+    {
+        // reserve active records and nonempty text only
+        int length = 0;
+        foreach (var field in fields)
+        {
+            int count = field.GetCount(pvarObject);
+            if (field.CountRef != null)
+                length += count * field.GetDataSize();
+
+            for (int i = 0; i < count; ++i)
+            {
+                var path = basePath + "." + field.Name;
+                if (field.Count.HasValue) path += $"[{i}]";
+                if (includeStrings && field.DataType?.ToLower() == "varstring")
+                {
+                    var value = pvarObject.GetPVarValues()[path];
+                    var metadata = GetPVarMetadata(path);
+                    var data = pvarObject.GetPVarData();
+                    if (value == null && data != null && metadata.Offset + 4 <= data.Length)
+                        value = field.FromBytes(this, data, metadata.Offset) as string;
+                    var bytes = field.GetStringBytes(value ?? field.Default ?? "");
+                    if (bytes.Length > 0) length += bytes.Length + 1;
+                }
+                if (field.Fields != null)
+                    length += GetVariableLength(pvarObject, field.Fields, path, includeStrings);
+            }
+        }
         return length;
     }
-    
+
     public string[] GetPVarPaths(IPVarObject pvarObject)
     {
         var paths = new List<string>();
@@ -113,7 +150,7 @@ public class PvarOverlay
 
     private void GetPVarPaths(IPVarObject pvarObject, List<string> paths, string path, PvarOverlayDef def)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         for (int i = 0; i < count; ++i)
         {
             var defPath = path + "." + def.Name;
@@ -241,7 +278,11 @@ public class PvarOverlay
         }
 
         // calculate defaults
-        DefaultBytes = new byte[Length];
+        int defaultLength = Length;
+        foreach (var def in Overlay)
+            if (def.CountRef != null)
+                defaultLength = Math.Max(defaultLength, def.Offset + def.GetDataSize() * (def.Count ?? 1));
+        DefaultBytes = new byte[defaultLength];
         PointersInts = new int[0];
 
         var str = Default?.Replace(" ", "");
@@ -325,9 +366,15 @@ public class PvarOverlay
     {
         if (s_PvarOverlays == null || reload)
         {
-            var pvarOverlayFilePath = FolderNames.PvarOverlayFile;
-            var json = File.ReadAllText(pvarOverlayFilePath);
-            s_PvarOverlays = JsonConvert.DeserializeObject<List<PvarOverlay>>(json);
+            var pvarOverlays = new List<PvarOverlay>();
+            var paths = Directory.GetFiles(FolderNames.PvarOverlayFolder, "*.json")
+                .OrderBy(path => path, StringComparer.Ordinal);
+            foreach (var path in paths)
+            {
+                var json = File.ReadAllText(path);
+                pvarOverlays.AddRange(JsonConvert.DeserializeObject<List<PvarOverlay>>(json));
+            }
+            s_PvarOverlays = pvarOverlays;
         }
 
         return s_PvarOverlays;
@@ -373,6 +420,7 @@ public class PvarOverlay
             case "splineref":
             case "arearef":
             case "mobyref":
+            case "mobyrefuid":
             case "pathgraphref":
                 {
                     // default values for references is -1
@@ -549,6 +597,8 @@ public class PvarOverlayDef
     public string OptionsLookupKey { get; set; }
     public int? DataSize { get; set; }
     public int? Count { get; set; }
+    public string CountRef { get; set; }
+    public int? MaxLength { get; set; }
     public float? Min { get; set; }
     public float? Max { get; set; }
     public string Default { get; set; }
@@ -561,6 +611,30 @@ public class PvarOverlayDef
     public PvarOverlayDef ParentDef { get; set; }
 
     private byte[] buffer = new byte[100];
+
+    public int GetCount(IPVarObject pvarObject)
+    {
+        if (CountRef == null) return Count ?? 1;
+        var value = pvarObject.GetPVarValues()["." + CountRef];
+        int count = 1;
+        if (!int.TryParse(value, out count))
+        {
+            var metadata = pvarObject.GetPVarOverlay()?.GetPVarMetadata("." + CountRef);
+            var data = pvarObject.GetPVarData();
+            if (metadata != null && data != null && metadata.Offset + metadata.Size <= data.Length)
+                int.TryParse(metadata.Field.FromBytes(pvarObject.GetPVarOverlay(), data, metadata.Offset)?.ToString(), out count);
+        }
+        return Math.Clamp(count, 1, Count ?? 1);
+    }
+
+    public byte[] GetStringBytes(string value)
+    {
+        var text = BinaryHelper.StrToRatchetStr(value ?? "");
+        var bytes = Encoding.ASCII.GetBytes(text);
+        int limit = MaxLength ?? 255;
+        if (bytes.Length > limit) Array.Resize(ref bytes, limit);
+        return bytes;
+    }
 
     public int GetDataSize()
     {
@@ -583,6 +657,7 @@ public class PvarOverlayDef
             case "splineref":
             case "arearef":
             case "mobyref":
+            case "mobyrefuid":
             case "pathgraphref":
             case "levelfxtex":
             case "fxtex":
@@ -627,7 +702,8 @@ public class PvarOverlayDef
             case "arearef":
             case "splineref":
             case "pathgraphref":
-            case "mobyref": return true;
+            case "mobyref":
+            case "mobyrefuid": return true;
             default: return false;
         }
     }
@@ -643,6 +719,16 @@ public class PvarOverlayDef
 
         switch (this.DataType?.ToLower())
         {
+            case "controllerconditionfunction":
+            case "controllertargetfunction": return "";
+            case "varstring":
+                {
+                    int offset = BitConverter.ToInt32(bytes, index);
+                    if (offset <= 0 || offset >= bytes.Length) return "";
+                    int length = 0;
+                    while (offset + length < bytes.Length && bytes[offset + length] != 0 && length < (MaxLength ?? 255)) ++length;
+                    return BinaryHelper.RatchetStrToStr(Encoding.ASCII.GetString(bytes, offset, length));
+                }
             case "bool": return buffer[0] != 0;
             case "bliptype":
             case "byte": return buffer[0];
@@ -658,10 +744,19 @@ public class PvarOverlayDef
             case "vector3": return new Vector3(BitConverter.ToSingle(buffer), BitConverter.ToSingle(buffer, 4), BitConverter.ToSingle(buffer, 8));
             case "colorrgb": return new Color32(buffer[0], buffer[1], buffer[2], 255);
             case "colorrgba": return new Color32(buffer[0], buffer[1], buffer[2], buffer[3]);
+            case "mobyrefstate":
+                {
+                    switch (dataSize)
+                    {
+                        case 1: return (long)(sbyte)buffer[0];
+                        case 2: return (long)BitConverter.ToInt16(buffer, 0);
+                        case 4: return (long)BitConverter.ToInt32(buffer, 0);
+                        default: return BitConverter.ToInt64(buffer, 0);
+                    }
+                }
             case "raidsmobid":
             case "raidsmobbehavior":
             case "mask":
-            case "mobyrefstate":
             case "enum": return BitConverter.ToInt64(buffer);
             case "mobyrefpvar":
                 {
@@ -685,6 +780,25 @@ public class PvarOverlayDef
         var dataSize = this.GetDataSize();
         switch (this.DataType?.ToLower())
         {
+            case "varstring":
+                {
+                    var data = args as UnityHelper.PVarMapDataContainer;
+                    var encoded = GetStringBytes(value as string);
+                    BitConverter.TryWriteBytes(bytes.AsSpan(index), encoded.Length > 0 ? data.StringOffset : 0);
+                    if (encoded.Length > 0)
+                    {
+                        Array.Copy(encoded, 0, bytes, data.StringOffset, encoded.Length);
+                        bytes[data.StringOffset + encoded.Length] = 0;
+                        data.StringOffset += encoded.Length + 1;
+                    }
+                    return;
+                }
+            case "controllerconditionfunction":
+            case "controllertargetfunction":
+                BitConverter.TryWriteBytes(buffer, ControllerCodeGen.GetIndex(value as string,
+                    DataType.ToLower() == "controllerconditionfunction",
+                    (args as UnityHelper.PVarMapDataContainer)?.ControllerCallbacks));
+                break;
             case "bool": buffer[0] = (byte)(((bool?)value ?? false) ? 1 : 0); break;
             case "byte": buffer[0] = (byte)((byte?)value ?? 0); break;
             case "sbyte": buffer[0] = (byte)((sbyte?)value ?? 0); break;
@@ -752,6 +866,12 @@ public class PvarOverlayDef
                 }
 
             case "mobyref": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Mobys, value)); break;
+            case "mobyrefuid":
+                {
+                    var moby = value as Moby;
+                    BitConverter.TryWriteBytes(buffer, moby ? moby.Uid : -1);
+                    break;
+                }
             case "cuboidref": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Cuboids, value)); break;
             case "splineref": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Splines, value)); break;
             case "arearef": BitConverter.TryWriteBytes(buffer, Array.IndexOf((args as UnityHelper.PVarMapDataContainer).Areas, value)); break;
@@ -789,6 +909,9 @@ public class PvarOverlayDef
         var v = value ?? Default;
         switch (this.DataType?.ToLower())
         {
+            case "varstring":
+            case "controllerconditionfunction":
+            case "controllertargetfunction": return v ?? "";
             case "bool": return bool.TryParse(v, out var boolValue) ? boolValue : false;
             case "byte": return byte.TryParse(v, out var byteValue) ? byteValue : (byte)0;
             case "sbyte": return sbyte.TryParse(v, out var sbyteValue) ? sbyteValue : (sbyte)0;
@@ -874,6 +997,21 @@ public class PvarOverlayDef
                 options = raidsData.GetChallengeOptions();
 
             return options;
+        }
+        else if (key == "contractrules" || key == "taskrules")
+        {
+            var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
+            return raidsData ? raidsData.GetContractOptions(DataType?.ToLower() == "mask", key == "taskrules") : new Dictionary<string, long>();
+        }
+        else if (key == "raidsstats")
+        {
+            var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
+            return raidsData ? raidsData.GetStatOptions() : new Dictionary<string, long>();
+        }
+        else if (key == "raidszones")
+        {
+            var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
+            return raidsData ? raidsData.GetZoneOptions() : new Dictionary<string, long>();
         }
         else if (key == "raidsmobs")
         {
@@ -981,10 +1119,12 @@ public static class PvarOverlayConstants
     public static readonly Dictionary<string, Dictionary<string, long>> PVAR_OPTIONS_LOOKUP = new Dictionary<string, Dictionary<string, long>>()
     {
         { "padmask", FromEnum<DLPadMask>() },
+        { "playerstates", FromEnum<DLPlayerState>() },
         { "alignment", FromEnum<DLAlignment>() },
         { "raidsdifficulty", FromEnum<DLRaidsDifficulties>() },
         { "raidsdifficultymask", FromEnum<DLRaidsDifficultyMask>() },
         { "musictracks", FromEnum<DLMusicTracks>() },
+        { "dialogids", DialogCatalog.Options },
         { "levelfxtex", FromEnum<DLLevelFXTextureIds>() },
         { "fxtex", FromEnum<DLFXTextureIds>() },
         { "teams", FromEnum<DLTeamIds>() },

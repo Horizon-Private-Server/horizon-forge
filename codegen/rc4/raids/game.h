@@ -5,7 +5,7 @@
 #include <libdl/player.h>
 #include <libdl/math3d.h>
 #include "messageid.h"
-#include "bank.h"
+#include "bank/bank.h"
 
 #define MAP_CONFIG_MAGIC                      (0xDEADBEEF)
 
@@ -76,12 +76,12 @@
 #define MOB_POSTFX_FREEZE_COLOR               (0x00808000)
 #define MOB_POSTFX_FACTOR                     (0.75)
 #define MOB_POSTFX_ACID_DUR_TICKS             (TPS * 5)
-#define MOB_POSTFX_ACID_FREQ_TICKS            ((int)(TPS * 0.5))
+#define MOB_POSTFX_ACID_FREQ_TICKS            ((int)(TPS * 0.75))
 #define MOB_POSTFX_ACID_DMG_PERC              (0.05)
 #define MOB_POSTFX_FREEZE_DUR_TICKS           (TPS * 5)
 #define MOB_POSTFX_FREEZE_FACTOR              (0.10)
 #define MOB_POSTFX_NAPALM_DMG_PERC            (0.10)
-#define MOB_POSTFX_MINIBOMB_DMG_PERC          (0.25)
+#define MOB_POSTFX_MINIBOMB_DMG_PERC          (0.15)
 
 #define JACKPOT_BOLTS													(50)
 #define XP_ALPHAMOD_XP												(10)
@@ -110,7 +110,6 @@
 #define PLAYER_LEVEL_DAMAGE_FACTOR            (0.04)
 #define PLAYER_LEVEL_WRENCH_DAMAGE            (10)
 
-#define SNACK_ITEM_MAX_COUNT                  (16)
 #define DAMAGE_BUBBLE_MAX_COUNT               (16)
 
 #define MAX_MOB_SPAWN_PARAMS                  (16)
@@ -122,7 +121,7 @@
 #define MOB_MAX_FLINCH_PROBABILITY            (0.25)
 
 #define GAME_DEFAULT_AMMO_DROP_CHANCE         (0.1f)
-#define GAME_DEFAULT_LOOT_DROP_CHANCE         (0.015)
+#define GAME_DEFAULT_LOOT_DROP_CHANCE         (0.005)
 
 enum GameNetMessage
 {
@@ -136,6 +135,9 @@ enum GameNetMessage
   CUSTOM_MSG_SET_PLAYER_EQUIPPED_CLASS_PROGRESS,
   CUSTOM_MSG_WALLWALK_STATE,
   CUSTOM_MSG_SKILL_POWERUP_STATE,
+  CUSTOM_MSG_PARTY_MEMBER,
+  CUSTOM_MSG_ANNOUNCER_EXCHANGE,
+  CUSTOM_MSG_SET_TEMPORARY_CLASS_SKILLS,
 };
 
 enum RaidsCustomMenus
@@ -150,6 +152,7 @@ enum RaidsCustomMenus
   RAIDS_CUSTOM_MENU_WELCOME,
   RAIDS_CUSTOM_MENU_DEBUG,
   RAIDS_CUSTOM_MENU_SETTINGS,
+  RAIDS_CUSTOM_MENU_TITLES,
   RAIDS_CUSTOM_MENU_RESERVED_FOR_MAP = 100,
 };
 
@@ -175,6 +178,7 @@ enum RaidsMissionTypes
   RAIDS_MISSION_HUB = 0,
   RAIDS_MISSION_OPEN_WORLD = 1,
   RAIDS_MISSION_RAID = 2,
+  RAIDS_MISSION_MINIGAME = 3,
 };
 
 enum MobDamageSource
@@ -242,27 +246,29 @@ struct RaidsMobStats
   u8 NumAlive[MAX_MOB_SPAWN_PARAMS];
 };
 
-struct RaidsMobContractRule
+enum RaidsUserSettingsFlags
 {
-  u16 MobDefMask;
-  u16 MinCount;
-  u16 MaxCount;
-  u16 ExpirationMinutes;
-  float XpMult;
-  float BoltMult;
-  float ClassXpPerMob;
-  char Name[32];
+  RAIDS_USER_SETTINGS_AMMO_DROP_POPUPS = 0x01,
+  RAIDS_USER_SETTINGS_CONTRACT_PROGRESS_BARS = 0x02,
+  RAIDS_USER_SETTINGS_KILL_XP_POPUPS = 0x04,
+  RAIDS_USER_SETTINGS_ANNOUNCER_COMMENTARY_DISABLED = 0x08,
+  RAIDS_USER_SETTINGS_FAST_DIALOGUE = 0x10,
+  RAIDS_USER_SETTINGS_BOLT_MOBYS_DISABLED = 0x20,
 };
 
 typedef struct RaidsUserSettings
 {
-  int Version;
-  int MapLod;
-  int MobLod;
-  int AmmoDropPopups;
+  u8 MapLod;
+  u8 MobLod;
+  u8 Flags;
 } RaidsUserSettings_t;
 
-typedef char RaidsUserSettingsSizeCheck[sizeof(RaidsUserSettings_t) == 16 ? 1 : -1];
+typedef char RaidsUserSettingsSizeCheck[sizeof(RaidsUserSettings_t) == 3 ? 1 : -1];
+
+struct RaidsHubState
+{
+  char HasShownWelcomePopup;
+};
 
 struct RaidsInventoryMenuState
 {
@@ -273,14 +279,26 @@ struct RaidsInventoryMenuState
   int SortIdx;
 };
 
+struct RaidsContractsMenuState
+{
+  char MapFilename[64];
+  int Difficulty;
+};
+
+typedef char RaidsContractsMenuStateSizeCheck[sizeof(struct RaidsContractsMenuState) == 68 ? 1 : -1];
+
 struct RaidsState
 {
 	int InitializedTime;
   int MapBaseComplexity;
-  const RaidsUserSettings_t* Settings;
+  RaidsUserSettings_t* Settings; // patch-owned buffer, updated by map code
   struct RaidsMobStats MobStats;
+  Moby** AllMobsSorted;
+  int AllMobsSortedCount;
 	struct RaidsPlayer PlayerStates[GAME_MAX_PLAYERS];
+  struct RaidsHubState Hub;
   struct RaidsInventoryMenuState InventoryMenu;
+  struct RaidsContractsMenuState ContractsMenu;
   int ClientsReady;
 	int MenuOpen;
   int OnHubWorld;
@@ -305,15 +323,28 @@ struct RaidsState
   CustomMapDef_t* PendingWorldHopMapDef;
   CustomMapDef_t* CurrentMapDef;
   struct RaidsBankMapStats CurrentMapStats;
+  int MissionPartySize;
 	char NumTeams;
   char DesiredMusicTrackSkipTransition;
   char DesiredMusicTrackForce;
   char DesiredMusicTrackLoop;
+  u8 ContractsRefreshed; // session state survives world hops
 };
 
 struct RaidsMapData
 {
   int AllKills[GAME_MAX_PLAYERS][MOB_DAMAGE_SOURCE_COUNT-1][MAX_MOB_SPAWN_PARAMS];
+};
+
+struct RaidsPartyScaling
+{
+  float Ramp;
+  float Count;
+  float Rate;
+  float AliveLimit;
+  float Health;
+  float Damage;
+  float Speed;
 };
 
 struct RaidsMapConfig
@@ -323,15 +354,16 @@ struct RaidsMapConfig
   struct RaidsState* State;
   struct MobSpawnParams* MobSpawnParams;
   int MobSpawnParamsCount;
-  struct RaidsMobContractRule* MobContractRules;
-  int MobContractRulesCount;
   int* TrackWhitelist;
   int TrackWhitelistCount;
   int TrackWhitelistEnabled;
   struct BankVTable* BankVTable;
   struct RaidsMapData* MapData;
   int ClassXpRewards[RAIDS_DIFFICULTY_COUNT];
+  float MobBoltsMultiplier;
+  float MobXpMultiplier;
 
+  struct RaidsPartyScaling PartyScaling;
   struct RaidsInteropTable Functions;
 };
 
@@ -353,8 +385,14 @@ struct RaidsCustomMapExtraData
   int Cost[5];
   char Author[32];
   char Description[256];
+  u16 ContractRulesOffset;
+  u16 ContractRulesCount;
+  u16 StatsOffset;
+  u16 StatsCount;
   char* Challenges[0]; // array of char* tuples, for challenge name & description
 };
+
+typedef char RaidsExtraDataSizeCheck[sizeof(struct RaidsCustomMapExtraData) == 336 ? 1 : -1];
 
 struct RaidsGameData
 {
@@ -362,13 +400,6 @@ struct RaidsGameData
 	u64 Points[GAME_MAX_PLAYERS];
 	int Kills[GAME_MAX_PLAYERS];
 	int Deaths[GAME_MAX_PLAYERS];
-};
-
-struct RaidsSnackItem
-{
-  int TicksAlive;
-  char DisplayForLocalPlayerIdx;
-  char Str[64];
 };
 
 struct Guber* getGuber(Moby* moby);

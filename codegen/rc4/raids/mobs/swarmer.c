@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -12,8 +13,9 @@
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void swarmerResetActionCooldownTicks(Moby *moby, enum SwarmerAttackActions action);
@@ -47,6 +49,7 @@ int swarmerCreate(struct MobCreateArgs* args);
 int swarmerIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable SwarmerVTable = {
+  .Create = &swarmerCreate,
   .PreUpdate = &swarmerPreUpdate,
   .PostUpdate = &swarmerPostUpdate,
   .PostDraw = &swarmerPostDraw,
@@ -101,10 +104,23 @@ void swarmerPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void swarmerUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 1 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void swarmerPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	swarmerUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -186,15 +202,13 @@ void swarmerOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, ch
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(SwarmerMobVars_t));
 
 	// set scale
-	float scale = mobGetScaleMultiplier(moby);
-	moby->Scale = 0.256339 * scale;
+	swarmerUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 1 + (scale * 0.25);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
@@ -220,7 +234,13 @@ void swarmerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sou
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, SWARMER_BANGLE_LIVE);
+}
+
+//--------------------------------------------------------------------------
+void swarmerPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, SWARMER_SOUND_GET_HIT, -1);
 }
 
 //--------------------------------------------------------------------------
@@ -229,6 +249,9 @@ void swarmerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    swarmerPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != SWARMER_ACTION_FLINCH 
             && pvars->MobVars.Action != SWARMER_ACTION_BIG_FLINCH
@@ -271,8 +294,8 @@ void swarmerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, SWARMER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, SWARMER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, SWARMER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, SWARMER_ACTION_FLINCH);
@@ -406,14 +429,14 @@ int swarmerGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return SWARMER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (swarmerIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (swarmerIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return SWARMER_ACTION_IDLE;
   }
 	
@@ -606,7 +629,9 @@ case SWARMER_ACTION_DODGE:
 		}
 		case SWARMER_ACTION_IDLE:
 		{
-			mobTransAnim(moby, SWARMER_ANIM_IDLE, 0);
+      const int idleAnims[] = { SWARMER_ANIM_IDLE_LOOK_LEFT_RIGHT, SWARMER_ANIM_IDLE_JUMP };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, SWARMER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -626,8 +651,7 @@ case SWARMER_ACTION_DODGE:
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -649,6 +673,7 @@ case SWARMER_ACTION_DODGE:
 			}
 		case SWARMER_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, SWARMER_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);
@@ -690,7 +715,7 @@ case SWARMER_ACTION_DODGE:
 
       mobTransAnimLerp(moby, SWARMER_ANIM_FLINCH_BACKFLIP_AND_STAND, 5, 0, &pvars->MobVars.AnimationReset, &pvars->MobVars.AnimationLooped);
       if (moby->AnimSeqId == SWARMER_ANIM_FLINCH_BACKFLIP_AND_STAND && moby->AnimSeqT > 25) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       //mobStand(moby);
@@ -737,6 +762,15 @@ void swarmerForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case SWARMER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (swarmerIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, SWARMER_ANIM_IDLE, SWARMER_ANIM_IDLE_LOOK_LEFT_RIGHT);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case SWARMER_ACTION_SPAWN:
 	{
 		// disable collision

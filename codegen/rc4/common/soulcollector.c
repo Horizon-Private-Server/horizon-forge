@@ -319,7 +319,7 @@ void soulcollectorFrameUpdate(void)
           if (spawnPointIsPointInside(sp, player->PlayerPosition, NULL)) {
             char buf[64];
             snprintf(buf, sizeof(buf), "Souls Captured \x0E%d\x08/%d", pvars->Value, pvars->Target);
-            gfxHelperDrawText(SCREEN_WIDTH / 2, 60, 0, -10, 1, 0x80FFFFFF, buf, -1, TEXT_ALIGN_TOPCENTER, COMMON_DZO_DRAW_NORMAL);
+            gfxHelperDrawText(SCREEN_WIDTH / 2, 60, 0, -10, 1, 0x80FFFFFF, buf, -1, TEXT_ALIGN_TOPCENTER);
           }
         }
       }
@@ -337,6 +337,9 @@ void soulcollectorStart(void)
 //--------------------------------------------------------------------------
 void soulcollectorInit(void)
 {
+  memset(soulcollectorCache, 0, sizeof(soulcollectorCache));
+  soulcollectorCount = 0;
+
   Moby* temp = mobySpawn(SOULCOLLECTOR_OCLASS, 0);
   if (!temp)
     return;

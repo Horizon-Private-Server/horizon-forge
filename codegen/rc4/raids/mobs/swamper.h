@@ -56,6 +56,17 @@ enum SwamperAnimId
 	SWAMPER_ANIM_FALL_BACKWARDS,
 };
 
+enum SwamperSoundId
+{
+  SWAMPER_SOUND_GET_HIT = 3,
+};
+
+enum SwamperBangles {
+  SWAMPER_BANGLE_ARMOR = (1 << 1),
+	SWAMPER_BANGLE_HIDE_BODY =	(1 << 15),
+  SWAMPER_BANGLE_LIVE = SWAMPER_BANGLE_ARMOR
+};
+
 enum SwamperAction
 {
 	SWAMPER_ACTION_SPAWN,

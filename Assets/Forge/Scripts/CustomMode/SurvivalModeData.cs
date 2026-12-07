@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 
 public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
 {
-    public static readonly int SURVIVAL_VERSION = 12;
+    public static readonly int SURVIVAL_VERSION = 13;
     public const int DEMONBELL_OCLASS = 0x2479;
     public const int BANK_OCLASS = 0x1F7;
     public const int STORE_OCLASS = 0x4100;
@@ -82,6 +82,7 @@ public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
     public override DLCustomModeIds CustomMode => DLCustomModeIds.Survival;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
     [Tooltip("How much of the render budget to allocate for the map.\n\nThe larger the number, the more mob billboards will appear.")] public int MapBaseComplexity = 5000;
@@ -248,7 +249,6 @@ public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
 
         if (HidePrestigeMachineEvery25Rounds) state.LDFlags.Add("-DSHOW_PRESTIGE_EVERY_25");
         if (RandomizeWeaponPickupsAtStart) state.LDFlags.Add("-DRANDOMIZE_WEAPONS_AT_START");
-        state.LDFlags.Add("-DGATE");
         state.LDFlags.Add("-DSURVIVAL");
         state.LDFlags.Add("-DGAMBITS");
         state.LDFlags.Add("-DSTACKABLES");
@@ -338,7 +338,8 @@ public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
     {
         ValidateSurvivalConfigOrError();
 
-        state.MobyOClasses.Add(CommonCodeGen.LASERBEAM_OCLASS);
+        if (!state.MobyOClasses.Contains(CommonCodeGen.LASERBEAM_OCLASS))
+            state.MobyOClasses.Add(CommonCodeGen.LASERBEAM_OCLASS);
         state.MobyOClasses.Add(0x2075); // node base (sounds)
         state.MobyOClasses.Add(0x2635); // mysterybox
         state.MobyOClasses.Add(0x2124); // bigal

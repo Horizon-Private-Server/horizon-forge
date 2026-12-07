@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -10,9 +11,10 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 Moby *tremorGetQuakeMoby(Moby *moby);
@@ -48,6 +50,7 @@ void tremorRenderPath(Moby* moby);
 int tremorCreate(struct MobCreateArgs* args);
 
 struct MobVTable TremorVTable = {
+  .Create = &tremorCreate,
   .PreUpdate = &tremorPreUpdate,
   .PostUpdate = &tremorPostUpdate,
   .PostDraw = &tremorPostDraw,
@@ -131,10 +134,23 @@ void tremorPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void tremorUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void tremorPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	tremorUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -200,20 +216,18 @@ void tremorMove(Moby* moby)
 void tremorOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, char random, struct MobSpawnEventArgs *e)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	float scale = mobGetScaleMultiplier(moby);
 	int i;
 
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(TremorMobVars_t));
 
 	// set scale
-	moby->Scale = 0.256339 * scale;
+	tremorUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
@@ -238,7 +252,13 @@ void tremorOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, TREMOR_BANGLE_LIVE);
+}
+
+//--------------------------------------------------------------------------
+void tremorPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, TREMOR_SOUND_GETHIT, -1);
 }
 
 //--------------------------------------------------------------------------
@@ -247,6 +267,9 @@ void tremorOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    tremorPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != TREMOR_ACTION_FLINCH 
             && pvars->MobVars.Action != TREMOR_ACTION_BIG_FLINCH
@@ -287,8 +310,8 @@ void tremorOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, TREMOR_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, TREMOR_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, TREMOR_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, TREMOR_ACTION_FLINCH);
@@ -425,14 +448,14 @@ int tremorGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return TREMOR_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (tremorIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (tremorIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return TREMOR_ACTION_IDLE;
   }
 	
@@ -570,11 +593,9 @@ case TREMOR_ACTION_ATTACK:
 		}
 		case TREMOR_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != TREMOR_ANIM_IDLE && moby->AnimSeqId != TREMOR_ANIM_IDLE_LOOK_AROUND)) {
-			  mobTransAnim(moby, (rand(1000) != 1) ? TREMOR_ANIM_IDLE : TREMOR_ANIM_IDLE_LOOK_AROUND, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { TREMOR_ANIM_IDLE_LOOK_AROUND, TREMOR_ANIM_IDLE_CLEAN_SPIKE };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, TREMOR_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -594,8 +615,7 @@ case TREMOR_ACTION_ATTACK:
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -616,6 +636,7 @@ case TREMOR_ACTION_ATTACK:
 			}
 		case TREMOR_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, TREMOR_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);
@@ -668,7 +689,7 @@ case TREMOR_ACTION_ATTACK:
 			mobTransAnim(moby, TREMOR_ANIM_FLINCH_BACK_FLIP_FALL, 0);
 
       if (moby->AnimSeqId == TREMOR_ANIM_FLINCH_BACK_FLIP_FALL && moby->AnimSeqT > 15) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       mobStand(moby);
@@ -802,6 +823,15 @@ void tremorForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case TREMOR_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (tremorIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, TREMOR_ANIM_IDLE, TREMOR_ANIM_IDLE_LOOK_AROUND);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case TREMOR_ACTION_SPAWN:
 	{
 		// disable collision

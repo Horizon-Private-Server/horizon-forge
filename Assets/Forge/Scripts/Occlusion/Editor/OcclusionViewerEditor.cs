@@ -24,5 +24,22 @@ public class OcclusionViewerEditor : Editor
         {
             occlusionViewer.enabled = !occlusionViewer.enabled;
         }
+
+        if (GUILayout.Button("Rebake Current Octant"))
+        {
+            var wasEnabled = occlusionViewer.enabled;
+            try
+            {
+                occlusionViewer.enabled = false;
+                OcclusionBaker.BakeOctant(occlusionViewer.GetCurrentOctant());
+            }
+            finally
+            {
+                // Re-enabling refreshes the preview, including after cancellation or failure.
+                occlusionViewer.enabled = wasEnabled;
+                SceneView.RepaintAll();
+                Repaint();
+            }
+        }
     }
 }

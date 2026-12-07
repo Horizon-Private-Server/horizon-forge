@@ -1525,7 +1525,7 @@ void reactorDoSmashEffect(Moby *moby, float radius)
 	VECTOR expPos = {0, 0, 0.5, 0};
 	vector_add(expPos, expPos, moby->Position);
 	mobySpawnExplosion(vector_read(expPos),
-										 1, 0, 0, 0, 100, 7, 4, 0, 0, 0, 0, 1, 0, 0, NULL,
+										 1, 0, 0, 0, 100, 7, 0, 0, 0, 0, 0, 1, 0, 0, NULL,
 										 expNoColor, expNoColor, expNoColor, expNoColor, expNoColor, expNoColor, expColor, expNoColor, expDarkColor,
 										 0, 0, 0, 0, 5, 0, 0, 0);
 

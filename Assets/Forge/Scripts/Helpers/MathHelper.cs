@@ -149,4 +149,11 @@ public static class MathHelper
         var finc = (float)quantizeCount;
         return new Vector3(Mathf.Round(v.x * finc) / finc, Mathf.Round(v.y * finc) / finc, Mathf.Round(v.z * finc) / finc);
     }
+
+    public static bool IsFinite(this Vector3 v)
+    {
+        return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+            && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+            && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+    }
 }

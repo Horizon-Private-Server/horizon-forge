@@ -374,7 +374,7 @@ void frameTick(void)
 
 	// char buf[32];
 	// snprintf(buf, sizeof(buf), "%d", mobyGetNumSpawnableMobys());
-	// gfxHelperDrawText(5, SCREEN_HEIGHT - 5, 0, 0, 1, 0x80FFFFFF, buf, -1, TEXT_ALIGN_BOTTOMLEFT, COMMON_DZO_DRAW_NORMAL);
+	// gfxHelperDrawText(5, SCREEN_HEIGHT - 5, 0, 0, 1, 0x80FFFFFF, buf, -1, TEXT_ALIGN_BOTTOMLEFT);
 }
 
 #if DEBUG

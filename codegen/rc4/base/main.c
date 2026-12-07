@@ -38,6 +38,36 @@ char baseCleanedUp = 0;
 
 ##FUNCTIONS##
 
+#if USE_SEPARATE_CODE_FILE
+//--------------------------------------------------------------------------
+void* baseAllocParticleUnthrottled(int type)
+{
+  u32 pool = *(u32*)0x00222888;
+  int slot = *(int*)0x0022288C;
+  if (!pool || pool >= 0x02000000 || slot < 0 || slot >= 2048) return NULL;
+
+  // reject overlapping slots before the allocator marks or clears their memory
+  u32 address = pool + slot * 0x40;
+  if (address < 0x01BFF000 && address + 0x40 > 0x01B80000) return NULL;
+
+  // continue after the original throttling with its free list and limits intact
+  return ((void* (*)(int))0x00528394)(type);
+}
+
+//--------------------------------------------------------------------------
+void* baseAllocParticle(int type)
+{
+  // preserve throttling for the normal entry; forced particles skip this step
+  int* throttle = (int*)0x0021EC60;
+  if (*throttle >= 0) {
+    *throttle = (*throttle + 1) & 3;
+    if (*throttle != 0) return NULL;
+  }
+
+  return baseAllocParticleUnthrottled(type);
+}
+#endif
+
 //--------------------------------------------------------------------------
 struct Guber* mapGetGuber(Moby* moby)
 {
@@ -135,12 +165,15 @@ void mapInstallMobyFunctions(MobyFunctions* mobyFunctions)
 //--------------------------------------------------------------------------
 void mapDrawDebugWatermark(void)
 {
-  gfxHelperDrawText(5, 5, 0, 0, 1, 0x80FFFFFF, "DEBUG BUILD", -1, TEXT_ALIGN_TOPLEFT, COMMON_DZO_DRAW_NORMAL);
+  gfxHelperDrawText(5, 5, 0, 0, 1, 0x80FFFFFF, "DEBUG BUILD", -1, TEXT_ALIGN_TOPLEFT);
 }
 
 //--------------------------------------------------------------------------
 void draw(void)
 {
+  if (!baseInitialized || baseCleanedUp)
+    return;
+
 ##DRAWBODY##
 
 #if DEBUG
@@ -166,9 +199,9 @@ void cleanup(void)
   if (baseCleanedUp)
     return;
 
-##CLEANUPBODY##
-
   baseCleanedUp = 1;
+
+##CLEANUPBODY##
 }
 
 //--------------------------------------------------------------------------
@@ -189,6 +222,12 @@ void initialize(void)
   
   HOOK_J(0x004E24C8, &baseOnLoadLevel);
   HOOK_J(0x005BAE50, &draw);
+
+#if USE_SEPARATE_CODE_FILE
+  // particle pools can extend into the separate custom map code region
+  HOOK_J_OP(0x00528370, &baseAllocParticleUnthrottled, 0);
+  HOOK_J_OP(0x00528378, &baseAllocParticle, 0);
+#endif
 
 ##INITBODY##
 

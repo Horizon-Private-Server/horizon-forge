@@ -101,7 +101,7 @@ public class OcclusionGraph : MonoBehaviour
             {
                 var pos = octant + corner;
                 var delta = node.transform.position - pos;
-                if (!Physics.Raycast(pos, delta.normalized, delta.magnitude) && !Physics.Raycast(node.transform.position, -delta.normalized, delta.magnitude))
+                if (!RaycastSolid(pos, delta.normalized, delta.magnitude) && !RaycastSolid(node.transform.position, -delta.normalized, delta.magnitude))
                 {
                     return true;
                 }
@@ -117,12 +117,73 @@ public class OcclusionGraph : MonoBehaviour
         foreach (var node in _nodes)
         {
             var delta = node.transform.position - point;
-            if (!Physics.Raycast(point, delta.normalized, delta.magnitude) && !Physics.Raycast(node.transform.position, -delta.normalized, delta.magnitude))
+            if (!RaycastSolid(point, delta.normalized, delta.magnitude) && !RaycastSolid(node.transform.position, -delta.normalized, delta.magnitude))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool RaycastSolid(Vector3 origin, Vector3 direction, float distance)
+    {
+        var layerMask = LayerMask.GetMask("COLLISION");
+        while (distance > 0 && Physics.Raycast(origin, direction, out var hit, distance, layerMask, QueryTriggerInteraction.Ignore))
+        {
+            if (IsSolid(hit))
+                return true;
+
+            // Continue past non-solid faces, including other faces of the same MeshCollider.
+            var advance = hit.distance + 0.001f;
+            origin = hit.point + direction * 0.001f;
+            distance -= advance;
+        }
+
+        return false;
+    }
+
+    private static bool IsSolid(RaycastHit hit)
+    {
+        var collider = hit.collider as MeshCollider;
+        var renderer = hit.transform.GetComponent<MeshRenderer>();
+        if (!renderer) renderer = hit.transform.GetComponentInChildren<MeshRenderer>();
+        if (!collider || !collider.sharedMesh || !renderer || hit.triangleIndex < 0)
+            return true;
+
+        var mesh = collider.sharedMesh;
+        var materials = renderer.sharedMaterials;
+        var triangleOffset = 0;
+        for (int i = 0; i < mesh.subMeshCount; ++i)
+        {
+            var triangleCount = mesh.GetSubMesh(i).indexCount / 3;
+            if (hit.triangleIndex >= triangleOffset && hit.triangleIndex < triangleOffset + triangleCount)
+            {
+                var material = i < materials.Length ? materials[i] : null;
+                if (!material || material.shader.name != "Horizon Forge/Collider")
+                    return true;
+
+                var id = material.GetInteger("_ColId");
+                if (id == 0x100) return false; // Player-only collision is not a solid occluder.
+                switch (id & 0x1f)
+                {
+                    case 0x02: // Magnet walls
+                    case 0x06:
+                    case 0x07: // Walkable and nonwalkable solid surfaces
+                    case 0x08:
+                    case 0x09:
+                    case 0x0a:
+                    case 0x0c:
+                    case 0x0f:
+                        return true;
+                    default: // Water, hazards and other non-solid surfaces
+                        return false;
+                }
+            }
+
+            triangleOffset += triangleCount;
+        }
+
+        return true;
     }
 }

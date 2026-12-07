@@ -31,12 +31,12 @@ public class BuildState
 public interface IBuildHook
 {
     bool IsEnabled { get; }
+    int BuildHookOrder { get; }
     void Configure(BuildState state, BuildStateStage stage);
-
 
     public static void Run(BuildState state, BuildStateStage stage)
     {
-        var hooks = GameObject.FindObjectsOfType<MonoBehaviour>().Select(x => x.GetComponents<IBuildHook>()).SelectMany(x => x).Where(x => x != null).Distinct().ToArray();
+        var hooks = GameObject.FindObjectsOfType<MonoBehaviour>().Select(x => x.GetComponents<IBuildHook>()).SelectMany(x => x).Where(x => x != null).Distinct().OrderBy(x => x?.BuildHookOrder ?? 0).ToArray();
         foreach (var hook in hooks)
         {
             if (!hook.IsEnabled) continue;

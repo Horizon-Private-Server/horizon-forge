@@ -45,7 +45,7 @@
 #if RAIDS
 #include "mobs/mob.h"
 #include "utils.h"
-#include "powerups.h"
+#include "classes/powerups.h"
 #endif
 
 #if DEBUG
@@ -100,11 +100,13 @@ void dummyOnStateChanged(Moby* moby)
   {
     case DUMMY_STATE_DEAD:
     {
+#if CONTROLLER
       // trigger OnKilled
       Moby* onKilledMoby = pvars->Config.OnKilledControllerMoby;
       if (onKilledMoby && !mobyIsDestroyed(onKilledMoby) && controllerAmIOwner(onKilledMoby)) {
         controllerBroadcastNewState(onKilledMoby, CONTROLLER_STATE_ACTIVATED);
       }
+#endif
       
       // handle death event
       if (pvars->Config.OnDeathType != DUMMY_ON_DEATH_NONE) {
@@ -171,9 +173,9 @@ void dummyDrawHealthbar(Moby* moby)
   VECTOR pos = {0,0,1,0};
   vector_scale(pos, pos, pvars->Config.HealthbarOffset);
   vector_add(pos, pos, moby->Position);
-  gfxHelperDrawBox_WS(pos, 50 * scale + 2, 2 + 5 * scale, frColor, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
-  gfxHelperDrawBox_WS(pos, 50 * scale, 5 * scale, bgColor, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
-  gfxHelperDrawBox_WS(pos, 50 * scale * hp, 5 * scale, fgColor, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
+  gfxHelperDrawBox_WS(pos, 50 * scale + 2, 2 + 5 * scale, frColor, TEXT_ALIGN_MIDDLECENTER);
+  gfxHelperDrawBox_WS(pos, 50 * scale, 5 * scale, bgColor, TEXT_ALIGN_MIDDLECENTER);
+  gfxHelperDrawBox_WS(pos, 50 * scale * hp, 5 * scale, fgColor, TEXT_ALIGN_MIDDLECENTER);
 }
 
 //--------------------------------------------------------------------------
@@ -434,16 +436,20 @@ int dummyHandleEvent_Damage(Moby* moby, GuberEvent* event)
   pvars->State.TicksSinceLastDamage = 0;
   if (pvars->TargetVars.hitPoints == 0) {
     mobySetState(moby, DUMMY_STATE_DEAD, -1);
+#if CONTROLLER
     Moby* onKilledMoby = pvars->Config.OnKilledControllerMoby;
     if (onKilledMoby && !mobyIsDestroyed(onKilledMoby) && controllerAmIOwner(onKilledMoby))
       controllerSetTriggerMoby(onKilledMoby, source);
+#endif
   }
 
+#if CONTROLLER
   Moby* onHitMoby = pvars->Config.OnHitControllerMoby;
   if (onHitMoby && !mobyIsDestroyed(onHitMoby) && controllerAmIOwner(onHitMoby)) {
     controllerSetTriggerMoby(onHitMoby, source);
     controllerBroadcastNewState(onHitMoby, CONTROLLER_STATE_ACTIVATED);
   }
+#endif
   
   dummyDrawDamageBubble(moby, args.Damage, args.DamageFlags, player && player->IsLocal);
   return 0;

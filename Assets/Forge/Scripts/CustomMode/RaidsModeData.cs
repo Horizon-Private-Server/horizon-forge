@@ -10,10 +10,10 @@ using UnityEngine.Serialization;
 
 public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 {
-    public static readonly int RAIDS_VERSION = 7;
+    public static readonly int RAIDS_VERSION = 14;
     public const int MAX_ACTIONS_PER_MOB = 8;
     public const int MAX_PARAMS_PER_MOB = 16;
-    public static readonly int[] DEFAULT_CLASS_XP_REWARDS = new int[] { 250, 750, 1500, 2500, 4000 };
+    public static readonly int[] DEFAULT_CLASS_XP_REWARDS = new int[] { 250, 750, 2000, 4000, 7000 };
     [NonSerialized] private SpriteContainer _buildSprites;
     private const string QUAD_ICON_PATH = "Assets/Forge/Textures/Raids/quad.png";
     private const string SHIELD_ICON_PATH = "Assets/Forge/Textures/Raids/shield.png";
@@ -22,17 +22,21 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public static readonly int NPC_OCLASS = 0x4006;
     public static readonly int GOLDBOLT_OCLASS = 0x400E;
     public static readonly int SKILLFIELD_OCLASS = 0x4013;
+    public static readonly int DIALOGSEQUENCE_OCLASS = 0x4015;
+    public static readonly int REWARD_BANK_OCLASS = 0x4019;
 
     public enum RAIDS_MISSION_TYPES
     {
         Hub,
         OpenWorld,
-        Raid
+        Raid,
+        Minigame = 3
     }
 
     public override DLCustomModeIds CustomMode => DLCustomModeIds.Raids;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
     public RAIDS_MISSION_TYPES MissionType = RAIDS_MISSION_TYPES.OpenWorld;
@@ -43,7 +47,12 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public int Cost3Star = 0;
     public int Cost4Star = 0;
     public int Cost5Star = 0;
-    [HideInInspector, FormerlySerializedAs("MissionXpOverrides")] public RaidsDifficultyValues<Int32Override> ClassXpOverrides = new RaidsDifficultyValues<Int32Override>();
+    [Min(0), Tooltip("Multiplier for bolt rewards from all mobs on this map.")]
+    public float MobBoltsMultiplier = 1;
+    [Min(0), Tooltip("Multiplier for hero and weapon XP rewards from all mobs on this map.")]
+    public float MobXpMultiplier = 1;
+    [HideInInspector] public RaidsDifficultyValues<Int32Override> ClassXpOverrides = new RaidsDifficultyValues<Int32Override>();
+    [HideInInspector] public RaidsPartyScaling PartyScaling = new RaidsPartyScaling();
 
     [HideInInspector] public bool DebugEnabled;
     [HideInInspector] public bool DebugMenu;
@@ -91,23 +100,51 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         return GetDefinitions<RaidsContractDef>().Where(x => x.isActiveAndEnabled).ToList();
     }
 
+    public List<RaidsStatDef> GetStats()
+    {
+        return GetDefinitions<RaidsStatDef>().Where(x => x.isActiveAndEnabled).ToList();
+    }
+
+    public Dictionary<string, long> GetStatOptions()
+    {
+        return GetDefinitionOptions(GetStats().Select(x => $"{x.Name} ({x.StorageKey})").ToList());
+    }
+
     private void ValidateDefinitionLimits()
     {
+        if (float.IsNaN(MobBoltsMultiplier) || float.IsInfinity(MobBoltsMultiplier) || MobBoltsMultiplier < 0)
+            throw new InvalidOperationException("Mob bolts multiplier must be finite and nonnegative.");
+        if (float.IsNaN(MobXpMultiplier) || float.IsInfinity(MobXpMultiplier) || MobXpMultiplier < 0)
+            throw new InvalidOperationException("Mob XP multiplier must be finite and nonnegative.");
+
+        var stats = GetStats();
+        if (stats.Count > RaidsStatDef.MaxStats)
+            throw new InvalidOperationException($"Raids supports at most {RaidsStatDef.MaxStats} stat definitions.");
+        foreach (var stat in stats) stat.ValidateConfig();
+        if (stats.Select(x => x.StorageKey).Distinct(StringComparer.Ordinal).Count() != stats.Count)
+            throw new InvalidOperationException("Raids stat storage keys must be unique within a map.");
+
         if (GetMobs().Count > 16)
             throw new InvalidOperationException("Raids supports at most 16 mob definitions, including disabled mobs. No definitions have been removed.");
+
         var mobs = GetMobs().Where(x => x.isActiveAndEnabled).ToList();
-        foreach (var mob in mobs) mob.ValidateConfig();
+        foreach (var mob in mobs)
+            mob.ValidateConfig();
 
         var contracts = GetContractRules();
         if (contracts.Count > 16)
             throw new InvalidOperationException("Raids supports at most 16 contract groups.");
-        var names = new HashSet<string>();
+
+        if (contracts.Any(x => x.Type == RaidsContractType.RaidCompletion) && MissionType != RAIDS_MISSION_TYPES.Raid)
+            throw new InvalidOperationException("Completion contract rules can only be used on raids.");
+
+        if (contracts.Count(x => x.Type == RaidsContractType.RaidCompletion) > 1)
+            throw new InvalidOperationException("A raid can have only one completion contract rule.");
+
         foreach (var contract in contracts)
-        {
             contract.GetMobMask(mobs);
-            if (!names.Add(contract.ExportName))
-                throw new InvalidOperationException($"Duplicate exported contract group name: {contract.ExportName}.");
-        }
+    
+        PartyScaling.Validate();
     }
 
     public Dictionary<string, long> GetMobOptions(bool asMask = false, int maxCount = int.MaxValue, bool includeNone = false)
@@ -120,6 +157,27 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public Dictionary<string, long> GetChallengeOptions()
     {
         return GetDefinitionOptions(GetChallenges().Select(x => x.Name).ToList());
+    }
+
+    public Dictionary<string, long> GetContractOptions(bool asMask = false, bool tasksOnly = false)
+    {
+        var rules = GetContractRules();
+        var options = new Dictionary<string, long>();
+        for (var i = 0; i < rules.Count; ++i)
+        {
+            if (tasksOnly && rules[i].Type != RaidsContractType.Task) continue;
+
+            // same-name variants share a selection while retaining their export indices
+            var name = rules[i].ExportName;
+            if (!options.ContainsKey(name)) options.Add(name, asMask ? 1L << i : i);
+            else if (asMask) options[name] |= 1L << i;
+        }
+        return options;
+    }
+
+    public Dictionary<string, long> GetZoneOptions()
+    {
+        return GetDefinitionOptions(GetZones().Select(x => x.Name).ToList());
     }
 
     private static Dictionary<string, long> GetDefinitionOptions(List<string> names, bool asMask = false, bool includeNone = false)
@@ -160,6 +218,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var srcFolder = Path.Combine(buildFolder, FolderNames.CodeBuildSrcFolder);
         var includeFolder = Path.Combine(buildFolder, FolderNames.CodeBuildIncludeFolder);
         var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled);
+        var hasPartyOverlay = MissionType == RAIDS_MISSION_TYPES.Hub || MissionType == RAIDS_MISSION_TYPES.OpenWorld || MissionType == RAIDS_MISSION_TYPES.Minigame;
 
         state.SeparateCodeFile = true;
 
@@ -171,36 +230,55 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         File.WriteAllText(Path.Combine(srcFolder, "path.c"), GetPathContents());
 
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/config.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/stats.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/path.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/levelselect.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/contracts.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/inventory.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menu.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/spawner.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/vendor.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/badges.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/skills.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/powerups.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/wallwalk.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/visibomb.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/skillfield.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/holoshield.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/levelselect.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/contracts.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/rewards.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/rewardbank.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/inventory.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/settings.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/menu.o");
+        if (hasPartyOverlay) state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/party.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/spawner.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/vendor.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bank.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankaccount.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/banktitles.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankconsumables.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankclasses.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankinventory.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankweapons.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankmaps.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankcontracts.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/skills.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/powerups.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/wallwalk.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/visibomb.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/skillfield.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/holoshield.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/interop.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/collectible.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/snack.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/classes.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/collectible.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/bolts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobs/mob.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/npc.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/npc.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/dialogsequence.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/ambience/announcers.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/map.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/pathfind.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/utils.o");
-        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/ammodrop.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/ammodrop.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/ammocrate.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/cameraoperator.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mobys/nodebase.o");
 
         if (state.Debug && DebugMenu)
         {
             state.LDFlags.Add("-DDEBUG_MENU");
-            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/debugmenu.o");
-            state.Includes.Add("#include \"debugmenu.h\"");
+            state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/menus/debugmenu.o");
+            state.Includes.Add("#include \"menus/debugmenu.h\"");
             state.InitBody.Add("debugmenuInit();");
             state.CleanupBody.Add("debugmenuClose();");
             state.DrawBody.Add("debugmenuFrameTick();");
@@ -222,13 +300,16 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         state.Includes.Add("#include \"game.h\"");
         state.Includes.Add("#include \"utils.h\"");
-        state.Includes.Add("#include \"bank.h\"");
-        state.Includes.Add("#include \"inventory.h\"");
+        state.Includes.Add("#include \"bank/bank.h\"");
+        state.Includes.Add("#include \"menus/inventory.h\"");
+        state.Includes.Add("#include \"menus/settings.h\"");
         state.Includes.Add("#include \"game.h\"");
         state.Includes.Add("#include \"gate.h\"");
-        state.Includes.Add("#include \"npc.h\"");
+        state.Includes.Add("#include \"mobys/npc.h\"");
+        state.Includes.Add("#include \"mobys/dialogsequence.h\"");
+        state.Includes.Add("#include \"ambience/announcers.h\"");
         state.Includes.Add("#include \"messager.h\"");
-        state.Includes.Add("#include \"spawner.h\"");
+        state.Includes.Add("#include \"mobys/spawner.h\"");
         state.Includes.Add("#include \"checkpoint.h\"");
         state.Includes.Add("#include \"laser.h\"");
         state.Includes.Add("#include \"controller.h\"");
@@ -238,20 +319,27 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.Includes.Add("#include \"mobs/mob.h\"");
         state.Includes.Add("#include \"shared.h\"");
         state.Includes.Add("#include \"pathfind.h\"");
-        state.Includes.Add("#include \"vendor.h\"");
-        state.Includes.Add("#include \"badges.h\"");
-        state.Includes.Add("#include \"ammodrop.h\"");
+        state.Includes.Add("#include \"mobys/vendor.h\"");
+        state.Includes.Add("#include \"mobys/ammodrop.h\"");
+        state.Includes.Add("#include \"mobys/ammocrate.h\"");
+        state.Includes.Add("#include \"mobys/cameraoperator.h\"");
         state.Includes.Add("#include \"hackerorb.h\"");
         state.Includes.Add("#include \"blip.h\"");
         state.Includes.Add("#include \"dummy.h\"");
-        state.Includes.Add("#include \"collectible.h\"");
-        state.Includes.Add("#include \"levelselect.h\"");
-        state.Includes.Add("#include \"contracts.h\"");
-        state.Includes.Add("#include \"classes.h\"");
+        state.Includes.Add("#include \"mobys/collectible.h\"");
+        state.Includes.Add("#include \"mobys/bolts.h\"");
+        state.Includes.Add("#include \"menus/levelselect.h\"");
+        state.Includes.Add("#include \"menus/contracts.h\"");
+        state.Includes.Add("#include \"menus/rewards.h\"");
+        state.Includes.Add("#include \"classes/classes.h\"");
         state.Includes.Add("#include \"interop.h\"");
-        state.Includes.Add("#include \"skills.h\"");
-        state.Includes.Add("#include \"skillfield.h\"");
-        state.Includes.Add("#include \"holoshield.h\"");
+        state.Includes.Add("#include \"snack.h\"");
+        state.Includes.Add("#include \"stats.h\"");
+        state.Includes.Add("#include \"classes/skills.h\"");
+        state.Includes.Add("#include \"mobys/skillfield.h\"");
+        state.Includes.Add("#include \"mobys/holoshield.h\"");
+        state.Includes.Add("#include \"mobys/nodebase.h\"");
+        if (hasPartyOverlay) state.Includes.Add("#include \"menus/party.h\"");
 
         // declarations
         {
@@ -259,34 +347,54 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.Declarations.Add("struct RaidsMapConfig MapConfig __attribute__((section(\".config\"))) = {\r\n  .Magic = MAP_CONFIG_MAGIC,\r\n  .State = NULL,  .TrackWhitelist = NULL,\r\n};");
         }
 
+        // load
+        {
+            state.LoadBody.Insert(0, "nodebaseLoad();");
+        }
+
         // init
         {
             state.InitBody.Add($"configInit();");
+            state.InitBody.Add("snackInit();");
             state.InitBody.Add($"bankInit();");
+            state.InitBody.Add("statsInit();");
             state.InitBody.Add($"inventoryInit();");
+            state.InitBody.Add("settingsInit();");
             state.InitBody.Add($"mapInit();");
+            state.InitBody.Add("nodebaseInit();");
             state.InitBody.Add("holoshieldInit();");
             state.InitBody.Add($"mobInit();");
             state.InitBody.Add($"levelselectInit();");
             state.InitBody.Add($"contractsInit();");
+            state.InitBody.Add("rewardsInit();");
             state.InitBody.Add($"spawnerInit();");
             state.InitBody.Add($"vendorInit();");
             state.InitBody.Add($"ammodropInit();");
-            state.InitBody.Add($"badgesInit();");
+            state.InitBody.Add("ammocrateInit();");
+            state.InitBody.Add("cameraoperatorInit();");
             state.InitBody.Add($"collectibleInit();");
+            state.InitBody.Add("boltsInit();");
             state.InitBody.Add($"npcInit();");
+            state.InitBody.Add("dialogSequenceInit();");
+            state.InitBody.Add("announcersInit();");
             state.InitBody.Add($"classesInit();");
             state.InitBody.Add("interopInit();");
             state.InitBody.Add("skillfieldInit();");
             state.InitBody.Add("skillsInit();");
+            if (hasPartyOverlay) state.InitBody.Add($"partyInit({(MissionType == RAIDS_MISSION_TYPES.Hub ? 1 : 0)});");
 
             state.InitBody.Add("respawnAllPlayers();");
         }
 
         // cleanup
         {
+            state.CleanupBody.Add("statsCleanup();");
+            state.CleanupBody.Add("announcersCleanup();");
+            if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
+            state.CleanupBody.Add("settingsCleanup();");
             state.CleanupBody.Add("interopCleanup();");
+            state.CleanupBody.Add("contractsCleanup();");
             state.CleanupBody.Add("bankCleanup();");
         }
 
@@ -294,6 +402,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             state.GetGuberCase.Add("case SPAWNER_OCLASS: return spawnerGetGuber(moby);");
             state.GetGuberCase.Add("case SKILLFIELD_OCLASS: return skillfieldGetGuber(moby);");
+            state.GetGuberCase.Add("case AMMOCRATE_OCLASS: return ammocrateGetGuber(moby);");
             // if (mobTypes.Contains(RaidsMob.DZStriker))
                 // state.GetGuberCase.Add("case MOBY_ID_DZ_STRIKER_TORSO_RED: return (moby->PParent ? moby->PParent->Guber : moby->Guber);");
         }
@@ -302,6 +411,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         {
             state.HandleGuberEventCase.Add("case SPAWNER_OCLASS: spawnerHandleEvent(moby, event); break;");
             state.HandleGuberEventCase.Add("case SKILLFIELD_OCLASS: skillfieldHandleEvent(moby, event); break;");
+            state.HandleGuberEventCase.Add("case AMMOCRATE_OCLASS: ammocrateHandleEvent(moby, event); break;");
             // if (mobTypes.Contains(RaidsMob.DZStriker))
                 // state.HandleGuberEventCase.Add("case MOBY_ID_DZ_STRIKER_TORSO_RED: dzstrikerTorsoOnSpawn(moby, event); break;");
         }
@@ -309,11 +419,16 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         // draw functions
         {
             state.DrawBody.Insert(0, "mapDrawHud();");
+            state.DrawBody.Add("snackDraw();");
+            if (hasPartyOverlay) state.DrawBody.Add("partyDraw();");
             state.DrawBody.Add("holoshieldDraw();");
             state.DrawBody.Add("levelselectFrameTick();");
             state.DrawBody.Add("contractsFrameTick();");
             state.DrawBody.Add("inventoryFrameTick();");
-            state.DrawBody.Add("skillsFrameTick();");
+            state.DrawBody.Add("settingsFrameTick();");
+            state.DrawBody.Add("skillsDraw();");
+            state.DrawBody.Add("dialogSequenceDraw();");
+            state.DrawBody.Add("rewardsDrawPopup();");
         }
 
         // ready
@@ -323,7 +438,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MainBodyReady.Add("levelselectStart();");
             state.MainBodyReady.Add("spawnerStart();");
             state.MainBodyReady.Add("vendorStart();");
-            state.MainBodyReady.Add("badgesStart();");
             state.MainBodyReady.Add("ammodropStart();");
             state.MainBodyReady.Add("npcStart();");
             state.MainBodyReady.Add("mapApplyZoning();");
@@ -331,13 +445,19 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         // tick
         {
+            state.MainBody.Insert(0, "dialogSequenceTick();");
             state.MainBody.Add("mapTick();");
+            state.MainBody.Add("snackTick();");
             state.MainBody.Add("bankTick();");
+            state.MainBody.Add("statsTick();");
+            if (hasPartyOverlay) state.MainBody.Add("partyTick();");
             state.MainBody.Add("skillsTick();");
             if (state.Debug && DebugMenu) state.MainBody.Add("debugmenuTick();");
             state.MainBody.Add("inventoryTick();");
+            state.MainBody.Add("settingsTick();");
             state.MainBody.Add("contractsTick();");
             state.MainBody.Add("mobTick();");
+            state.MainBody.Add("announcersTick();");
 
             state.MainBody.Add("int i;");
             state.MainBody.Add("for (i = 0; i < PathsCount; ++i) pathTick(&Paths[i]);");
@@ -358,10 +478,13 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         ValidateDefinitionLimits();
         PrepareMobSprites(state);
 
+        if (!state.MobyOClasses.Contains(CommonCodeGen.LASERBEAM_OCLASS))
+            state.MobyOClasses.Add(CommonCodeGen.LASERBEAM_OCLASS);
         state.MobyOClasses.Add(8309); // node base (for capture sound)
         state.MobyOClasses.Add(6898); // health box (for health sound; nanoleech)
         state.MobyOClasses.Add(9278); // weapon pickup (for loot drops)
-        state.MobyOClasses.Add(13);   // bolt (for gold bolt)
+        // bolt rewards, including the model used by gold bolt collectibles
+        state.MobyOClasses.AddRange(new[] { 0x000D, 0x000E, 0x000F, 0x0010, 0x0011, 0x0012, 0x0013, 0x1D5C, 0x1D5D, 0x1BA5 });
         state.MobyOClasses.Add(SKILLFIELD_OCLASS);
         if (GetMobs().Any(x => x.isActiveAndEnabled && x.Mob == RaidsMob.Reactor))
             state.MobyOClasses.Add(0x01F8); // Reactor trailshot
@@ -442,16 +565,43 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var mapConfig = FindObjectOfType<MapConfig>();
         var spriteDefs = mapConfig.DLSprites.Count > 0 ? mapConfig.GetSpriteDefs(RCVER.DL) : Array.Empty<SpriteDef>();
         var zones = GetZones();
-        var contractRules = GetContractRules();
         var quadTex = AssetDatabase.LoadAssetAtPath<Texture2D>(QUAD_ICON_PATH);
         var shieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_ICON_PATH);
         var sb = new StringBuilder();
 
         sb.AppendLine("#include <libdl/utils.h>");
         sb.AppendLine("#include \"game.h\"");
+        sb.AppendLine("#include \"stats.h\"");
         sb.AppendLine("#include \"mobs/mob.h\"");
         sb.AppendLine("");
 
+        foreach (var symbol in mobs.Select(x => x.MobVTableOverride).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
+            sb.AppendLine($"extern struct MobVTable {symbol};");
+        sb.AppendLine("");
+
+        var stats = GetStats();
+        if (stats.Count > 0 && (string.IsNullOrWhiteSpace(mapConfig.MapName) || Encoding.UTF8.GetByteCount(mapConfig.MapName) > 63 || mapConfig.MapName.Any(char.IsControl)))
+            throw new InvalidOperationException("Raids map display names must contain 1-63 UTF-8 bytes without control characters for DZO sync.");
+        if (stats.Count > 0 && (string.IsNullOrWhiteSpace(mapConfig.MapFilename) || Encoding.UTF8.GetByteCount(mapConfig.MapFilename) > 47 ||
+            mapConfig.MapFilename.Any(char.IsControl) || mapConfig.MapFilename.Contains(".") || mapConfig.MapFilename.Contains("*")))
+            throw new InvalidOperationException("Raids DZO map filenames must contain 1-47 UTF-8 bytes without periods/control characters or asterisks.");
+        
+        sb.AppendLine($"const char mapStatMapDisplayName[64] = \"{(stats.Count > 0 ? mapConfig.MapName : "").Escape()}\";");
+        sb.AppendLine($"int mapStatCount = {stats.Count};");
+        sb.AppendLine("struct RaidsStatDef mapStatDefs[RAIDS_MAX_STATS] = {");
+        for (var i = 0; i < stats.Count; ++i)
+            sb.AppendLine($"  [{i}] = {{ .StorageKey = \"{stats[i].StorageKey}\", .Name = \"{stats[i].Name.Escape()}\", .TrackInDzo = {(stats[i].TrackInDzo ? 1 : 0)} }},");
+        sb.AppendLine("};");
+
+        var rules = GetContractRules();
+        sb.AppendLine($"int mapContractRulesCount = {rules.Count};");
+        sb.AppendLine("struct RaidsContractRuleHeader mapContractRules[16] = {");
+        foreach (var rule in rules)
+        {
+            var name = rule.ExportName.Escape();
+            sb.AppendLine($"  {{ {(int)rule.Type}, {rule.GetMobMask(mobs)}, \"{name}\" }},");
+        }
+        sb.AppendLine("};");
         sb.AppendLine("extern struct RaidsMapConfig MapConfig;");
         sb.AppendLine("");
         sb.AppendLine($"int powerupsQuadIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == quadTex)};");
@@ -490,15 +640,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine($"int mapDifficultyZonesCount = {zones.Count};");
         sb.AppendLine("");
 
-        sb.AppendLine("struct RaidsMobContractRule mobContractRules[] = {");
-        foreach (var contractRule in contractRules)
-        {
-            sb.AppendLine(contractRule.GetDef(mobs));
-        }
-        sb.AppendLine("};");
-        sb.AppendLine($"int mobContractRulesCount = {contractRules.Count};");
-        sb.AppendLine("");
-
         sb.AppendLine($"int musicTrackWhitelistEnabled = {(OverrideTrackList ? 1 : 0)};");
         sb.AppendLine($"int musicTrackWhitelistCount = {TrackWhitelist.Count};");
         sb.AppendLine("int musicTrackWhitelist[] = {");
@@ -507,9 +648,18 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("};");
         sb.AppendLine("");
 
-        sb.AppendLine("//--------------------------------------------------------------------------\r\nvoid configInit(void)\r\n{\r\n  MapConfig.MobSpawnParams = mobSpawnParams;\r\n  MapConfig.MobSpawnParamsCount = COUNT_OF(mobSpawnParams);\r\n  MapConfig.MobContractRules = mobContractRules;\r\n  MapConfig.MobContractRulesCount = mobContractRulesCount;\r\n  MapConfig.TrackWhitelist = musicTrackWhitelist;\r\n  MapConfig.TrackWhitelistCount = musicTrackWhitelistCount;\r\n  MapConfig.TrackWhitelistEnabled = musicTrackWhitelistEnabled;\r\n");
+        sb.AppendLine("//--------------------------------------------------------------------------\r\nvoid configInit(void)\r\n{\r\n  MapConfig.MobSpawnParams = mobSpawnParams;\r\n  MapConfig.MobSpawnParamsCount = COUNT_OF(mobSpawnParams);\r\n  MapConfig.TrackWhitelist = musicTrackWhitelist;\r\n  MapConfig.TrackWhitelistCount = musicTrackWhitelistCount;\r\n  MapConfig.TrackWhitelistEnabled = musicTrackWhitelistEnabled;\r\n");
         for (var difficulty = 0; difficulty < 5; ++difficulty)
             sb.AppendLine($"  MapConfig.ClassXpRewards[{difficulty}] = {GetClassXpReward(difficulty)};");
+        sb.AppendLine($"  MapConfig.MobBoltsMultiplier = {MobBoltsMultiplier.ToInvariantCulture("R")};");
+        sb.AppendLine($"  MapConfig.MobXpMultiplier = {MobXpMultiplier.ToInvariantCulture("R")};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Ramp = {PartyScaling.Ramp.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Count = {PartyScaling.Count.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Rate = {PartyScaling.Rate.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.AliveLimit = {PartyScaling.AliveLimit.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Health = {PartyScaling.Health.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Damage = {PartyScaling.Damage.ToInvariantCulture()};");
+        sb.AppendLine($"  MapConfig.PartyScaling.Speed = {PartyScaling.Speed.ToInvariantCulture()};");
         sb.AppendLine("}\r\n");
 
         return sb.ToString();
@@ -524,17 +674,45 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     {
         ValidateDefinitionLimits();
         var challenges = GetChallenges();
+        var contractRules = GetContractRules();
+        var stats = GetStats().Where(x => x.ShowInPlanetSelect).ToList();
         var mapConfig = FindObjectOfType<MapConfig>();
         var mobys = mapConfig.GetMobys(RCVER.DL);
         var goldBoltCount = mobys.Count(x => x.OClass == GOLDBOLT_OCLASS);
-        var challengesCount = challenges.Count;
-        var baseOffset = writer.BaseStream.Position;
 
+        // Prepare variable-length sections so every offset is known before writing the header.
+        var challengeStrings = challenges.SelectMany(x => new[] { x.Name, x.Description })
+            .Select(EncodeExtraDataString).ToArray();
+        var statStrings = stats.SelectMany(x => new[] { x.Name, x.StorageKey })
+            .Select(EncodeExtraDataString).ToArray();
+        var enabledMobs = GetMobs().Where(x => x.isActiveAndEnabled).ToList();
+        byte[] contractData;
+        using (var stream = new MemoryStream())
+        using (var contractWriter = new BinaryWriter(stream))
+        {
+            foreach (var rule in contractRules) rule.Write(contractWriter, enabledMobs, this);
+            contractData = stream.ToArray();
+        }
+
+        // Layout: fixed header, challenge table/strings, aligned contracts, stat table/strings.
+        // All offsets are relative to the start of Raids extra data.
+        const int headerSize = 336; // sizeof(RaidsCustomMapExtraData)
+        var challengeStringsOffset = headerSize + challenges.Count * 2 * sizeof(int);
+        var challengeStringsEnd = challengeStringsOffset + challengeStrings.Sum(x => x.Length);
+        var rulesOffset = (challengeStringsEnd + 3) & ~3;
+        var statsOffset = rulesOffset + contractData.Length;
+        const int statDefSize = 2 * sizeof(ushort) + 2 * sizeof(byte); // sizeof(RaidsStatDisplayDef)
+        var statStringsOffset = statsOffset + stats.Count * statDefSize;
+        var dataSize = statStringsOffset + statStrings.Sum(x => x.Length);
+        if (dataSize > 2048)
+            throw new InvalidOperationException("Raids map metadata exceeds the 2048-byte runtime buffer.");
+
+        // Fixed header (RaidsCustomMapExtraData).
         writer.Write(RAIDS_VERSION);
         writer.Write((int)MissionType);
         writer.Write(MinLevelRequired);
         writer.Write(goldBoltCount);
-        writer.Write(challengesCount);
+        writer.Write(challenges.Count);
         writer.Write(Cost1Star);
         writer.Write(Cost2Star);
         writer.Write(Cost3Star);
@@ -545,30 +723,41 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         writer.WriteString(BinaryHelper.StrToRatchetStr(mapConfig.MapDescription), 255);
         writer.Write((byte)0);
 
-        // prewrite header
-        var offsets = new List<int>();
-        var headerOffset = writer.BaseStream.Position;
-        writer.Write(new byte[8 * challengesCount]);
+        writer.Write(checked((ushort)rulesOffset));
+        writer.Write(checked((ushort)contractRules.Count));
+        writer.Write(checked((ushort)statsOffset));
+        writer.Write(checked((ushort)stats.Count));
 
-        if (challenges.Count > 0)
+        // Challenge name/description offsets, followed by their strings.
+        var stringOffset = challengeStringsOffset;
+        foreach (var text in challengeStrings)
         {
-            foreach (var challenge in challenges)
-            {
-                offsets.Add((int)(writer.BaseStream.Position - baseOffset));
-                writer.WriteCString(BinaryHelper.StrToRatchetStr(challenge.Name));
-                offsets.Add((int)(writer.BaseStream.Position - baseOffset));
-                writer.WriteCString(BinaryHelper.StrToRatchetStr(challenge.Description));
-            }
+            writer.Write(stringOffset);
+            stringOffset += text.Length;
         }
+        foreach (var text in challengeStrings) writer.Write(text);
 
-        var endOffset = writer.BaseStream.Position;
+        // Contract rules start on a four-byte boundary for direct reads on the EE.
+        writer.Write(new byte[rulesOffset - challengeStringsEnd]);
+        writer.Write(contractData);
 
-        // rewrite header
-        writer.BaseStream.Position = headerOffset;
-        foreach (var offset in offsets)
-            writer.Write(offset);
+        // Stat name/key offsets and DZO tracking flags, followed by their strings.
+        stringOffset = statStringsOffset;
+        for (var i = 0; i < stats.Count; ++i)
+        {
+            writer.Write(checked((ushort)stringOffset));
+            stringOffset += statStrings[i * 2].Length;
+            writer.Write(checked((ushort)stringOffset));
+            stringOffset += statStrings[i * 2 + 1].Length;
+            writer.Write((byte)(stats[i].TrackInDzo ? 1 : 0));
+            writer.Write((byte)0);
+        }
+        foreach (var text in statStrings) writer.Write(text);
+    }
 
-        writer.BaseStream.Position = endOffset;
+    private static byte[] EncodeExtraDataString(string value)
+    {
+        return Encoding.ASCII.GetBytes((BinaryHelper.StrToRatchetStr(value) ?? string.Empty) + '\0');
     }
 
     public uint GetSubSort()
@@ -644,6 +833,29 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         OnAfterCreateGameObject(go);
     }
 
+    [MenuItem("GameObject/Forge/Deadlocked/Raids/Dialog Sequence Moby", priority = 52)]
+    public static void CreateDialogSequenceMoby()
+    {
+        var go = new GameObject("Dialog Sequence");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = DIALOGSEQUENCE_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.UpdateDistance = 255;
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Raids/Reward Bank Moby", priority = 52)]
+    public static void CreateRewardBankMoby()
+    {
+        var go = new GameObject("Reward Bank");
+        var moby = go.AddComponent<Moby>();
+        moby.OClass = REWARD_BANK_OCLASS;
+        moby.RCVersion = RCVER.DL;
+        moby.InitializePVarReferences();
+        OnAfterCreateGameObject(go);
+    }
+
     [MenuItem("GameObject/Forge/Deadlocked/Raids/Gold Bolt Moby", priority = 52)]
     public static void CreateGoldBoltMoby()
     {
@@ -664,6 +876,12 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     public static void CreateContractDefinition()
     {
         CreateRaidsComponent<RaidsContractDef>("Raids Contract Definition");
+    }
+
+    [MenuItem("GameObject/Forge/Deadlocked/Raids/Raids Stat Definition", priority = 35)]
+    public static void CreateStatDefinition()
+    {
+        CreateRaidsComponent<RaidsStatDef>("Raids Stat Definition");
     }
 
     [MenuItem("GameObject/Forge/Deadlocked/Raids/Raids Zone Definition", priority = 31)]
@@ -771,4 +989,36 @@ public enum RaidsMobBangle
     BANGLE_1000 = 0x1000,
     BANGLE_2000 = 0x2000,
     BANGLE_4000 = 0x4000,
+}
+
+[Serializable]
+public class RaidsPartyScaling
+{
+    [Min(0), Tooltip("One curve for all party factors. 0 disables scaling, 1 is linear, 2 reduces the adjustment at intermediate party sizes. Party size is captured at mission start.")]
+    public float Ramp = 1;
+    [Min(0), InspectorName("Count at 5 Players"), Tooltip("Total mob count multiplier at 5 players, relative to the existing per-difficulty count. Total counts are capped by the combined finite per-mob spawn limits.")]
+    public float Count = 1;
+    [Min(0), InspectorName("Rate at 5 Players"), Tooltip("Spawn rate multiplier at 5 players, relative to the existing per-difficulty rate.")]
+    public float Rate = 1;
+    [Min(0), InspectorName("Alive Limit at 5 Players"), Tooltip("Concurrent mob limit multiplier at 5 players. A base limit of 0 stays unlimited; positive limits stay at least one. Explicit per-mob limits and the global mob budget remain in effect.")]
+    public float AliveLimit = 1;
+    [Min(0), InspectorName("Health at 5 Players"), Tooltip("Health multiplier at 5 players, multiplied by the existing mob-type health multiplier.")]
+    public float Health = 1;
+    [Min(0), InspectorName("Damage at 5 Players"), Tooltip("Damage multiplier at 5 players, multiplied by the existing mob-type damage multiplier.")]
+    public float Damage = 1;
+    [Min(0), InspectorName("Speed at 5 Players"), Tooltip("Speed multiplier at 5 players, multiplied by the existing mob-type speed multiplier.")]
+    public float Speed = 1;
+
+    public void Validate()
+    {
+        if (new[] { Ramp, Count, Rate, AliveLimit, Health, Damage, Speed }.Any(x => float.IsNaN(x) || float.IsInfinity(x) || x < 0))
+            throw new InvalidOperationException("Party scaling ramp and multipliers must be finite and nonnegative.");
+    }
+
+    public static float GetFactor(float fivePlayerFactor, int partySize, float ramp)
+    {
+        var t = (Math.Max(1, Math.Min(5, partySize)) - 1) / 4.0;
+        var weight = ramp == 0 ? 0 : Math.Pow(t, ramp);
+        return (float)(1 + (fivePlayerFactor - 1.0) * weight);
+    }
 }

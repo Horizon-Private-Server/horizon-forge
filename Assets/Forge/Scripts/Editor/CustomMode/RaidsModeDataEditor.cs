@@ -16,6 +16,13 @@ public class RaidsModeDataEditor : Editor
     private SerializedProperty m_DebugMenuProperty;
     private SerializedProperty m_DebugPathProperty;
     private SerializedProperty m_DebugMoveProperty;
+    private SerializedProperty m_PartyScalingProperty;
+    private int m_PreviewPartySize = 3;
+    private readonly Vector3[] m_PartyRampPoints = new Vector3[65];
+    private bool m_PartyRampHovered;
+    private bool m_PartyPreviewPinned;
+
+    public override bool RequiresConstantRepaint() => m_PartyRampHovered;
 
     private void OnEnable()
     {
@@ -23,6 +30,7 @@ public class RaidsModeDataEditor : Editor
         m_DebugMenuProperty = serializedObject.FindProperty("DebugMenu");
         m_DebugPathProperty = serializedObject.FindProperty("DebugPath");
         m_DebugMoveProperty = serializedObject.FindProperty("DebugMove");
+        m_PartyScalingProperty = serializedObject.FindProperty("PartyScaling");
     }
 
     public override void OnInspectorGUI()
@@ -61,9 +69,145 @@ public class RaidsModeDataEditor : Editor
             }
             serializedObject.ApplyModifiedProperties();
         }
+
+        serializedObject.Update();
+        DrawPartyScaling();
+        serializedObject.ApplyModifiedProperties();
+
         if (manager.GetMobs().Count > 16)
             EditorGUILayout.HelpBox("Raids supports at most 16 mob definitions, including disabled mobs. Builds will be rejected until the count is reduced.", MessageType.Error);
         CheckForMissingMobAssets(manager);
+    }
+
+    private void DrawPartyScaling()
+    {
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("Spawner Party Scaling", EditorStyles.boldLabel);
+        EditorGUILayout.HelpBox("Map defaults for all difficulties. Spawners can use these defaults, provide a custom profile, or disable scaling. Every factor starts at x1 for solo and reaches its configured value at five players. Ramp 0 disables scaling.", MessageType.Info);
+
+        var fields = new[] { "Count", "Rate", "AliveLimit", "Health", "Damage", "Speed" };
+        var rampProperty = m_PartyScalingProperty.FindPropertyRelative("Ramp");
+        EditorGUILayout.PropertyField(rampProperty);
+        foreach (var field in fields)
+        {
+            EditorGUILayout.PropertyField(m_PartyScalingProperty.FindPropertyRelative(field));
+        }
+
+        EditorGUILayout.Space();
+        var ramp = rampProperty.floatValue;
+        if (float.IsNaN(ramp) || float.IsInfinity(ramp) || ramp < 0)
+        {
+            m_PartyRampHovered = false;
+            EditorGUILayout.HelpBox("Party scaling ramp must be finite and nonnegative.", MessageType.Error);
+            return;
+        }
+
+        DrawPartyScalingCurve(ramp);
+        EditorGUI.BeginChangeCheck();
+        m_PreviewPartySize = EditorGUILayout.IntSlider("Preview Party Size", m_PreviewPartySize, 1, 5);
+        if (EditorGUI.EndChangeCheck())
+        {
+            m_PartyPreviewPinned = true;
+            Repaint();
+        }
+
+        var adjustment = RaidsPartyScaling.GetFactor(2, m_PreviewPartySize, ramp) - 1;
+        EditorGUILayout.LabelField($"Adjustment toward five-player factors: {adjustment:P1}", EditorStyles.miniLabel);
+        foreach (var field in fields)
+        {
+            var value = m_PartyScalingProperty.FindPropertyRelative(field).floatValue;
+            if (float.IsNaN(value) || float.IsInfinity(value) || value < 0)
+            {
+                EditorGUILayout.HelpBox("Party scaling values must be finite and nonnegative.", MessageType.Error);
+            }
+            else
+            {
+                EditorGUILayout.LabelField($"{m_PreviewPartySize}-player {ObjectNames.NicifyVariableName(field)}", $"x{RaidsPartyScaling.GetFactor(value, m_PreviewPartySize, ramp):0.###}");
+            }
+        }
+    }
+
+    private void DrawPartyScalingCurve(float ramp)
+    {
+        EditorGUILayout.LabelField("Party Scaling Ramp", EditorStyles.boldLabel);
+        var rect = GUILayoutUtility.GetRect(0, 130, GUILayout.ExpandWidth(true));
+        var plot = new Rect(rect.x + 34, rect.y + 8, Mathf.Max(1, rect.width - 42), rect.height - 30);
+        var currentEvent = Event.current;
+        var hovered = currentEvent.type != EventType.MouseLeaveWindow && rect.Contains(currentEvent.mousePosition);
+        if (hovered != m_PartyRampHovered || (hovered && currentEvent.type == EventType.MouseMove))
+        {
+            Repaint();
+        }
+        m_PartyRampHovered = hovered;
+        EditorGUIUtility.AddCursorRect(rect, MouseCursor.SlideArrow);
+
+        if (hovered)
+        {
+            var position = Mathf.InverseLerp(plot.xMin, plot.xMax, currentEvent.mousePosition.x);
+            var partySize = Mathf.Clamp(1 + Mathf.RoundToInt(position * 4), 1, 5);
+            if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0)
+            {
+                m_PreviewPartySize = partySize;
+                m_PartyPreviewPinned = true;
+                currentEvent.Use();
+                Repaint();
+            }
+            else if (!m_PartyPreviewPinned)
+            {
+                m_PreviewPartySize = partySize;
+            }
+        }
+
+        if (currentEvent.type == EventType.Repaint)
+        {
+            EditorGUI.DrawRect(rect, new Color(0.12f, 0.12f, 0.12f));
+            GUI.Label(new Rect(rect.x + 2, plot.y - 5, 32, 18), "100%", EditorStyles.whiteMiniLabel);
+            GUI.Label(new Rect(rect.x + 2, plot.yMax - 12, 32, 18), "0%", EditorStyles.whiteMiniLabel);
+            for (var partySize = 1; partySize <= 5; ++partySize)
+            {
+                var x = plot.x + (partySize - 1) / 4f * plot.width;
+                EditorGUI.DrawRect(new Rect(x, plot.y, 1, plot.height), new Color(1, 1, 1, 0.12f));
+                GUI.Label(new Rect(x - 5, plot.yMax + 3, 16, 18), partySize.ToString(), EditorStyles.whiteMiniLabel);
+            }
+
+            for (var i = 0; i < m_PartyRampPoints.Length; ++i)
+            {
+                var t = i / (double)(m_PartyRampPoints.Length - 1);
+                var weight = ramp == 0 ? 0 : Math.Pow(t, ramp);
+                m_PartyRampPoints[i] = new Vector3(plot.x + (float)t * plot.width, plot.yMax - (float)weight * plot.height);
+            }
+            var previousColor = Handles.color;
+            Handles.color = new Color(0.3f, 0.85f, 0.5f);
+            Handles.DrawAAPolyLine(2, m_PartyRampPoints);
+            Handles.color = previousColor;
+
+            for (var partySize = 1; partySize <= 5; ++partySize)
+            {
+                var x = plot.x + (partySize - 1) / 4f * plot.width;
+                var y = plot.yMax - (RaidsPartyScaling.GetFactor(2, partySize, ramp) - 1) * plot.height;
+                var selected = partySize == m_PreviewPartySize;
+                var color = selected && m_PartyPreviewPinned ? new Color(1, 0.75f, 0.2f) : Color.white;
+                if (selected)
+                {
+                    EditorGUI.DrawRect(new Rect(x, plot.y, 1, plot.height), new Color(color.r, color.g, color.b, 0.4f));
+                }
+                var size = selected ? 6 : 4;
+                EditorGUI.DrawRect(new Rect(x - size / 2f, y - size / 2f, size, size), color);
+            }
+        }
+
+        EditorGUILayout.LabelField("Party size (1–5) versus adjustment from solo to five-player settings.", EditorStyles.wordWrappedMiniLabel);
+        EditorGUILayout.BeginHorizontal();
+        EditorGUILayout.LabelField("Hover to preview; click to pin or move the pin.", EditorStyles.miniLabel);
+        using (new EditorGUI.DisabledScope(!m_PartyPreviewPinned))
+        {
+            if (GUILayout.Button("Unpin", EditorStyles.miniButton, GUILayout.Width(50)))
+            {
+                m_PartyPreviewPinned = false;
+                Repaint();
+            }
+        }
+        EditorGUILayout.EndHorizontal();
     }
 
     private void CheckForMissingMobAssets(RaidsModeData raidsModeData)

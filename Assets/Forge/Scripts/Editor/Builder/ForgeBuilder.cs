@@ -222,7 +222,8 @@ public static class ForgeBuilder
                 {
                     MapSceneName = scene.name,
                     RacVersion = racVersion,
-                    Region = region
+                    Region = region,
+                    IsFullRebuild = true
                 };
 
                 // reset build dir
@@ -245,6 +246,7 @@ public static class ForgeBuilder
 
                 // pass to build hook
                 IBuildHook.Run(state, BuildStateStage.BeforeBuild);
+                ctx.MobyOClasses = state.MobyOClasses;
 
                 // build dzo
                 if (region == GameRegion.NTSC && racVersion == RCVER.DL)
@@ -384,6 +386,7 @@ public static class ForgeBuilder
         var wadPath = Path.Combine(binFolder, FolderNames.GetLevelWadFilename(baseMap, ctx.RacVersion));
         var worldPath = ctx.RacVersion == RCVER.DL ? null : Path.Combine(binFolder, FolderNames.GetWorldWadFilename(baseMap, ctx.RacVersion));
         var soundPath = Path.Combine(binFolder, FolderNames.GetSoundWadFilename(baseMap, ctx.RacVersion));
+        DeadlockedAllocationCalculator.ValidateBuild(ctx, binFolder, baseMap);
         var bgPngPath = AssetDatabase.GetAssetPath(mapConfig.DLLoadingScreen);
         var thumbPngPath = ctx.RacVersion == RCVER.DL ? AssetDatabase.GetAssetPath(mapConfig.DLThumbnail) : AssetDatabase.GetAssetPath(mapConfig.UYAThumbnail);
         var minimapPngPath = ctx.RacVersion == RCVER.DL ? AssetDatabase.GetAssetPath(mapConfig.DLMinimap) : AssetDatabase.GetAssetPath(mapConfig.UYAMinimap);
@@ -1580,6 +1583,11 @@ public static class ForgeBuilder
 
 
         // build mobys
+        // Reuse the export ordering instead of searching and sorting the scene for every instance.
+        var pvarMapData = UnityHelper.CreatePVarMapData(mapConfig, ctx.RacVersion, mobys);
+        if (ctx.RacVersion == RCVER.DL)
+            pvarMapData.ControllerCallbacks = new ControllerCodeGen.CallbackIndices(mobys);
+            
         int i = 0;
         foreach (var moby in mobys)
         {
@@ -1614,7 +1622,7 @@ public static class ForgeBuilder
             // create pvar.bin
             if (moby.PVars != null && moby.PVars.Length > 0)
             {
-                moby.UpdatePVars();
+                moby.UpdatePVars(mapConfig, pvarMapData);
                 WritePVarData(Path.Combine(mobyDir, "pvar.bin"), moby.PVars);
             }
 
@@ -2038,6 +2046,7 @@ public static class ForgeBuilder
                 var state = new CodeGenState() { Debug = codeGenBuildDebug };
                 if (codeManager.Generate(ctx, state))
                 {
+                    ctx.SeparateCodeFile = state.SeparateCodeFile;
                     if (await codeManager.Build(ctx.MapSceneName, ctx.RacVersion))
                     {
                         codeManager.PostBuild(state);
@@ -2180,6 +2189,9 @@ public static class ForgeBuilder
         public string MapSceneName;
         public int RacVersion;
         public GameRegion Region;
+        public bool IsFullRebuild;
+        public bool? SeparateCodeFile;
+        public List<int> MobyOClasses = new List<int>();
         public bool Cancel;
     }
 }

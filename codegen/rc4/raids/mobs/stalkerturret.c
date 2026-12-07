@@ -10,7 +10,7 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "utils.h"
 #include "shared.h"
 
@@ -42,6 +42,7 @@ int stalkerturretCanShoot(struct MobPVar* pvars);
 int stalkerturretIsDying(Moby* moby);
 
 struct MobVTable StalkerTurretVTable = {
+  .Create = &stalkerturretCreate,
   .PreUpdate = &stalkerturretPreUpdate,
   .PostUpdate = &stalkerturretPostUpdate,
   //.PostDraw = &stalkerturretPostDraw,
@@ -130,10 +131,23 @@ void stalkerturretPreUpdate(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+void stalkerturretUpdateScale(Moby* moby, int initial)
+{
+  if (!moby || !moby->PVar) return;
+
+  struct MobPVar* pvars = moby->PVar;
+  float scale = mobGetScaleMultiplier(moby);
+  mobUpdateScale(moby, 0.1 * scale, initial);
+  pvars->TargetVars.targetHeight = 0.75 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void stalkerturretPostUpdate(Moby* moby)
 {
   if (!moby || !moby->PVar)
     return;
+
+  stalkerturretUpdateScale(moby, 0);
     
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   StalkerTurretMobVars_t* turretVars = (StalkerTurretMobVars_t*)pvars->AdditionalMobVarsPtr;
@@ -147,7 +161,13 @@ void stalkerturretPostUpdate(Moby* moby)
     decTimerU8(&turretVars->GatlingDelay2);
 
   // apply draw dist
-  if (turretVars->BaseMoby) turretVars->BaseMoby->DrawDist = moby->DrawDist;
+  if (turretVars->BaseMoby) {
+    turretVars->BaseMoby->DrawDist = moby->DrawDist;
+    if (turretVars->BaseMoby->Scale != moby->Scale) {
+      turretVars->BaseMoby->Scale = moby->Scale;
+      mobyUpdateTransform(turretVars->BaseMoby);
+    }
+  }
   if (turretVars->TurretMoby) turretVars->TurretMoby->DrawDist = moby->DrawDist;
 
   // apply omega mod FX to color
@@ -190,12 +210,8 @@ void stalkerturretOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromU
   struct MobSpawnParams* params = &MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx];
 
   // set scale
-  float scale = pvars->MobVars.Config.Scale;
-  moby->Scale = 0.1 * scale;
+  stalkerturretUpdateScale(moby, 1);
 
-  // targeting
-	pvars->TargetVars.targetHeight = 0.75 + (scale * 0.25);
-  
   turretVars->GatlingDelay1 = mobGetInt(moby, STALKERTURRET_PARAM_FIRE_SHOT_DELAY);
   turretVars->GatlingDelay2 = mobGetInt(moby, STALKERTURRET_PARAM_FIRE_SHOT_DELAY);
   turretVars->Team = params->TeamPalette;
@@ -230,7 +246,7 @@ void stalkerturretOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromU
   if (baseMoby) {
     vector_copy(baseMoby->Position, position);
     baseMoby->Rotation[2] = moby->Rotation[2];
-    baseMoby->Scale = 0.1 * scale;
+    baseMoby->Scale = moby->Scale;
     baseMoby->PUpdate = NULL;
     baseMoby->GlowRGBA = mobGetSpawnParams(moby)->GlowColor;
     baseMoby->DrawDist = moby->DrawDist;
@@ -276,11 +292,20 @@ void stalkerturretOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSour
 }
 
 //--------------------------------------------------------------------------
+void stalkerturretPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, STALKERTURRET_SOUND_GET_HIT, -1);
+}
+
+//--------------------------------------------------------------------------
 void stalkerturretOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    stalkerturretPlayHitSound(moby);
 
   int isShock = e->DamageFlags & 0x40;
   int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
@@ -604,7 +629,7 @@ void stalkerturretDoAction(Moby* moby)
         // face target
         if (target) {
           float dist = vector_distance(target->Position, moby->Position);
-          float predictFactor = pvars->MobVars.DifficultyStars * STALKERTURRET_TURN_PREDICT_FACTOR_PER_STAR * lerpf(1, 7, clamp(dist / 30, 0, 1));
+          float predictFactor = mobGetFloat(moby, STALKERTURRET_PARAM_FIRE_TURN_PREDICT_FACTOR) * lerpf(1, 7, clamp(dist / pvars->MobVars.Config.VisionRange, 0, 1));
           mobTurnTowardsPredictive(turretMoby, target, turnSpeed, predictFactor);
         }
 
@@ -685,7 +710,7 @@ void stalkerturretForceLocalAction(Moby* moby, int action)
     }
 		case STALKERTURRET_ACTION_DIE:
 		{
-      pvars->MobVars.Destroy = 1;
+      pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 			break;
 		}
 		case STALKERTURRET_ACTION_ATTACK:

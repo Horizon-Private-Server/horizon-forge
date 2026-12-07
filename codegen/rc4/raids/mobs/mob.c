@@ -22,13 +22,14 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "shared.h"
 #include "gate.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "pathfind.h"
 #include "dummy.h"
-#include "skills.h"
-#include "holoshield.h"
+#include "classes/skills.h"
+#include "mobys/holoshield.h"
 
 Moby* mobOtherTargets[MOB_MAX_OTHER_TARGETS];
 Moby* mobOtherTargets2[MOB_MAX_OTHER_TARGETS];
@@ -110,45 +111,176 @@ int mobAmIOwner(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void mobBlowCorn(Moby* moby, int bangles)
+void mobBlowLiveBangle(Moby* moby, int bit)
+{
+  // use the native armor path: type 1 gets bangle bounds and sphere collision
+  float angle = randRadian();
+  float speed = randRange(2.0, 4.0) * MATH_DT;
+  VECTOR velocity = { cosf(angle) * speed, sinf(angle) * speed, randRange(5.0, 8.0) * MATH_DT, 0 };
+  int mapLod = 2, mobLod = 2;
+  if (MapConfig.State->Settings) {
+    mapLod = MapConfig.State->Settings->MapLod;
+    mobLod = MapConfig.State->Settings->MobLod;
+  }
+
+  // don't spawn in potato/low lod
+  if (mapLod <= 1 || mobLod <= 1) return;
+
+  mobySpawnChunk(
+    moby
+  , 1 // live bangle chunk
+  , moby->OClass
+  , bit // bangle index, not mask
+  , vector_read(moby->Position)
+  , moby->Rotation
+  , vector_read(velocity)
+  , -1 // sound
+  , 0.0 // no initial spin
+  , randRange(10.0, 20.0) // engine default gravity range
+  , TPS * 0.25 // singleplayer armor lifetime
+  , 0 // ignoreCpu
+  , 0x80 // chunk pvar size used by the native armor path
+  , 0 // flags
+  );
+}
+
+//--------------------------------------------------------------------------
+void mobBlowCornWithLiveBangles(Moby* moby, int bangles, int liveBangles)
 {
   static int alt = 0;
+  static u32 lastCornTime = 0;
+  static int cornBudget = MOB_CORN_MAX_BURST * TIME_SECOND;
+  static int nextCornBit = 0;
+
   int lod = 2;
   if (!MapConfig.State) return;
-  if (!moby || !moby->PClass) return;
+  if (!moby || !moby->PVar || !moby->PClass) return;
   if (mobyIsDestroyed(moby)) return;
   if (MapConfig.State->Settings)
     lod = MapConfig.State->Settings->MobLod;
   
-  int cornCob = *(short*)(moby->PClass + 0x2e) & bangles;
+  // locate the model's bangle geometry and corn tables
+  // these class fields store offsets from pclass in 16-byte quadwords, not masks
+  u8* pclass = (u8*)moby->PClass;
+  int bangleOffset = pclass[0x2c];
+  int cornOffset = *(short*)(pclass + 0x2e);
+  if (!bangleOffset) return;
+
+  // the bangle table's u16 at +2 marks which pieces have drawable geometry
+  int supportedBangles = *(u16*)(pclass + bangleOffset * 0x10 + 2);
+  u8* corn = cornOffset ? pclass + cornOffset * 0x10 : NULL;
+  int cornCob = liveBangles;
+  int i;
+
+  // bangle bit i uses corn entry i + 1; 0xff means no corn data for that piece
+  // bit 15 hides the base body, so only bits 0 through 14 can emit debris
+  for (i = 0; i < 15; ++i) {
+    if (corn && corn[i + 1] != 0xff)
+      cornCob |= (1 << i);
+  }
+
+  // live bangles need drawable geometry; corn-only pieces also need corn data
+  // do not filter by moby->Bangles: death may request limbs hidden while alive
+  cornCob &= supportedBangles & bangles & 0x7fff;
   if (!cornCob) return;
 
+  // lod 0 disables corn; lod 1 emits every other eligible request across all mobs
   alt = !alt;
   if (!lod) return;
   if (lod == 1 && !alt) return;
 
-  mobyBlowCorn(
-    moby
-  , cornCob
-  , 0
-  , 3.0
-  , 6.0
-  , 7.0
-  , 10.0
-  , -1
-  , -1.0
-  , 0
-  , TPS
-  , 0
-  , 0
-  , 0
-  , 1.0
-  , 0x23
-  , 0
-  , 1.0
-  , NULL
-  , 1 // no collision physics
-  );
+  // share a token budget across armor drops and deaths, with no queued backlog
+  // one piece costs TIME_SECOND units; cap stored credit to limit same-frame bursts
+  u32 now = (u32)gameGetTime();
+  u32 elapsed = now - lastCornTime;
+  lastCornTime = now;
+  if (elapsed > TIME_SECOND) elapsed = TIME_SECOND;
+  cornBudget += elapsed * MOB_CORN_PIECES_PER_SECOND;
+  if (cornBudget > MOB_CORN_MAX_BURST * TIME_SECOND)
+    cornBudget = MOB_CORN_MAX_BURST * TIME_SECOND;
+
+  // keep slots available for enemies, projectiles, and pickups
+  int available = mobyGetNumSpawnableMobys() - MOB_CORN_MIN_FREE_MOBYS;
+  int maxPieces = cornBudget / TIME_SECOND;
+  if (available < maxPieces) maxPieces = available;
+  if (maxPieces <= 0) return;
+
+  // rotate through valid bits so high-index limbs also survive throttling
+  int limitedCornCob = 0;
+  int pieceCount = 0;
+  int lastCornBit = nextCornBit;
+  for (i = 0; i < 15 && pieceCount < maxPieces; ++i) {
+    int bit = (nextCornBit + i) % 15;
+    if (!(cornCob & (1 << bit))) continue;
+    limitedCornCob |= (1 << bit);
+    lastCornBit = bit;
+    ++pieceCount;
+  }
+  nextCornBit = (lastCornBit + 1) % 15;
+  cornCob = limitedCornCob;
+
+  // charge attempts even if the engine cannot allocate a chunk
+  cornBudget -= pieceCount * TIME_SECOND;
+
+  // debris inherits the base colors instead of temporary hit or status colors
+  struct MobSpawnParams* params = mobGetSpawnParams(moby);
+  u32 primaryColor = moby->PrimaryColor;
+  u32 glowColor = moby->GlowRGBA;
+  moby->PrimaryColor = params->BaseColor;
+  moby->GlowRGBA = params->GlowColor;
+
+  // live bangles use sphere collision instead of the corn vertex collision path
+  for (i = 0; i < 15; ++i) {
+    if (cornCob & liveBangles & (1 << i))
+      mobBlowLiveBangle(moby, i);
+  }
+
+  int pieceMask = cornCob & ~liveBangles;
+  if (pieceMask) {
+    mobyBlowCorn(
+      moby
+    , pieceMask // filtered piece mask
+    , 0 // base velocity
+    , 3.0 // minimum horizontal emission speed
+    , 6.0 // maximum horizontal emission speed
+    , 3.0 // minimum vertical emission speed
+    , 6.0 // maximum vertical emission speed
+    , -1 // sound
+    , -1.0 // use engine default gravity
+    , -1.0 // use engine default rotational velocity
+    , 3 * TPS // three-second lifetime
+    , 0 // ignoreCpu
+    , 0 // flame mode
+    , 0x23 // flame percent (unused while flame mode is disabled)
+    , 1.0 // flame scale
+    , 0 // lightning mode
+    , 3 // lightning strands (unused while lightning mode is disabled)
+    , 1.0 // lightning strand width scale
+    , NULL // parent override
+    , 1 // no collision physics
+    );
+  }
+
+  // preserve the mob's active effects after spawning debris
+  moby->PrimaryColor = primaryColor;
+  moby->GlowRGBA = glowColor;
+}
+
+//--------------------------------------------------------------------------
+void mobBlowCorn(Moby* moby, int bangles)
+{
+  // explicit armor drops are live bangles
+  mobBlowCornWithLiveBangles(moby, bangles, bangles);
+}
+
+//--------------------------------------------------------------------------
+void mobBlowCornOnDeath(Moby* moby, int liveBangles)
+{
+  if (!moby) return;
+
+  // keep visible variants and remaining armor, and add corn-only limbs
+  // liveBangles includes every live variant, including ones not selected
+  mobBlowCornWithLiveBangles(moby, moby->Bangles | (0x7fff & ~liveBangles), liveBangles);
 }
 
 //--------------------------------------------------------------------------
@@ -156,6 +288,29 @@ void mobResetSoundTrigger(Moby* moby)
 {
   moby->SoundTrigger = 0;
   moby->SoundDesired = -1;
+}
+
+//--------------------------------------------------------------------------
+void mobPlayHitSound(Moby* moby, int soundId, int soundId2)
+{
+  if (!moby || !moby->PVar || !moby->PClass || mobyIsDestroyed(moby)) return;
+
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  if (pvars->MobVars.Destroyed || pvars->MobVars.Health <= 0) return;
+  if (pvars->MobVars.HitSoundCooldownTicks) return;
+
+  // sound ids belong to this model's bank; -1 disables a layer
+  int soundCount = ((u8*)moby->PClass)[0x0d];
+  if (soundId < 0 || soundId >= soundCount) soundId = -1;
+  if (soundId2 < 0 || soundId2 >= soundCount || soundId2 == soundId) soundId2 = -1;
+  if (soundId < 0 && soundId2 < 0) return;
+
+  // share one cooldown for both layers and matching animation sounds
+  pvars->MobVars.HitSoundCooldownTicks = MOB_HIT_SOUND_COOLDOWN_TICKS;
+  pvars->MobVars.HitSoundId = (u8)soundId;
+  pvars->MobVars.HitSoundId2 = (u8)soundId2;
+  if (soundId >= 0) mobyPlaySound(soundId, 0, moby);
+  if (soundId2 >= 0) mobyPlaySound(soundId2, 0, moby);
 }
 
 //--------------------------------------------------------------------------
@@ -519,6 +674,54 @@ int mobGetAnimIf(Moby* moby, int animIdFalse, int animIdTrue, int condition, int
 }
 
 //--------------------------------------------------------------------------
+int mobShouldStopRoaming(int roamTicks)
+{
+  // pause mid-path after six seconds of roaming
+  return roamTicks >= 6 * TPS && rollChance(1.0f / (8 * TPS));
+}
+
+//--------------------------------------------------------------------------
+int mobGetRoamIdleAnim(Moby* moby, int idleAnimId, int lookAnimId)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  VECTOR delta;
+  vector_subtract(delta, pvars->MobVars.MoveVars.TargetPosition, moby->Position);
+  if (pvars->MobVars.MoveVars.PreferredHeight > 0) {
+    delta[2] += minf(pvars->MobVars.MoveVars.PreferredHeight, pvars->MobVars.MoveVars.CurrentHeightLimit);
+  } else {
+    delta[2] = 0;
+  }
+
+  // look around when pausing before reaching the roam destination
+  float radius = 1 + pvars->MobVars.Config.CollRadius;
+  return vector_sqrmag(delta) < radius * radius ? idleAnimId : lookAnimId;
+}
+
+//--------------------------------------------------------------------------
+int mobGetIdleAnim(Moby* moby, int currentAnimId, int animationLooped, int idleAnimId, const int* variantAnimIds, int variantCount)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  int i;
+  for (i = 0; i < variantCount; ++i) {
+    if (currentAnimId == variantAnimIds[i]) {
+      // hold the roam delay until the variation finishes
+      // start at one so returning to basic idle can't select another variation
+      pvars->MobVars.IdleTicks = animationLooped ? 1 : 0;
+      return animationLooped ? idleAnimId : currentAnimId;
+    }
+  }
+
+  // choose once on entry and heavily favor basic idle
+  if (pvars->MobVars.IdleTicks == 0 && variantCount > 0 && rollChance(0.1f))
+    return variantAnimIds[rand(variantCount)];
+
+  if (pvars->MobVars.IdleTicks < 3 * TPS)
+    ++pvars->MobVars.IdleTicks;
+
+  return idleAnimId;
+}
+
+//--------------------------------------------------------------------------
 void mobTransAnim(Moby* moby, int animId, float startOff)
 {
 	struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
@@ -764,7 +967,7 @@ void mobForceIntoMapBounds(Moby* moby)
     if (mobyIsNpc(moby) || (moby->PParent && moby->PParent->OClass == SPAWNER_OCLASS))
       pvars->MobVars.Respawn = 1;
     else
-      pvars->MobVars.Destroy = 2;
+      pvars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
   }
 }
 
@@ -818,8 +1021,8 @@ void mobMove(Moby* moby)
     if (!isOwner || !rotatingDt)
       moveStep = MOB_MOVE_SKIP_TICKS_LOWPRIORITY;
     
-#if GATE
-    gateSetCollision(0);
+#if GATE || SHIELD
+    int previousGateCollision = gateSetCollision(GATE_COLLISION_DISABLED);
 #endif
 
     // move next position to last position
@@ -933,7 +1136,7 @@ void mobMove(Moby* moby)
 
           // check if we've hit death barrier
           if (isOwner && mobCollisionIdIsLethal(CollLine_Fix_GetHitCollisionId())) {
-            pvars->MobVars.Destroy = 2;
+            pvars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
           } else if (!mobCollisionIdIsWalkable(CollLine_Fix_GetHitCollisionId())) {
             nextPosHasSafeGround = 1; // disable ledge if we're already on 
           }
@@ -1028,6 +1231,10 @@ void mobMove(Moby* moby)
     vector_write(pvars->MobVars.MoveVars.AddVelocity, 0);
     pvars->MobVars.MoveVars.MoveSkipTicks = moveStep;
     pvars->MobVars.MoveVars.LastMoveStep = moveStep;
+
+#if GATE || SHIELD
+    gateSetCollision(previousGateCollision);
+#endif
   } else {
     
     float t = clamp(1 - (pvars->MobVars.MoveVars.MoveSkipTicks / (float)moveStep), 0, 1);
@@ -1549,19 +1756,11 @@ void mobUpdateTargetOutOfSight(Moby* moby)
   if (target) {
     if (pvars->MobVars.TargetOutOfSightCheckTicks == 0) {
 
-#if GATE
-      gateSetCollision(0);
-#endif
-
       if (mobCanSeeMoby(moby, target)) {
         pvars->MobVars.TimeTargetOutOfSightTicks = 0;
       } else {
         pvars->MobVars.TimeTargetOutOfSightTicks++;
       }
-
-#if GATE
-      gateSetCollision(1);
-#endif
 
       pvars->MobVars.TargetOutOfSightCheckTicks = TPS;
     } else {
@@ -1577,6 +1776,7 @@ void mobPreUpdate(Moby* moby)
 {
 	struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   decTimerU8(&pvars->MobVars.TargetOutOfSightCheckTicks);
+  decTimerU16(&pvars->MobVars.HitSoundCooldownTicks);
   pvars->MobVars.MoveVars.IsOwner = mobAmIOwner(moby);
 
   // update react vars
@@ -1590,7 +1790,7 @@ void mobPreUpdate(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void mobOnSpawned(Moby* moby)
+void mobOnSpawned(Moby* moby, int spawnFromUID, int fromThisClient)
 {
 
 }
@@ -1606,6 +1806,8 @@ void mobOnStateUpdate(Moby* moby, struct MobStateUpdateEventArgs* e)
 //--------------------------------------------------------------------------
 void mobInit(void)
 {
+  memset(mobOtherTargets, 0, sizeof(mobOtherTargets));
+  memset(mobOtherTargets2, 0, sizeof(mobOtherTargets2));
   MapConfig.Functions.OnMobSpawnedFunc = &mobOnSpawned;
 }
 
@@ -1663,8 +1865,7 @@ void mobTickActionCooldowns(Moby *moby, int actionCount, u32 *actionCooldowns, u
 			{
 				// action is not queued
 				// run probability check
-				float roll = randRange(0, 1);
-				int success = roll < actionConfig->Probability;
+				int success = rollChance(actionConfig->Probability);
 				if (success)
 				{
 					// queue action
@@ -1707,6 +1908,14 @@ float mobGetDistanceToTarget(Moby *moby, Moby *target)
 	float dist = vector_length(t) - mobGetTargetRadius(target);
 
 	return maxf(0, dist);
+}
+
+//--------------------------------------------------------------------------
+int mobIsAttacking(Moby* moby)
+{
+  if (!moby || !moby->PVar) return 0;
+  struct MobPVar* pvars = moby->PVar;
+  return pvars->VTable && pvars->VTable->IsAttacking && pvars->VTable->IsAttacking(moby);
 }
 
 //--------------------------------------------------------------------------
@@ -1787,9 +1996,9 @@ void mobHandleFlinch(Moby *moby, struct MobDamageEventArgs *e, int canFlinch, in
 		{
 			mobSetAction(moby, flinchState);
 		}
-		else if (randRange(0, 1) < probability)
+		else if (rollChance(probability))
 		{
-			if (randRange(0, 1) < powerFactor)
+			if (rollChance(powerFactor))
 			{
 				mobSetAction(moby, bigFlinchState);
 			}
@@ -1851,6 +2060,10 @@ float mobTurnTowardsPredictiveWithSpeed(Moby *moby, Moby *target, float turnSpee
 //--------------------------------------------------------------------------
 struct MobSpawnParams* mobGetSpawnParams(Moby* moby)
 {
+  // child parts use their owning mob's spawn parameters
+  if (mobyIsMob(moby->PParent))
+    moby = moby->PParent;
+
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   return &MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx];
 }
@@ -1879,6 +2092,25 @@ float mobGetScaleMultiplier(Moby* moby)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   return pvars->MobVars.Config.Scale;
+}
+
+//--------------------------------------------------------------------------
+void mobUpdateScale(Moby* moby, float modelScale, int initial)
+{
+  if (!moby || !moby->PVar || !(modelScale > 0)) return;
+  if (!initial && moby->Scale == modelScale) return;
+
+  struct MobPVar* pvars = moby->PVar;
+
+  // preserve configured spawn radii, then follow later scale changes by ratio
+  if (!initial && moby->Scale > 0) {
+    float ratio = modelScale / moby->Scale;
+    pvars->MobVars.Config.CollRadius *= ratio;
+    pvars->MobVars.MoveVars.CollRadius *= ratio;
+  }
+
+  moby->Scale = modelScale;
+  if (!initial) mobyUpdateTransform(moby);
 }
 
 //--------------------------------------------------------------------------

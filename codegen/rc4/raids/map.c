@@ -31,7 +31,7 @@
 #include "game.h"
 #include "shared.h"
 #include "utils.h"
-#include "menu.h"
+#include "menus/menu.h"
 
 extern struct RaidsMapConfig MapConfig;
 
@@ -215,12 +215,20 @@ int mapOnMobyPlayDesiredSound(int sound, int a1, Moby* moby)
 {
   // catch mobs
   if (mobyIsMob(moby) && moby->PVar) {
-    int midx = ((struct MobPVar*)moby->PVar)->MobVars.SpawnParamsIdx;
-    if (midx >= 0) {
-      int sidx = sound % MOBS_PLAY_SOUND_COOLDOWN_MAX_SOUNDIDS;
-      if (mobPlaySoundCooldownTicks[midx][sidx]) return -1;
-      mobPlaySoundCooldownTicks[midx][sidx] = MOBS_PLAY_SOUND_COOLDOWN;
-    }
+    struct MobVars* vars = &((struct MobPVar*)moby->PVar)->MobVars;
+    // don't replay the hit layer from the flinch animation
+    if (vars->HitSoundCooldownTicks && sound >= 0
+        && (sound == vars->HitSoundId || sound == vars->HitSoundId2))
+      return -1;
+
+    // cooldown per sound id per mob
+    // disabled because we want to hear mob sounds
+    // int midx = vars->SpawnParamsIdx;
+    // if (midx >= 0) {
+    //   int sidx = sound % MOBS_PLAY_SOUND_COOLDOWN_MAX_SOUNDIDS;
+    //   if (mobPlaySoundCooldownTicks[midx][sidx]) return -1;
+    //   mobPlaySoundCooldownTicks[midx][sidx] = MOBS_PLAY_SOUND_COOLDOWN;
+    // }
   }
 
   // pass to mobyPlaySound
@@ -400,6 +408,39 @@ void mapUpdateBossMeter(void)
 }
 
 //--------------------------------------------------------------------------
+void mapUpdateBoltCounter(void)
+{
+  static struct HUDWidgetTextObject* lastWidget = NULL;
+  static float baseScaleX = 0;
+  static float baseScaleY = 0;
+
+  // update the native animated balance before measuring its text
+  ((void (*)(void))0x00557BD8)();
+
+  u32 canvas = hudGetCurrentCanvas();
+  if (canvas != 0) return;
+
+  u32 id = hudPanelGetElement((void*)0x00222A50, 3);
+  struct HUDWidgetTextObject* widget = (struct HUDWidgetTextObject*)hudCanvasGetObject(hudGetCanvas(canvas), id);
+  if (!widget || !widget->ExternalStringMemory) return;
+
+  if (widget != lastWidget) {
+    lastWidget = widget;
+    baseScaleX = widget->iFrame.ScaleX;
+    baseScaleY = widget->iFrame.ScaleY;
+  }
+
+  // keep the original eight-digit width, including the native leading space
+  float maxWidth = gfxGetFontWidth(" 99,999,999", -1, 1.0f);
+  float textWidth = gfxGetFontWidth(widget->ExternalStringMemory, -1, 1.0f);
+  float scale = 1.0f;
+  if (maxWidth > 0 && textWidth > maxWidth)
+    scale = maxWidth / textWidth;
+
+  hudElementSetScale(id, baseScaleX * scale, baseScaleY * scale);
+}
+
+//--------------------------------------------------------------------------
 void mapTick(void)
 {
   mapApplyFixes();
@@ -415,6 +456,12 @@ void mapTickEnd(void)
 void mapInit(void)
 {
   int i;
+
+  // disable native bolt counter clamp at 99,999,999
+  POKE_U32(0x00598ADC, 0);
+
+  // fit the native bolt counter text after each balance update
+  HOOK_JAL(0x005579A4, &mapUpdateBoltCounter);
 
   // spawn area mod explosion on each ricochet of the v10 vipers
   HOOK_JAL(0x003C283C, &mapOnV10VipersHitSurface);
@@ -507,9 +554,13 @@ void mapInit(void)
   POKE_U32(0x005e419c, 0);
   HOOK_JAL(0x005e41bc, &mapPlayerOnPushedIntoWall);
 
-  // disable MP dialog messages
-  //POKE_U32(0x00620E70, 0);
-  //POKE_U32(0x00620e88, 0);
+  // disable contextual MP help (mp_PlayHelp)
+  POKE_U32(0x005F85E8, 0x03E00008); // jr ra
+  POKE_U32(0x005F85EC, 0); // nop delay slot
+
+  // disable MP game mode introductions (Help_QueueMessageOnce)
+  POKE_U32(0x00620E70, 0);
+  POKE_U32(0x00620E88, 0);
 
 	// set default ammo for flail to 8
 	//*(u8*)0x0039A3B4 = 8;

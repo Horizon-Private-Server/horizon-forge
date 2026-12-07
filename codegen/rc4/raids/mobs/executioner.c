@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -10,9 +11,10 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void executionerResetActionCooldownTicks(Moby *moby, enum ExecutionerAttackActions action);
@@ -46,6 +48,7 @@ int executionerIsRoaming(struct MobPVar* pvars);
 int executionerIsIdling(struct MobPVar* pvars);
 
 struct MobVTable ExecutionerVTable = {
+  .Create = &executionerCreate,
   .PreUpdate = &executionerPreUpdate,
   .PostUpdate = &executionerPostUpdate,
   .PostDraw = &executionerPostDraw,
@@ -100,10 +103,23 @@ void executionerPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void executionerUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.35 * scale, initial);
+	pvars->TargetVars.targetHeight = 1.5 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void executionerPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	executionerUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -170,17 +186,15 @@ void executionerOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(ExecutionerMobVars_t));
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.35 * scale;
+	executionerUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 1.5 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
@@ -206,7 +220,13 @@ void executionerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, EXECUTIONER_BANGLE_LIVE);
+}
+
+//--------------------------------------------------------------------------
+void executionerPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, EXECUTIONER_SOUND_GET_HIT_1, EXECUTIONER_SOUND_GET_HIT_2);
 }
 
 //--------------------------------------------------------------------------
@@ -215,6 +235,9 @@ void executionerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    executionerPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != EXECUTIONER_ACTION_FLINCH 
             && pvars->MobVars.Action != EXECUTIONER_ACTION_BIG_FLINCH
@@ -255,8 +278,8 @@ void executionerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, EXECUTIONER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, EXECUTIONER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, EXECUTIONER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, EXECUTIONER_ACTION_FLINCH);
@@ -398,14 +421,14 @@ int executionerGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return EXECUTIONER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (executionerIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (executionerIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return EXECUTIONER_ACTION_IDLE;
   }
 	
@@ -575,11 +598,9 @@ case EXECUTIONER_ACTION_ATTACK:
 		}
 		case EXECUTIONER_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != EXECUTIONER_ANIM_IDLE)) {
-			  mobTransAnim(moby, EXECUTIONER_ANIM_IDLE, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { EXECUTIONER_ANIM_LOOK_ON_ALERT, EXECUTIONER_ANIM_STOMP_ON_GROUND };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, EXECUTIONER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
       //mobResetSoundTrigger(moby);
 			break;
@@ -601,8 +622,7 @@ case EXECUTIONER_ACTION_ATTACK:
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -677,7 +697,7 @@ case EXECUTIONER_ACTION_ATTACK:
       mobTransAnim(moby, EXECUTIONER_ANIM_FLINCH_FALL_DOWN, 0);
       
       if (moby->AnimSeqId == EXECUTIONER_ANIM_FLINCH_FALL_DOWN && moby->AnimSeqT > 7) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
       break;
     }
@@ -723,6 +743,15 @@ void executionerForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case EXECUTIONER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (executionerIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, EXECUTIONER_ANIM_IDLE, EXECUTIONER_ANIM_LOOK_ON_ALERT);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case EXECUTIONER_ACTION_SPAWN:
 	{
 		// disable collision

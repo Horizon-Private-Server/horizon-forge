@@ -35,6 +35,8 @@
 //--------------------------------------------------------------------------
 void blipUpdate(Moby* moby)
 {
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) return;
+
   struct BlipPVar* pvars = (struct BlipPVar*)moby->PVar;
 
   // attach to moby
@@ -70,7 +72,7 @@ void blipInit(void)
 
       pvars->AttachToMoby = mobyGetFromIdxOrNull((int)pvars->AttachToMoby);
       moby->PUpdate = blipUpdate;
-      moby->ModeBits &= ~MOBY_MODE_BIT_NO_UPDATE;
+      moby->ModeBits = MOBY_MODE_BIT_HIDDEN | MOBY_MODE_BIT_NO_POST_UPDATE;
       mobySetState(moby, pvars->DefaultState, -1);
     }
 

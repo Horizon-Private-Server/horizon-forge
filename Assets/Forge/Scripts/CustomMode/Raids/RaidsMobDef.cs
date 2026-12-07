@@ -24,6 +24,9 @@ public class RaidsMobDef : MonoBehaviour
 
     [Min(0)] public float SizeMultiplier = 1;
 
+    [Tooltip("Custom C MobVTable symbol. Leave blank to use the selected mob's vtable.")]
+    public string MobVTableOverride;
+
     public RaidsDifficultyValues<Int32Override> XpOverrides = new RaidsDifficultyValues<Int32Override>();
     public RaidsDifficultyValues<Int32Override> BoltsOverrides = new RaidsDifficultyValues<Int32Override>();
 
@@ -52,8 +55,7 @@ public class RaidsMobDef : MonoBehaviour
         var bossUid = bossIdx >= 0 ? spriteDefs[bossIdx].m_Uid : variant.ExistingBossSpriteUid > 0 ? variant.ExistingBossSpriteUid : 30130;
 
         sb.AppendLine("\t{");
-        sb.AppendLine($"\t\t.MobCreate = &{mobPrefix}Create,");
-        sb.AppendLine($"\t\t.MobVTable = &{this.Mob}VTable,");
+        sb.AppendLine($"\t\t.MobVTable = &{(string.IsNullOrWhiteSpace(MobVTableOverride) ? this.Mob + "VTable" : MobVTableOverride.Trim())},");
         sb.AppendLine($"\t\t.RenderCost = {mobPrefix.ToUpper()}_RENDER_COST,");
         sb.AppendLine($"\t\t.Scale = {(SizeMultiplier).ToInvariantCulture()},");
         sb.AppendLine($"\t\t.OClass = {variant.OClass},");

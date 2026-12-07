@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -11,8 +12,9 @@
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void zombieResetActionCooldownTicks(Moby *moby, enum ZombieAttackActions action);
@@ -50,6 +52,7 @@ int zombieCreate(struct MobCreateArgs* args);
 int zombieIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable ZombieVTable = {
+  .Create = &zombieCreate,
   .PreUpdate = &zombiePreUpdate,
   .PostUpdate = &zombiePostUpdate,
   .PostDraw = &zombiePostDraw,
@@ -133,10 +136,23 @@ void zombiePreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void zombieUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void zombiePostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	zombieUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -207,17 +223,15 @@ void zombieOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, cha
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(ZombieMobVars_t));
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.256339 * scale;
+	zombieUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
@@ -243,7 +257,13 @@ void zombieOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, ZOMBIE_BANGLE_LIVE);
+}
+
+//--------------------------------------------------------------------------
+void zombiePlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, ZOMBIE_SOUND_GET_HIT_1, -1);
 }
 
 //--------------------------------------------------------------------------
@@ -252,6 +272,9 @@ void zombieOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    zombiePlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != ZOMBIE_ACTION_FLINCH 
             && pvars->MobVars.Action != ZOMBIE_ACTION_BIG_FLINCH
@@ -292,8 +315,8 @@ void zombieOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, ZOMBIE_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, ZOMBIE_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, ZOMBIE_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, ZOMBIE_ACTION_FLINCH);
@@ -430,14 +453,14 @@ int zombieGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return ZOMBIE_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (zombieIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (zombieIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return ZOMBIE_ACTION_IDLE;
   }
 	
@@ -591,11 +614,9 @@ void zombieDoAction(Moby *moby)
 		}
 		case ZOMBIE_ACTION_IDLE:
 		{
-      if (pvars->MobVars.AnimationLooped || (moby->AnimSeqId != ZOMBIE_ANIM_IDLE && moby->AnimSeqId != ZOMBIE_ANIM_IDLE_2)) {
-			  mobTransAnim(moby, (rand(1000) == 1) ? ZOMBIE_ANIM_IDLE : ZOMBIE_ANIM_IDLE_2, 0);
-      } else {
-        mobTransAnim(moby, moby->AnimSeqId, 0);
-      }
+      const int idleAnims[] = { ZOMBIE_ANIM_2 };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, ZOMBIE_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
       //mobResetSoundTrigger(moby);
 			break;
@@ -617,8 +638,7 @@ void zombieDoAction(Moby *moby)
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -639,6 +659,7 @@ void zombieDoAction(Moby *moby)
 			}
 		case ZOMBIE_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, ZOMBIE_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);
@@ -967,6 +988,15 @@ void zombieForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case ZOMBIE_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (zombieIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, ZOMBIE_ANIM_IDLE, ZOMBIE_ANIM_2);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case ZOMBIE_ACTION_SPAWN:
 	{
 		// disable collision
@@ -981,7 +1011,7 @@ void zombieForceLocalAction(Moby *moby, int action)
 	}
 	case ZOMBIE_ACTION_DIE:
 	{
-		pvars->MobVars.Destroy = 1;
+		pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 		break;
 	}
 	case ZOMBIE_ACTION_ATTACK:

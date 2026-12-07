@@ -17,6 +17,8 @@
 
 extern struct RaidsMapConfig MapConfig;
 
+void formatDuration(char* buffer, int bufferSize, u32 seconds);
+
 void playEquipRejectSound(Player* player);
 void playEquipSound(Player* player);
 void playUpgradeSound(Player* player);
@@ -37,9 +39,12 @@ int hasPendingWorldHop(void);
 int isOnHubWorld(void);
 int shouldCloseMenu(void);
 int shouldCloseHubMenu(void);
+int canOpenMenu(void);
+void restoreInputAfterMenu(void);
 int missionIsFailed(void);
 int missionIsComplete(void);
 int missionIsActive(void);
+int missionIsMinigame(void);
 int missionIsBossRaid(void);
 int missionIsOpenWorld(void);
 

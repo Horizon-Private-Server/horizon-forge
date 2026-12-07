@@ -38,6 +38,7 @@
 
 #if RAIDS
 #include "utils.h"
+#include "ambience/announcers.h"
 #endif
 
 char LocalPlayerStrBuffer[2][64];
@@ -47,7 +48,7 @@ Moby * spawnExplosion(VECTOR position, float size, u32 color)
 {
 	// SpawnMoby_5025
   Moby* moby = mobySpawnExplosion(
-    vector_read(position), 0, 0, 0, 0, 16, 0, 16, 0, 1, 0, 0, 0, 0,
+    vector_read(position), 0, 0, 0, 0, 16, 0, 0, 0, 1, 0, 0, 0, 0,
     0, 0, color, color, color, color, color, color, color, color,
     0, 0, 0, 0, 0, size / 2.5, 0, 0, 0
   );
@@ -62,7 +63,7 @@ Moby * spawnExplosionDamage(VECTOR position, float size, u32 color, Moby* damage
 {
 	// SpawnMoby_5025
   Moby* moby = mobySpawnExplosion(
-    vector_read(position), 0, 0, 0, 0, 16, 0, 16, 0, 1, 0, 0, 0, 0,
+    vector_read(position), 0, 0, 0, 0, 16, 0, 0, 0, 1, 0, 0, 0, 0,
     damageFlags, 0, color, color, color, color, color, color, color, color,
     0, 0, damager, 0, 0, size / 2.5, 0, damage, size
   );
@@ -184,8 +185,8 @@ void pushSnack(int localPlayerIdx, char* string, int ticksAlive)
   else
     uiShowPopup(localPlayerIdx, string);
 #elif RAIDS
-  if (MapConfig.Functions.ModePushSnackFunc)
-    MapConfig.Functions.ModePushSnackFunc(string, ticksAlive, localPlayerIdx);
+  if (MapConfig.Functions.PushSnackFunc)
+    MapConfig.Functions.PushSnackFunc(string, ticksAlive, localPlayerIdx);
   else
     uiShowPopup(localPlayerIdx, string);
 #else
@@ -266,16 +267,58 @@ void draw3DMarker(VECTOR position, float scale, u32 color, char* str)
 }
 
 //--------------------------------------------------------------------------
-void playDialog(short dialogId, int force)
+int dialogGetPlaybackHandle(void)
 {
-  const int flag = 1;
+  return *(int*)0x002226a8;
+}
 
-  // reset play count
+//--------------------------------------------------------------------------
+int dialogIsPlaying(int handle)
+{
+  if (handle == -1) return 0;
+
+  // stream handles stay valid while queued, playing, or paused
+  return ((int (*)(void*, int, int*))0x00520b90)((void*)0x00222878, handle, NULL);
+}
+
+//--------------------------------------------------------------------------
+int dialogIsBusy(void)
+{
+  // help speech has its own queue and stream alongside menu speech
+  return *(s16*)0x00245aec > 0 || dialogIsPlaying(*(int*)0x00245adc)
+    || dialogIsPlaying(dialogGetPlaybackHandle());
+}
+
+//--------------------------------------------------------------------------
+int dialogStop(int handle, float fade)
+{
+  if (handle == -1) return 0;
+
+  // stop only this stream
+  return ((int (*)(void*, int, float))0x00520c58)((void*)0x00222878, handle, fade);
+}
+
+//--------------------------------------------------------------------------
+int playDialog(short dialogId, int force)
+{
+#if RAIDS
+  announcersBeforeDialog();
+#endif
+
+  const int flag = 1;
+  u32 lastPlayedFrame = *(u32*)0x002226a0;
+
+  // reset play count and bypass the 61-frame cooldown for this call
   if (force) {
     POKE_U16(0x001f1400 + (flag * 12), 0);
+    POKE_U32(0x002226a0, *(u32*)0x002228f4 - 61);
   }
 
-  ((int (*)(short, short))0x004e3da8)(dialogId, flag);
+  int played = ((int (*)(short, short))0x004e3da8)(dialogId, flag);
+  
+  // successful playback sets the timestamp; leave it unchanged on failure
+  if (force && !played) POKE_U32(0x002226a0, lastPlayedFrame);
+  return played;
 }
 
 //--------------------------------------------------------------------------
@@ -446,4 +489,51 @@ int allClientsReady(void)
     return PATCH_INTEROP->PatchStateContainer->AllClientsReady;
 
   return 1;
+}
+
+//--------------------------------------------------------------------------
+void mobyApplyTransformationToAttachedPlayers(Moby* moby, MATRIX mWorldBeforeTransformation)
+{
+  // carry players standing on this moby
+  // multiplayer doesn't track moving ground mobys
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* p = playerGetFromIndex(i);
+    if (!p || !p->SkinMoby || !p->PlayerMoby || p->Ground.pMoby != moby) continue;
+    if (!p->Ground.onGood) continue;
+
+    // transform the player into moby local space
+    MATRIX w2l, l2w;
+    VECTOR pos, dt;
+    matrix_unit(w2l);
+    memcpy(w2l, mWorldBeforeTransformation, 3 * sizeof(VECTOR));
+    matrix_transpose(w2l, w2l);
+    vector_subtract(pos, p->PlayerPosition, &mWorldBeforeTransformation[12]);
+    vector_apply(pos, pos, w2l);
+
+    // transform back using the new moby pose
+    matrix_unit(l2w);
+    matrix_rotate_x(l2w, l2w, moby->Rotation[0]);
+    matrix_rotate_y(l2w, l2w, moby->Rotation[1]);
+    matrix_rotate_z(l2w, l2w, moby->Rotation[2]);
+    vector_apply(pos, pos, l2w);
+    vector_add(pos, pos, moby->Position);
+
+    int j;
+    vector_subtract(dt, pos, p->PlayerPosition);
+    for (j = 0; j < 6; ++j) {
+      if (p->Gadgets[j].pMoby) {
+        vector_add(p->Gadgets[j].pMoby->Position, p->Gadgets[j].pMoby->Position, dt);
+      }
+      if (p->Gadgets[j].pMoby2) {
+        vector_add(p->Gadgets[j].pMoby2->Position, p->Gadgets[j].pMoby2->Position, dt);
+      }
+    }
+
+    vector_copy(p->PlayerPosition, pos);
+    vector_copy(p->PlayerMoby->Position, pos);
+    vector_copy(p->Ground.point, pos);
+
+    p->Ground.stickLanding = 5;
+  }
 }

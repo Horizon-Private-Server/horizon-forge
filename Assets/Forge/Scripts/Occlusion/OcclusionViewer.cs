@@ -157,7 +157,7 @@ public class OcclusionViewer : MonoBehaviour
         }
     }
 
-    Vector3 GetCurrentOctant()
+    public Vector3 GetCurrentOctant()
     {
         return new Vector3((int)(this.transform.position.x / 4.0f) * 4, (int)(this.transform.position.y / 4.0f) * 4, (int)(this.transform.position.z / 4.0f) * 4);
     }

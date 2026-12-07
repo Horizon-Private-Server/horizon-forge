@@ -1,22 +1,42 @@
 #ifndef RAIDS_INTEROP_H
 #define RAIDS_INTEROP_H
 
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
 #include <stddef.h>
+#include <tamtypes.h>
 #include <libdl/player.h>
 #include <libdl/guber.h>
+
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
+enum RaidsProgressionReward
+{
+  RAIDS_PROGRESSION_HERO_XP = 0,
+  RAIDS_PROGRESSION_DREAD_POINTS = 1,
+  RAIDS_PROGRESSION_BOLTS_EARNED = 2,
+  RAIDS_PROGRESSION_BOLTS_SPENT = 3,
+  RAIDS_PROGRESSION_UPGRADE_SUCCESS = 4,
+  RAIDS_PROGRESSION_UPGRADE_FAILED = 5,
+};
 
 struct MobSpawnEventArgs;
 struct MobCreateArgs;
 struct MobDamageEventArgs;
 enum MobDamageSource;
 
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
 struct RaidsPlayerStats
 {
   float Speed;
   float MaxHealth;
 };
 
-// Local calculation only. Damage is quantized once, when the event is sent.
+// local calculation only; damage is quantized once when the event is sent
 struct RaidsPlayerDamageContext
 {
   Player* Attacker;
@@ -31,7 +51,9 @@ struct RaidsPlayerDamageContext
   u32 DamageFlags;
 };
 
-typedef void (*ModePushSnack_func)(char* string, int ticksAlive, int localPlayerIdx);
+//--------------------------------------------------------------------------
+// callback typedefs
+//--------------------------------------------------------------------------
 typedef void (*ModePushDamageBubble_func)(VECTOR position, float randomRadius, float damage, int isLocal, int team, float popScale, char suffix);
 typedef long (*ModeGetAmmoRefillCost_func)(Player* player);
 typedef void (*ModeBeginWorldHop_func)(char* mapFilename, int difficulty, int cost, int delayMs);
@@ -40,15 +62,16 @@ typedef void (*ModeRegisterNpc_func)(Moby* moby);
 typedef int (*ModeOnGuberEvent_func)(Moby* moby, GuberEvent* event);
 typedef struct Guber* (*ModeOnGetGuber_func)(Moby* moby);
 typedef int (*ModeTryCreateMob_func)(struct MobCreateArgs* args);
-typedef void (*ModeRequestPrestigeLoot_func)(int gadgetId);
+typedef void (*ModeRequestLoot_func)(int gadgetId);
 typedef void (*ModeOnMissionComplete_func)(int cuboidIdx);
 typedef void (*ModeOnMissionFail_func)(void);
 typedef void (*ModeProcessPlayerDamage_func)(Moby* target, Moby* source, float* damage, u32* damageFlags);
 typedef void (*ModeDrawHud_func)(void);
-typedef void (*ModeOpenSettings_func)(void);
+typedef void (*ModeProgressionReward_func)(int kind, u64 amount);
+typedef void (*ModeProgressionContracts_func)(u32 completed);
 
 typedef int (*MapOnMobCreate_func)(struct MobCreateArgs* args);
-typedef void (*MapOnMobSpawned_func)(Moby* moby);
+typedef void (*MapOnMobSpawned_func)(Moby* moby, int spawnFromUID, int fromThisClient);
 typedef void (*MapOnMobUpdate_func)(Moby* moby);
 typedef void (*MapOnMobDamaged_func)(Moby* moby, struct MobDamageEventArgs* args);
 typedef void (*MapOnMobKilled_func)(Moby* moby, int killedByPlayerId, enum MobDamageSource source);
@@ -63,11 +86,18 @@ typedef void (*MapModifyPlayerCritDamage_func)(struct RaidsPlayerDamageContext* 
 typedef void (*MapFinalizePlayerDamage_func)(struct RaidsPlayerDamageContext* context);
 typedef void (*MapMobAfterDamage_func)(Moby* moby, struct MobDamageEventArgs* args, float appliedDamage);
 typedef void (*MapMobBlowCorn_func)(Moby* moby, int bangles);
+typedef void (*MapOnTrackerDrawHud_func)(float x, float y);
+typedef void (*MapSpawnBoltReward_func)(VECTOR position, u32 amount, int difficulty);
+typedef void (*MapPayoutBoltRewardsForWorldHop_func)(void);
+typedef void (*MapOnPlayerDamaged_func)(Player* player, float healthLost);
+typedef void (*MapPushSnack_func)(char* string, int ticksAlive, int localPlayerIdx);
 
+//--------------------------------------------------------------------------
+// interop table
+//--------------------------------------------------------------------------
 struct RaidsInteropTable
 {
   // mode: populated by the shared patch
-  ModePushSnack_func ModePushSnackFunc;
   ModePushDamageBubble_func ModePushDamageBubbleFunc;
   ModeGetAmmoRefillCost_func ModeGetAmmoRefillCostFunc;
   ModeBeginWorldHop_func ModeBeginWorldHopFunc;
@@ -76,12 +106,13 @@ struct RaidsInteropTable
   ModeOnGuberEvent_func ModeOnGuberEventFunc;
   ModeOnGetGuber_func ModeOnGetGuberFunc;
   ModeTryCreateMob_func ModeTryCreateMobFunc;
-  ModeRequestPrestigeLoot_func ModeRequestPrestigeLootFunc;
+  ModeRequestLoot_func ModeRequestLootFunc;
   ModeOnMissionComplete_func ModeOnMissionCompleteFunc;
   ModeOnMissionFail_func ModeOnMissionFailFunc;
   ModeProcessPlayerDamage_func ModeProcessPlayerDamageFunc;
   ModeDrawHud_func ModeDrawHudFunc;
-  ModeOpenSettings_func ModeOpenSettingsFunc;
+  ModeProgressionReward_func ModeProgressionRewardFunc;
+  ModeProgressionContracts_func ModeProgressionContractsFunc;
 
   // map: populated by the loaded map
   MapOnMobCreate_func OnMobCreateFunc;
@@ -100,20 +131,37 @@ struct RaidsInteropTable
   MapFinalizePlayerDamage_func FinalizePlayerDamageFunc;
   MapMobAfterDamage_func MobAfterDamageFunc;
   MapMobBlowCorn_func MobBlowCornFunc;
+  MapOnTrackerDrawHud_func OnTrackerDrawHudFunc;
+  MapSpawnBoltReward_func SpawnBoltRewardFunc;
+  MapPayoutBoltRewardsForWorldHop_func PayoutBoltRewardsForWorldHopFunc;
+  MapOnPlayerDamaged_func OnPlayerDamagedFunc;
+  MapPushSnack_func PushSnackFunc;
 
-  // Reserved for future callbacks.
+  // reserved for future callbacks
   void* PlaceholderForFutureUseFuncs[15];
 };
 
+//--------------------------------------------------------------------------
+// layout checks
+//--------------------------------------------------------------------------
 typedef char RaidsInteropPointerSizeCheck[sizeof(void*) == 4 ? 1 : -1];
-typedef char RaidsInteropSizeCheck[sizeof(struct RaidsInteropTable) == 184 ? 1 : -1];
+typedef char RaidsInteropSizeCheck[sizeof(struct RaidsInteropTable) == 204 ? 1 : -1];
 typedef char RaidsInteropMapOffsetCheck[offsetof(struct RaidsInteropTable, OnMobCreateFunc) == 60 ? 1 : -1];
-typedef char RaidsInteropPlayerDamageOffsetCheck[offsetof(struct RaidsInteropTable, ModeProcessPlayerDamageFunc) == 48 ? 1 : -1];
-typedef char RaidsInteropDrawHudOffsetCheck[offsetof(struct RaidsInteropTable, ModeDrawHudFunc) == 52 ? 1 : -1];
+typedef char RaidsInteropPlayerDamageOffsetCheck[offsetof(struct RaidsInteropTable, ModeProcessPlayerDamageFunc) == 44 ? 1 : -1];
+typedef char RaidsInteropDrawHudOffsetCheck[offsetof(struct RaidsInteropTable, ModeDrawHudFunc) == 48 ? 1 : -1];
 typedef char RaidsInteropMobBlowCornOffsetCheck[offsetof(struct RaidsInteropTable, MobBlowCornFunc) == 120 ? 1 : -1];
-typedef char RaidsInteropSettingsOffsetCheck[offsetof(struct RaidsInteropTable, ModeOpenSettingsFunc) == 56 ? 1 : -1];
-typedef char RaidsInteropReservedOffsetCheck[offsetof(struct RaidsInteropTable, PlaceholderForFutureUseFuncs) == 124 ? 1 : -1];
+typedef char RaidsInteropTrackerHudOffsetCheck[offsetof(struct RaidsInteropTable, OnTrackerDrawHudFunc) == 124 ? 1 : -1];
+typedef char RaidsInteropSpawnBoltRewardOffsetCheck[offsetof(struct RaidsInteropTable, SpawnBoltRewardFunc) == 128 ? 1 : -1];
+typedef char RaidsInteropPayoutBoltRewardsOffsetCheck[offsetof(struct RaidsInteropTable, PayoutBoltRewardsForWorldHopFunc) == 132 ? 1 : -1];
+typedef char RaidsInteropPlayerDamagedOffsetCheck[offsetof(struct RaidsInteropTable, OnPlayerDamagedFunc) == 136 ? 1 : -1];
+typedef char RaidsInteropPushSnackOffsetCheck[offsetof(struct RaidsInteropTable, PushSnackFunc) == 140 ? 1 : -1];
+typedef char RaidsInteropProgressionRewardOffsetCheck[offsetof(struct RaidsInteropTable, ModeProgressionRewardFunc) == 52 ? 1 : -1];
+typedef char RaidsInteropProgressionContractsOffsetCheck[offsetof(struct RaidsInteropTable, ModeProgressionContractsFunc) == 56 ? 1 : -1];
+typedef char RaidsInteropReservedOffsetCheck[offsetof(struct RaidsInteropTable, PlaceholderForFutureUseFuncs) == 144 ? 1 : -1];
 
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
 void mapDrawHud(void);
 void interopInit(void);
 void interopCleanup(void);

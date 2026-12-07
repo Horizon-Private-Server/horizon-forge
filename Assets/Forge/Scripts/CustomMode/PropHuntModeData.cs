@@ -30,6 +30,7 @@ public class PropHuntModeData : CustomModeData, IBuildHook, ICodeGen
     public override DLCustomModeIds CustomMode => DLCustomModeIds.HideAndSeek;
     public override bool IsEnabled => Enabled && this.isActiveAndEnabled;
     public int CodeGenOrder => 99999999;
+    public int BuildHookOrder => 0;
 
     public bool Enabled = true;
 

@@ -32,7 +32,7 @@
 #include "window.h"
 #include "mobs/mob.h"
 #include "game.h"
-#include "bank.h"
+#include "bank/bank.h"
 #include "utils.h"
 
 extern struct RaidsMapConfig MapConfig;
@@ -53,6 +53,22 @@ SoundDef MenuSoundDef =
 	19,		  // Index
 	3			  // Bank
 };
+
+//--------------------------------------------------------------------------
+void formatDuration(char* buffer, int bufferSize, u32 seconds)
+{
+  if (!buffer || bufferSize <= 0) return;
+
+  char text[32] = "";
+  u32 values[] = { seconds/3600, (seconds/60)%60, seconds%60 };
+  char units[] = "hms";
+  int length = 0;
+  int i;
+  for (i = 0; i < 3; ++i) {
+    if (values[i]) length += snprintf(text + length, sizeof(text) - length, "%s%u%c", length ? " " : "", values[i], units[i]);
+  }
+  snprintf(buffer, bufferSize, "%s", length ? text : "0s");
+}
 
 //--------------------------------------------------------------------------
 void playEquipRejectSound(Player* player)
@@ -164,13 +180,19 @@ int missionIsComplete(void)
 //--------------------------------------------------------------------------
 int missionIsActive(void)
 {
-  return !isOnHubWorld() && !hasPendingWorldHop() && MapConfig.State && MapConfig.State->MissionStatus == RAIDS_MISSION_ACTIVE;
+  return !isOnHubWorld() && !missionIsMinigame() && !hasPendingWorldHop() && MapConfig.State && MapConfig.State->MissionStatus == RAIDS_MISSION_ACTIVE;
 }
 
 //--------------------------------------------------------------------------
 int missionIsBossRaid(void)
 {
   return MapConfig.State && MapConfig.State->MissionType == RAIDS_MISSION_RAID;
+}
+
+//--------------------------------------------------------------------------
+int missionIsMinigame(void)
+{
+  return MapConfig.State && MapConfig.State->MissionType == RAIDS_MISSION_MINIGAME;
 }
 
 //--------------------------------------------------------------------------
@@ -199,14 +221,30 @@ int shouldCloseHubMenu(void)
 }
 
 //--------------------------------------------------------------------------
+int canOpenMenu(void)
+{
+  Player* player = playerGetFromSlot(0);
+  // dead players can retain noInput after closing a menu
+  return MapConfig.State && MapConfig.State->MenuOpen == RAIDS_CUSTOM_MENU_NONE
+      && !shouldCloseMenu() && player
+      && (!player->timers.noInput || playerIsDead(player) || missionIsFailed());
+}
+
+//--------------------------------------------------------------------------
+void restoreInputAfterMenu(void)
+{
+  padEnableInput();
+
+  // padEnableInput clears noInput, so restore a short delay after closing
+  // button-down openers then require a fresh press
+  Player* player = isInGame() ? playerGetFromSlot(0) : NULL;
+  if (player) player->timers.noInput = 10;
+}
+
+//--------------------------------------------------------------------------
 int bankTryChargeLocalAccount(Player* player, u32 cost)
 {
-  RaidsPlayerBank_t* bank = bankGetLocalBank();
-  if (!bank) return 0;
-  if (bank->Account.Bolts < cost) return 0;
-
-  // charge
-  bank->Account.Bolts -= cost;
+  if (!bankSpendBolts(cost)) return 0;
   playPaidSound(player);
 
   // send new bolts to server
@@ -241,7 +279,10 @@ int getLevelFromXp(u64 xp)
 //--------------------------------------------------------------------------
 u64 getXpForLevel(int level)
 {
-  return (u64)(10 * (double)powf(level, 3) + 250*level);
+  if (level <= 0) return 0;
+  if (level > LEVELUP_MAX_PLAYER_LEVEL) level = LEVELUP_MAX_PLAYER_LEVEL;
+  u64 value = level;
+  return 3 * (10 * value * value * value + 250 * value);
 }
 
 //--------------------------------------------------------------------------

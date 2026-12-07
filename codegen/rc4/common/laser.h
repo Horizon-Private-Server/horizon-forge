@@ -36,6 +36,7 @@ struct LaserPVar
   float DamageMax;
   float DamageScale;
   Moby* BeamMoby;
+  char DamageIsPercent;
 };
 
 void laserStart(void);

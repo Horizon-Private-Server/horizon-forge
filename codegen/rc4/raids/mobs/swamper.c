@@ -3,6 +3,7 @@
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
 #include <libdl/moby.h>
+#include <libdl/math.h>
 #include <libdl/random.h>
 #include <libdl/sha1.h>
 #include <libdl/radar.h>
@@ -12,8 +13,9 @@
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void swamperResetActionCooldownTicks(Moby *moby, enum SwamperAttackActions action);
@@ -46,6 +48,7 @@ int swamperCreate(struct MobCreateArgs* args);
 int swamperIsRoaming(struct MobPVar* pvars);
 
 struct MobVTable SwamperVTable = {
+  .Create = &swamperCreate,
   .PreUpdate = &swamperPreUpdate,
   .PostUpdate = &swamperPostUpdate,
   .PostDraw = &swamperPostDraw,
@@ -100,16 +103,29 @@ void swamperPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void swamperUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.11 * scale, initial);
+	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void swamperPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
 
+	swamperUpdateScale(moby, 0);
+
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
 
 	// adjust animSpeed by speed and by animation
-	float baseSpeed = 0.9;
+	float baseSpeed = 1.3;
 	float animSpeed = baseSpeed * (pvars->MobVars.Config.Speed / MOB_BASE_SPEED) / scale;
 	if (moby->AnimSeqId == SWAMPER_ANIM_JUMP)
 	{
@@ -129,7 +145,7 @@ void swamperPostUpdate(Moby *moby)
 	}
 	else if (swamperIsDying(moby))
 	{
-		animSpeed = baseSpeed;
+		animSpeed = baseSpeed * 0.5;
 	}
 	else if (moby->AnimSeqId == SWAMPER_ANIM_WALK)
 	{
@@ -174,17 +190,15 @@ void swamperOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, ch
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(SwamperMobVars_t));
 
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.11 * scale;
+	swamperUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 0.5 + (scale * 0.25);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
@@ -210,7 +224,13 @@ void swamperOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sou
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, SWAMPER_BANGLE_LIVE);
+}
+
+//--------------------------------------------------------------------------
+void swamperPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, SWAMPER_SOUND_GET_HIT, -1);
 }
 
 //--------------------------------------------------------------------------
@@ -219,6 +239,9 @@ void swamperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    swamperPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != SWAMPER_ACTION_FLINCH 
             && pvars->MobVars.Action != SWAMPER_ACTION_BIG_FLINCH
@@ -261,8 +284,8 @@ void swamperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, SWAMPER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, SWAMPER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, SWAMPER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, SWAMPER_ACTION_FLINCH);
@@ -381,14 +404,14 @@ int swamperGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return SWAMPER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (swamperIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (swamperIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return SWAMPER_ACTION_IDLE;
   }
 	
@@ -510,7 +533,9 @@ case SWAMPER_ACTION_ATTACK:
 		}
 		case SWAMPER_ACTION_IDLE:
 		{
-			mobTransAnim(moby, SWAMPER_ANIM_IDLE, 0);
+      const int idleAnims[] = { SWAMPER_ANIM_LOOK_RIGHT_LEFT_ROAR, SWAMPER_ANIM_SNIFF_LEFT_RIGHT };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, SWAMPER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -530,8 +555,7 @@ case SWAMPER_ACTION_ATTACK:
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -553,6 +577,7 @@ case SWAMPER_ACTION_ATTACK:
 			}
 		case SWAMPER_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, SWAMPER_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);
@@ -591,16 +616,25 @@ case SWAMPER_ACTION_ATTACK:
     case SWAMPER_ACTION_DIE:
     {
       // on destroy, give some upwards velocity for the backflip
-      if (moby->AnimSeqId != SWAMPER_ANIM_FALL_BACKWARDS) {
+      if (pvars->MobVars.CurrentActionForTicks == 0) {
+        // restart even if the big flinch was already using this animation
+        mobyAnimTransition(moby, SWAMPER_ANIM_FALL_BACKWARDS, 5, 0);
+        pvars->MobVars.AnimationReset = 1;
+        pvars->MobVars.AnimationLooped = 0;
         vector_fromyaw(t, pvars->MobVars.Knockback.Angle / 1000.0);
         t[2] = 1.0;
         vector_scale(t, t, 4 * 2 * MATH_DT);
         vector_add(pvars->MobVars.MoveVars.AddVelocity, pvars->MobVars.MoveVars.AddVelocity, t);
       }
 
+      // face against the horizontal motion so the fall travels backwards
+      vector_add(t, pvars->MobVars.MoveVars.Velocity, pvars->MobVars.MoveVars.AddVelocity);
+      if (t[0]*t[0] + t[1]*t[1] > 0.000001f)
+        moby->Rotation[2] = atan2f(-t[1], -t[0]);
+
       mobTransAnimLerp(moby, SWAMPER_ANIM_FALL_BACKWARDS, 5, 0, &pvars->MobVars.AnimationReset, &pvars->MobVars.AnimationLooped);
-      if (moby->AnimSeqId == SWAMPER_ANIM_FALL_BACKWARDS && moby->AnimSeqT > 25) {
-        pvars->MobVars.Destroy = 1;
+      if (pvars->MobVars.AnimationLooped) {
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       //mobStand(moby);
@@ -647,6 +681,15 @@ void swamperForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case SWAMPER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (swamperIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, SWAMPER_ANIM_IDLE, SWAMPER_ANIM_LOOK_RIGHT_LEFT_ROAR);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case SWAMPER_ACTION_SPAWN:
 	{
 		// disable collision
@@ -657,11 +700,6 @@ void swamperForceLocalAction(Moby *moby, int action)
 	case SWAMPER_ACTION_WALK:
 	{
 
-		break;
-	}
-	case SWAMPER_ACTION_DIE:
-	{
-		pvars->MobVars.Destroy = 1;
 		break;
 	}
 	case SWAMPER_ACTION_ATTACK:

@@ -60,6 +60,7 @@ public static class MapExporter
 
             // we want to export static geometry
             var dzoConfig = GameObject.FindObjectOfType<DzoConfig>() ?? new DzoConfig();
+            var embeddedMobyModels = GetEmbeddedMobyModels(dzoConfig);
             var ties = dzoConfig.Ties ? GameObject.FindObjectsOfType<Tie>() : new Tie[0];
             var shrubs = dzoConfig.Shrubs ? GameObject.FindObjectsOfType<Shrub>() : new Shrub[0];
             var tfrags = dzoConfig.Tfrags ? GameObject.FindObjectsOfType<TfragChunk>() : new TfragChunk[0];
@@ -152,9 +153,27 @@ public static class MapExporter
             export.AddScene(gameObjectsToExport.ToArray());
 
             // save glb file
-            using (var fs = File.Create(outFilePath))
-                if (!await export.SaveToStreamAndDispose(fs))
-                    return false;
+            if (embeddedMobyModels.Count > 0)
+            {
+                // Merge the original GLB data directly: glTFast's scene exporter does not export skins.
+                // Finish the merge before touching the output file, so invalid overrides fail the export.
+                using (var glb = new MemoryStream())
+                {
+                    if (!await export.SaveToStreamAndDispose(glb))
+                        return false;
+
+                    DzoGlbMobyEmbedder.Embed(glb, embeddedMobyModels);
+                    glb.Position = 0;
+                    using (var fs = File.Create(outFilePath))
+                        glb.CopyTo(fs);
+                }
+            }
+            else
+            {
+                using (var fs = File.Create(outFilePath))
+                    if (!await export.SaveToStreamAndDispose(fs))
+                        return false;
+            }
 
 			// save music tracks
 			if (dzoConfig.CustomMusicTracks != null)
@@ -245,6 +264,30 @@ public static class MapExporter
                 if (rename.Key)
                     rename.Key.name = rename.Value;
         }
+    }
+
+    static Dictionary<int, string> GetEmbeddedMobyModels(DzoConfig dzoConfig)
+    {
+        var models = new Dictionary<int, string>();
+        if (dzoConfig.EmbeddedMobyModelOverrides == null) return models;
+
+        foreach (var model in dzoConfig.EmbeddedMobyModelOverrides)
+        {
+            if (model == null || !model.Model)
+                throw new InvalidDataException("Each embedded moby model override must have a GLB asset assigned.");
+            if (model.OClass < 0 || model.OClass > ushort.MaxValue)
+                throw new InvalidDataException($"Embedded moby class {model.OClass} must be between 0 and 65535.");
+            if (models.ContainsKey(model.OClass))
+                throw new InvalidDataException($"Multiple embedded moby model overrides use class {model.OClass:x}.");
+
+            var path = AssetDatabase.GetAssetPath(model.Model);
+            if (!string.Equals(Path.GetExtension(path), ".glb", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+                throw new InvalidDataException($"Embedded moby model {model.OClass:x} must reference an existing .glb asset.");
+
+            models.Add(model.OClass, path);
+        }
+
+        return models;
     }
 
     static void RenameIndexedUnique<T>(string prefix, T[] objects, Dictionary<GameObject, string> renameHistory) where T : Component

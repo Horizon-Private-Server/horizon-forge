@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -12,9 +13,10 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "utils.h"
+#include "common.h"
 #include "maputils.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 
 void reactorPreUpdate(Moby *moby);
@@ -62,44 +64,28 @@ void reactorSendCustomEvent(Moby *moby, int customEventId, void *payload, int si
 int reactorCreate(struct MobCreateArgs* args);
 
 struct MobVTable ReactorVTable = {
-		.PreUpdate = &reactorPreUpdate,
-		.PostUpdate = &reactorPostUpdate,
-		.PostDraw = &reactorPostDraw,
-		.Move = &reactorMove,
-		.OnSpawn = &reactorOnSpawn,
-		.OnDestroy = &reactorOnDestroy,
-		.OnDamage = &reactorOnDamage,
-		.OnLocalDamage = &reactorOnLocalDamage,
-		.OnStateUpdate = &reactorOnStateUpdate,
-		.OnRespawn = &reactorOnRespawn,
-		.OnCustomEvent = &reactorOnCustomEvent,
-		.GetNextTarget = &reactorGetNextTarget,
-		.GetPreferredAction = &reactorGetPreferredAction,
-		.ForceLocalAction = &reactorForceLocalAction,
-		.DoAction = &reactorDoAction,
-		.DoDamage = &reactorDoDamage,
-		.GetArmor = &reactorGetArmor,
-		.IsAttacking = &reactorIsAttacking,
-		.CanNonOwnerTransitionToAction = &reactorCanNonOwnerTransitionToAction,
-		.ShouldForceStateUpdateOnAction = &reactorShouldForceStateUpdateOnAction,
+  .Create = &reactorCreate,
+  .PreUpdate = &reactorPreUpdate,
+  .PostUpdate = &reactorPostUpdate,
+  .PostDraw = &reactorPostDraw,
+  .Move = &reactorMove,
+  .OnSpawn = &reactorOnSpawn,
+  .OnDestroy = &reactorOnDestroy,
+  .OnDamage = &reactorOnDamage,
+  .OnLocalDamage = &reactorOnLocalDamage,
+  .OnStateUpdate = &reactorOnStateUpdate,
+  .OnRespawn = &reactorOnRespawn,
+  .OnCustomEvent = &reactorOnCustomEvent,
+  .GetNextTarget = &reactorGetNextTarget,
+  .GetPreferredAction = &reactorGetPreferredAction,
+  .ForceLocalAction = &reactorForceLocalAction,
+  .DoAction = &reactorDoAction,
+  .DoDamage = &reactorDoDamage,
+  .GetArmor = &reactorGetArmor,
+  .IsAttacking = &reactorIsAttacking,
+  .CanNonOwnerTransitionToAction = &reactorCanNonOwnerTransitionToAction,
+  .ShouldForceStateUpdateOnAction = &reactorShouldForceStateUpdateOnAction,
 };
-
-//--------------------------------------------------------------------------
-void reactorResetActionCooldownTicks(Moby *moby, enum ReactorAttackActions action)
-{
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	reactorVars->ActionCooldownTicks[action] = mobGetActionCooldownTicks(moby, action);
-	reactorVars->ActionQueuedForTicks[action] = 0;
-}
-
-//--------------------------------------------------------------------------
-int reactorGetActionReady(Moby *moby, enum ReactorAttackActions action)
-{
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	return reactorVars->ActionQueuedForTicks[action] > 0;
-}
 
 const int reactorOnSpawnDialogIds[] = {
 		DIALOG_ID_REACTOR_AFTER_THIS_YOU_GONNA_FEEL_DEAD_TIRED,
@@ -122,6 +108,22 @@ const int reactorOnDamagePlayerDialogIds[] = {
 		DIALOG_ID_REACTOR_THIS_IS_MY_HOUSE,
 };
 
+//--------------------------------------------------------------------------
+void reactorResetActionCooldownTicks(Moby *moby, enum ReactorAttackActions action)
+{
+	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
+	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
+	reactorVars->ActionCooldownTicks[action] = mobGetActionCooldownTicks(moby, action);
+	reactorVars->ActionQueuedForTicks[action] = 0;
+}
+
+//--------------------------------------------------------------------------
+int reactorGetActionReady(Moby *moby, enum ReactorAttackActions action)
+{
+	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
+	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
+	return reactorVars->ActionQueuedForTicks[action] > 0;
+}
 
 //--------------------------------------------------------------------------
 void reactorTransAnim(Moby *moby, int animId, float startOff)
@@ -151,11 +153,24 @@ void reactorPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void reactorUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.6 * scale, initial);
+	pvars->TargetVars.targetHeight = 1.0 + (scale * 0.5);
+}
+
+//--------------------------------------------------------------------------
 void reactorPostUpdate(Moby *moby)
 {
 	MATRIX mtx;
 	if (!moby || !moby->PVar)
 		return;
+
+	reactorUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
@@ -270,17 +285,15 @@ void reactorOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, ch
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(ReactorMobVars_t));
 	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.6 * scale;
+	reactorUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 1.0 + (scale * 0.5);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 	// move step
@@ -355,6 +368,12 @@ void reactorOnDestroy(Moby *moby, int killedByPlayerId, enum MobDamageSource sou
 }
 
 //--------------------------------------------------------------------------
+void reactorPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, REACTOR_SOUND_GETHIT_1, -1);
+}
+
+//--------------------------------------------------------------------------
 void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
@@ -376,8 +395,12 @@ void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 		damage *= 2;
 	}
 
-	// destroy
 	float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    reactorPlayHitSound(moby);
+
+	// destroy
 	if (newHp <= 0)
 	{
 		reactorForceLocalAction(moby, REACTOR_ACTION_DIE);
@@ -396,7 +419,7 @@ void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
 			playDialog(reactorOnReachHalfDamageDialogIds[rand(COUNT_OF(reactorOnReachHalfDamageDialogIds))], 1);
 			reactorVars->HealthLastDialog = newHp;
 		}
-		else if (randRange(0, 1) < probability)
+		else if (rollChance(probability))
 		{
 			reactorPlayDialog(moby, reactorOnDamageDialogIds[rand(COUNT_OF(reactorOnDamageDialogIds))]);
 			reactorVars->HealthLastDialog = newHp;
@@ -443,6 +466,10 @@ void reactorOnCustomEvent(Moby *moby, GuberEvent *e)
 	if (!moby)
 		return;
 	if (!e)
+		return;
+
+	struct MobPVar* pvars = moby->PVar;
+	if (!pvars || (!gameIsHost(e->NetEvent.OriginClientIdx) && e->NetEvent.OriginClientIdx != pvars->MobVars.Owner))
 		return;
 
 	guberEventRead(e, &customEventId, sizeof(customEventId));
@@ -685,7 +712,9 @@ void reactorDoAction(Moby *moby)
 	}
 	case REACTOR_ACTION_IDLE:
 	{
-		reactorTransAnim(moby, REACTOR_ANIM_IDLE, 0);
+		const int idleAnims[] = { REACTOR_ANIM_LOOK_DOWN_LEFT_RIGHT };
+		int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, REACTOR_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+		reactorTransAnim(moby, animId, 0);
 		mobStand(moby);
 		break;
 	}
@@ -726,8 +755,7 @@ void reactorDoAction(Moby *moby)
 			// if so increment StuckJumpCount
 			if (pvars->MobVars.MoveVars.IsStuck)
 			{
-				if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-					pvars->MobVars.MoveVars.StuckJumpCount++;
+        pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
 			}
 
 			// use delta height between target as base of jump speed
@@ -746,6 +774,7 @@ void reactorDoAction(Moby *moby)
 	}
 	case REACTOR_ACTION_LOOK_AT_TARGET:
 	{
+		reactorTransAnim(moby, REACTOR_ANIM_IDLE, 0);
 		mobStand(moby);
 		if (target)
 		{
@@ -824,7 +853,7 @@ void reactorDoAction(Moby *moby)
 
 		if (moby->AnimSeqId == REACTOR_ANIM_DIE && moby->AnimSeqT > REACTOR_DIE_ANIM_COMPLETE_FRAME)
 		{
-			pvars->MobVars.Destroy = 1;
+			pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 		}
 
 		mobStand(moby);
@@ -890,7 +919,7 @@ void reactorDoAction(Moby *moby)
 		{
 			if (pvars->MobVars.AnimationLooped)
 			{
-				if (rand(5) == 0)
+				if (rollChance(0.2f))
 					reactorPlayDialog(moby, DIALOG_ID_REACTOR_IM_GONNA_SMACK_THAT_STUPID_LOOK_OFF_YOUR_FACE);
 				nextAnimId = REACTOR_ANIM_SQUAT_PREPARE_FOR_DASH_FOOT_RUB_GROUND;
 			}
@@ -1069,7 +1098,7 @@ void reactorDoAction(Moby *moby)
 
 		if (!pvars->MobVars.CurrentActionForTicks)
 		{
-			if (rand(5) == 0)
+			if (rollChance(0.2f))
 				reactorPlayDialog(moby, DIALOG_ID_REACTOR_DODGE_THIS);
 			nextAnimId = REACTOR_ANIM_PREPPING_TWO_HAND_PULSE;
 		}
@@ -1168,7 +1197,7 @@ void reactorDoSmashDamage(Moby *moby, float radius, float amount, int damageFlag
 		}
 	}
 
-	if (hitPlayerFull && rand(5) == 0)
+	if (hitPlayerFull && rollChance(0.2f))
 	{
 		reactorPlayDialog(moby, reactorOnDamagePlayerDialogIds[rand(COUNT_OF(reactorOnDamagePlayerDialogIds))]);
 	}
@@ -1186,7 +1215,7 @@ void reactorDoChargeDamage(Moby *moby, float radius, float amount, int damageFla
 
 	if (mobDoSweepDamage(moby, moby, reactorVars->LastHipsPosition, &m[12], 1.0, radius * 2.0, amount, damageFlags, friendlyFire, 0, 0) & MOB_DO_DAMAGE_HIT_FLAG_HIT_PLAYER)
 	{
-		if (rand(5) == 0)
+		if (rollChance(0.2f))
 		{
 			reactorPlayDialog(moby, reactorOnDamagePlayerDialogIds[rand(COUNT_OF(reactorOnDamagePlayerDialogIds))]);
 		}
@@ -1205,7 +1234,7 @@ void reactorDoDamage(Moby *moby, float radius, float amount, int damageFlags, in
 
 	if (mobDoSweepDamage(moby, moby, reactorVars->LastRightHandPosition, &m[12], 1.0, radius, amount, damageFlags, friendlyFire, 1, 0) & MOB_DO_DAMAGE_HIT_FLAG_HIT_PLAYER)
 	{
-		if (rand(5) == 0)
+		if (rollChance(0.2f))
 		{
 			reactorPlayDialog(moby, reactorOnDamagePlayerDialogIds[rand(COUNT_OF(reactorOnDamagePlayerDialogIds))]);
 		}
@@ -1259,6 +1288,11 @@ void reactorForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+	case REACTOR_ACTION_IDLE:
+	{
+		pvars->MobVars.IdleTicks = 0;
+		break;
+	}
 	case REACTOR_ACTION_SPAWN:
 	{
 		// disable collision
@@ -1449,7 +1483,7 @@ void reactorDoSmashEffect(Moby *moby, float radius)
 	VECTOR expPos = {0, 0, 0.5, 0};
 	vector_add(expPos, expPos, moby->Position);
 	mobySpawnExplosion(vector_read(expPos),
-										 1, 0, 0, 0, 100, 7, 4, 0, 0, 0, 0, 1, 0, 0, NULL,
+										 1, 0, 0, 0, 100, 7, 0, 0, 0, 0, 0, 1, 0, 0, NULL,
 										 expNoColor, expNoColor, expNoColor, expNoColor, expNoColor, expNoColor, expColor, expNoColor, expDarkColor,
 										 0, 0, 0, 0, 5, 0, 0, 0);
 

@@ -348,24 +348,21 @@ enum CustomMessageId
     CUSTOM_MSG_ID_RAIDS_RESET_ACCOUNT_REQUEST = 63,
 
     /*
-     * 
+     * Contract page request and snapshot response.
      */
-    CUSTOM_MSG_ID_GET_RAIDS_CONTRACTS_REQUEST = 64,
+    CUSTOM_MSG_ID_RAIDS_CONTRACT_PAGE = 64,
 
     /*
-     * 
+     * Contract claim or dismissal request and acknowledgement.
      */
-    CUSTOM_MSG_ID_RAIDS_ACTION_CONTRACT_REQUEST = 65,
+    CUSTOM_MSG_ID_RAIDS_CONTRACT_ACTION = 65,
 
     /*
-     * 
+     * Host progress submission and authoritative party progress updates.
      */
-    CUSTOM_MSG_ID_RAIDS_UPDATE_CONTRACT_STATS_REQUEST = 66,
+    CUSTOM_MSG_ID_RAIDS_CONTRACT_PROGRESS = 66,
 
-    /*
-     * 
-     */
-    CUSTOM_MSG_ID_RAIDS_UPDATE_MAP_METADATA_REQUEST = 67,
+    CUSTOM_MSG_ID_UNUSED_67 = 67,
 
     /*
      * 
@@ -423,6 +420,21 @@ enum CustomMessageId
     CUSTOM_MSG_ID_RAIDS_SAVE_SETTINGS_REQUEST = 78,
 
     /*
+     *
+     */
+    CUSTOM_MSG_ID_RAIDS_TITLE_ACTION = 79,
+
+    /*
+     *
+     */
+    CUSTOM_MSG_ID_RAIDS_CONSUMABLE_ACTION = 80,
+
+  /*
+     *
+     */
+    CUSTOM_MSG_ID_RAIDS_SYNC_STATS = 81,
+
+    /*
      * Start of custom message ids reserved for custom game modes.
      */
     CUSTOM_MSG_ID_GAME_MODE_START = 100,
@@ -462,6 +474,9 @@ enum CustomDzoCommandId
   CUSTOM_DZO_CMD_ID_DRAW_TEXT_WINDOW = 14,
   CUSTOM_DZO_CMD_ID_SURVIVAL_STATS = 15,
   CUSTOM_DZO_CMD_ID_DRAW_TEXT_WINDOW_VARSTR = 16,
+  CUSTOM_DZO_CMD_ID_DRAW_WS_QUAD = 17,
+  CUSTOM_DZO_CMD_ID_RAIDS_STATS = 18,
+  CUSTOM_DZO_CMD_ID_CUSTOM_STAT = 19,
 };
 
 typedef struct SetMapOverrideResponse
@@ -764,6 +779,18 @@ typedef struct CustomDzoCommandDrawSprite
   int Alignment;
   char Stretch;
 } CustomDzoCommandDrawSprite_t;
+
+typedef struct CustomDzoCommandDrawWSQuad
+{
+  float Positions[4][3];
+  u32 Colors[4];
+  float UVs[4][2];
+  int TextureId;
+  u8 TextureSource;
+  u8 Blend;
+  u16 Flags;
+  float BillboardOffset[2]; // camera right/up in world units
+} CustomDzoCommandDrawWSQuad_t;
 
 typedef struct CustomDzoCommandDrawWSText
 {

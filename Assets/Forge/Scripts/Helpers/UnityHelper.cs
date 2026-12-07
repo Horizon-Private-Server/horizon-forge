@@ -239,11 +239,25 @@ public static class UnityHelper
 
     public class PVarMapDataContainer
     {
+        public int StringOffset { get; set; }
         public Moby[] Mobys { get; set; }
         public Cuboid[] Cuboids { get; set; }
         public Spline[] Splines { get; set; }
         public Area[] Areas { get; set; }
         public PathGraph[] PathGraphs { get; set; }
+        public ControllerCodeGen.CallbackIndices ControllerCallbacks { get; set; }
+    }
+
+    public static PVarMapDataContainer CreatePVarMapData(MapConfig mapConfig, int racVersion, Moby[] mobys = null)
+    {
+        return new PVarMapDataContainer
+        {
+            Mobys = mobys ?? mapConfig.GetMobys(racVersion),
+            Cuboids = mapConfig.GetCuboids(),
+            Areas = mapConfig.GetAreas(),
+            Splines = mapConfig.GetSplines(),
+            PathGraphs = mapConfig.GetPathGraphs()
+        };
     }
 
     public static void PVarsPropertyField(PVarsPropertiesContainer properties, IPVarObject pvarObject, int racVersion, int? mobyClass = null, int? ambientSoundType = null, int? cameraType = null, string customMode = null, bool alwaysExpanded = false, bool showRawEditorIfNoOverlay = true)
@@ -319,13 +333,17 @@ public static class UnityHelper
                         {
                             var def = pvarOverlay.GetPVarMetadata(path);
                             Array.Copy(pvarOverlay.DefaultBytes, def.Offset, pvarData, def.Offset, def.Size);
-                            InitializePVarField(mapConfig, pvarOverlay, pvarObject, path, def.Field, def.Offset - def.Field.Offset);
                         }
                     }
                 }
             }
 
             InitializePVars(mapConfig, pvarObject, useDefault: pvarData == null);
+        }
+        else if (pvarOverlay != null && pvarOverlay.Overlay.Any(x => x.CountRef != null || x.DataType?.ToLower() == "varstring"))
+        {
+            // imports can already have the correct size without authored field values
+            InitializePVars(mapConfig, pvarObject);
         }
     }
 
@@ -340,7 +358,7 @@ public static class UnityHelper
             {
                 if (useDefault)
                 {
-                    var pvars = new byte[pvarOverlay.Length];
+                    var pvars = new byte[pvarOverlay.GetLength(pvarObject)];
                     Array.Copy(pvarOverlay.DefaultBytes, 0, pvars, 0, Math.Min(pvars.Length, pvarOverlay.DefaultBytes.Length));
                     pvarObject.SetPVarData(pvars);
                 }
@@ -357,20 +375,24 @@ public static class UnityHelper
         }
     }
 
-    public static void UpdatePVars(MapConfig mapConfig, IPVarObject pvarObject, int racVersion)
+    public static void UpdatePVars(MapConfig mapConfig, IPVarObject pvarObject, int racVersion, PVarMapDataContainer cachedMapData = null)
     {
         if (!mapConfig) return;
 
         var pvars = pvarObject.GetPVarData();
         var pvarValues = pvarObject.GetPVarValues();
         var pvarRefs = pvarObject.GetPVarReferences();
+        var sceneData = cachedMapData ?? CreatePVarMapData(mapConfig, racVersion);
+        // Share the scene arrays, but keep the mutable string cursor local to this object.
         var mapData = new PVarMapDataContainer()
         {
-            Mobys = mapConfig.GetMobys(racVersion),
-            Cuboids = mapConfig.GetCuboids(),
-            Areas = mapConfig.GetAreas(),
-            Splines = mapConfig.GetSplines(),
-            PathGraphs = mapConfig.GetPathGraphs()
+            Mobys = sceneData.Mobys,
+            Cuboids = sceneData.Cuboids,
+            Areas = sceneData.Areas,
+            Splines = sceneData.Splines,
+            PathGraphs = sceneData.PathGraphs,
+            ControllerCallbacks = sceneData.ControllerCallbacks,
+            StringOffset = pvarObject.GetPVarOverlay()?.GetFixedLength(pvarObject) ?? 0
         };
 
         //var pvarsDupe = new byte[pvars.Length];
@@ -401,7 +423,7 @@ public static class UnityHelper
 
     private static void UpdatePVar(PvarOverlay pvarOverlay, IPVarObject pvarObject, byte[] pvars, SerializableStringDictionary pvarValues, SerializableMonoBehaviourDictionary pvarRefs, PVarMapDataContainer mapData, string basePath, PvarOverlayDef def, int defOffsetAdditive = 0)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         var offset = def.Offset + defOffsetAdditive;
         var dataSize = def.GetDataSize();
         var path = basePath + $".{def.Name}";
@@ -489,7 +511,7 @@ public static class UnityHelper
                         for (int i = 0; i < count; ++i)
                         {
                             var iPath = path;
-                            if (count > 1) iPath += $"[{i}]";
+                            if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
 
                             foreach (var structDef in def.Fields)
                             {
@@ -506,7 +528,7 @@ public static class UnityHelper
                         if (def.IsDisplayOnly()) continue;
 
                         var iPath = path;
-                        if (count > 1) iPath += $"[{i}]";
+                        if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
                         var iOffset = offset + (dataSize * i);
 
                         if (def.IsReferenceType())
@@ -518,7 +540,7 @@ public static class UnityHelper
                         {
                             var strValue = pvarValues[iPath];
                             var value = def.FromString(strValue);
-                            def.ToBytes(pvarOverlay, value, pvars, iOffset);
+                            def.ToBytes(pvarOverlay, value, pvars, iOffset, mapData);
                         }
                     }
                     break;
@@ -533,7 +555,7 @@ public static class UnityHelper
         var pvarRefs = pvarObject.GetPVarReferences();
         var strings = pvarObject.GetPVarStrings();
 
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         var dataSize = def.GetDataSize();
         var offset = def.Offset + defOffsetAdditive;
         var path = basePath + $".{def.Name}";
@@ -617,7 +639,7 @@ public static class UnityHelper
                         for (int i = 0; i < count; ++i)
                         {
                             var iPath = path;
-                            if (count > 1) iPath += $"[{i}]";
+                            if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
 
                             foreach (var structDef in def.Fields)
                             {
@@ -632,7 +654,7 @@ public static class UnityHelper
                     for (int i = 0; i < count; ++i)
                     {
                         var iPath = path;
-                        if (count > 1) iPath += $"[{i}]";
+                        if (count > 1 || def.CountRef != null) iPath += $"[{i}]";
                         var iOffset = offset + (dataSize * i);
 
                         if (pvarOverlay.ForceDefaults)
@@ -644,6 +666,12 @@ public static class UnityHelper
                             switch (def.DataType?.ToLower())
                             {
                                 case "mobyref": refValue = mapConfig.GetMobyAtIndex(pvarObject.GetRCVersion(), BitConverter.ToInt32(pvars, iOffset)); break;
+                                case "mobyrefuid":
+                                    {
+                                        var uid = BitConverter.ToInt32(pvars, iOffset);
+                                        refValue = uid < 0 ? null : mapConfig.GetMobys(pvarObject.GetRCVersion())?.FirstOrDefault(x => x && x.Uid == uid);
+                                        break;
+                                    }
                                 case "cuboidref": refValue = mapConfig.GetCuboidAtIndex(BitConverter.ToInt32(pvars, iOffset)); break;
                                 case "splineref": refValue = mapConfig.GetSplineAtIndex(BitConverter.ToInt32(pvars, iOffset)); break;
                                 case "arearef": refValue = mapConfig.GetAreaAtIndex(BitConverter.ToInt32(pvars, iOffset)); break;
@@ -669,7 +697,7 @@ public static class UnityHelper
     private static RaidsMobsScriptableObject _raidsMobConfig = null;
     private static void PVarsPropertyField_OverlayField(PvarOverlay pvarOverlay, PVarsPropertiesContainer properties, IPVarObject pvarObject, string basePath, PvarOverlayDef def, int defOffsetAdditive = 0)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
         var dataSize = def.GetDataSize();
         var baseOffset = def.Offset + defOffsetAdditive;
         var pvarValues = pvarObject.GetPVarValues();
@@ -681,6 +709,25 @@ public static class UnityHelper
 
         switch (def.DataType?.ToLower())
         {
+            case "varstring":
+            case "controllerconditionfunction":
+            case "controllertargetfunction":
+                {
+                    Draw(properties, pvarObject, basePath, def, baseOffset, (offset, name, path2) =>
+                    {
+                        var value = pvarValues[path2] ?? def.FromBytes(pvarOverlay, pvarData, offset) as string ?? def.Default ?? "";
+                        EditorGUI.BeginChangeCheck();
+                        if (def.DataType.ToLower() == "varstring" && def.MaxLength > 128)
+                        {
+                            EditorGUILayout.LabelField(new GUIContent(name, def.Tooltip));
+                            value = EditorGUILayout.TextArea(value, GUILayout.MinHeight(48));
+                        }
+                        else value = EditorGUILayout.TextField(new GUIContent(name, def.Tooltip), value);
+                        if (EditorGUI.EndChangeCheck())
+                            pvarValues.SetPropertyKeyValue(properties.PVarValues, path2, value);
+                    });
+                    break;
+                }
             case "bool":
                 {
                     Draw(properties, pvarObject, basePath, def, baseOffset, (offset, name, path2) =>
@@ -880,6 +927,12 @@ public static class UnityHelper
                         var value = (long)def.FromString(strValue);
                         if (strValue == null) value = (long?)def.FromBytes(pvarOverlay, pvarData, offset) ?? value;
                         value &= (long)(Math.Pow(2, dataSize * 8) - 1);
+
+                        if (string.Equals(def.OptionsLookupKey, "DialogIds", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DialogPicker.Draw(new GUIContent(name, def.Tooltip), value, properties.PVarValues, path2);
+                            return;
+                        }
 
                         EditorGUI.BeginChangeCheck();
                         value = PVarsPropertyField_EnumPopup(new GUIContent(name, def.Tooltip), value, def.GetOptions(), dataSize);
@@ -1139,7 +1192,17 @@ public static class UnityHelper
                         string strValue = pvarValues[path2];
                         var value = (long)def.FromString(strValue);
                         if (strValue == null) value = (long?)def.FromBytes(pvarOverlay, pvarData, offset) ?? value;
-                        value &= (long)(Math.Pow(2, dataSize * 8) - 1);
+
+                        // truncate to the field width while preserving the signed destroy state
+                        unchecked
+                        {
+                            switch (dataSize)
+                            {
+                                case 1: value = (sbyte)value; break;
+                                case 2: value = (short)value; break;
+                                case 4: value = (int)value; break;
+                            }
+                        }
 
                         if (stateOptions != null && stateOptions.Any())
                         {
@@ -1154,9 +1217,9 @@ public static class UnityHelper
                         }
                         else
                         {
-                            // read value
+                            // validate after the complete number is entered, including its sign
                             EditorGUI.BeginChangeCheck();
-                            value = EditorGUILayout.IntField(new GUIContent(name, def.Tooltip), (int)value);
+                            value = EditorGUILayout.DelayedIntField(new GUIContent(name, def.Tooltip), (int)value);
                             if (EditorGUI.EndChangeCheck())
                             {
                                 if (value < def.Min) value = (int)def.Min;
@@ -1198,6 +1261,7 @@ public static class UnityHelper
                     break;
                 }
             case "mobyref":
+            case "mobyrefuid":
                 {
                     Draw(properties, pvarObject, basePath, def, baseOffset, (offset, name, path2) =>
                     {
@@ -1369,7 +1433,8 @@ public static class UnityHelper
 
     private static void Draw(PVarsPropertiesContainer properties, IPVarObject pvarObject, string path, PvarOverlayDef def, int offset, Action<int, string, string> draw)
     {
-        var count = def.Count ?? 1;
+        var count = def.GetCount(pvarObject);
+        bool isArray = count > 1 || def.CountRef != null;
         var dataSize = def.GetDataSize();
         if (properties.PVars.arraySize <= offset)
             return;
@@ -1378,20 +1443,20 @@ public static class UnityHelper
         var pvarValues = pvarObject.GetPVarValues();
         var pvarRefs = pvarObject.GetPVarReferences();
 
-        if (count > 1)
+        if (isArray)
         {
             serializedProperty.isExpanded = EditorGUILayout.BeginToggleGroup(new GUIContent(def.Name, def.Tooltip), serializedProperty.isExpanded);
             EditorGUI.indentLevel++;
         }
 
-        if (count <= 1 || serializedProperty.isExpanded)
+        if (!isArray || serializedProperty.isExpanded)
         {
             for (int i = 0; i < count; ++i)
             {
                 var defOffset = offset + (i * dataSize);
                 var name = def.Name;
                 var path2 = path + $".{def.Name}";
-                if (count > 1)
+                if (isArray)
                 {
                     path2 += $"[{i}]";
                     name = def.Labels?.ElementAtOrDefault(i) ?? $"[{i}]";
@@ -1399,7 +1464,7 @@ public static class UnityHelper
 
                 draw(defOffset, name, path2);
 
-                if (count > 1)
+                if (isArray)
                 {
                     EditorGUILayout.BeginHorizontal();
                     EditorGUILayout.Space(0); // moves buttons to right side
@@ -1419,7 +1484,7 @@ public static class UnityHelper
             }
         }
 
-        if (count > 1)
+        if (isArray)
         {
             EditorGUI.indentLevel--;
             EditorGUILayout.EndToggleGroup();
@@ -1759,40 +1824,44 @@ public static class UnityHelper
         SerializedProperty hasValueProp = prop.FindPropertyRelative("HasOverride");
         SerializedProperty valueProp = prop.FindPropertyRelative("OverrideValue");
 
-        var prefixRect = EditorGUI.PrefixLabel(position, new GUIContent("A"));
-        var labelWidth = position.width - prefixRect.width;
-        Rect toggleRect = new Rect(position.x, position.y, 20, position.height);
-        Rect labelRect = new Rect(position.x + 22, position.y, labelWidth - 22, position.height);
+        var labelWidth = EditorGUIUtility.labelWidth;
+        var contentRect = EditorGUI.IndentedRect(position);
+        Rect toggleRect = new Rect(contentRect.x, position.y, 20, position.height);
+        Rect labelRect = new Rect(contentRect.x + 22, position.y, position.x + labelWidth - contentRect.x - 22, position.height);
         Rect valueRect = new Rect(position.x + labelWidth, position.y, position.width - labelWidth, position.height);
 
-        // On/off toggle
-        hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
-        GUI.Label(labelRect, new GUIContent(label ?? prop.displayName, tooltip ?? prop.tooltip));
+        // The rectangles already include indentation; do not apply it again to controls.
+        using (new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel))
+        {
+            // On/off toggle
+            hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
+            GUI.Label(labelRect, new GUIContent(label ?? prop.displayName, tooltip ?? prop.tooltip));
 
-        // Draw float only if there's a value
-        if (hasValueProp.boolValue)
-        {
-			if (rangeMin.HasValue && rangeMax.HasValue)
-			{
-				valueProp.floatValue = EditorGUI.Slider(valueRect, GUIContent.none, valueProp.floatValue, rangeMin.Value, rangeMax.Value);
-			}
-			else
-			{
-            	EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
-        	}
-        }
-        else
-        {
-            EditorGUI.BeginDisabledGroup(true);
-			if (rangeMin.HasValue && rangeMax.HasValue)
-			{
-				EditorGUI.Slider(valueRect, GUIContent.none, defaultValue, rangeMin.Value, rangeMax.Value);
-			}
+            // Draw float only if there's a value
+            if (hasValueProp.boolValue)
+            {
+                if (rangeMin.HasValue && rangeMax.HasValue)
+                {
+                    valueProp.floatValue = EditorGUI.Slider(valueRect, GUIContent.none, valueProp.floatValue, rangeMin.Value, rangeMax.Value);
+                }
+                else
+                {
+                    EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
+                }
+            }
             else
-			{
-            	EditorGUI.FloatField(valueRect, defaultValue);
-			}
-            EditorGUI.EndDisabledGroup();
+            {
+                EditorGUI.BeginDisabledGroup(true);
+                if (rangeMin.HasValue && rangeMax.HasValue)
+                {
+                    EditorGUI.Slider(valueRect, GUIContent.none, defaultValue, rangeMin.Value, rangeMax.Value);
+                }
+                else
+                {
+                    EditorGUI.FloatField(valueRect, defaultValue);
+                }
+                EditorGUI.EndDisabledGroup();
+            }
         }
 
         position.y += height;
@@ -1934,26 +2003,30 @@ public static class UnityHelper
         SerializedProperty hasValueProp = prop.FindPropertyRelative("HasOverride");
         SerializedProperty valueProp = prop.FindPropertyRelative("OverrideValue");
 
-        var prefixRect = EditorGUI.PrefixLabel(position, new GUIContent("A"));
-        var labelWidth = position.width - prefixRect.width;
-        Rect toggleRect = new Rect(position.x, position.y, 20, position.height);
-        Rect labelRect = new Rect(position.x + 22, position.y, labelWidth - 22, position.height);
+        var labelWidth = EditorGUIUtility.labelWidth;
+        var contentRect = EditorGUI.IndentedRect(position);
+        Rect toggleRect = new Rect(contentRect.x, position.y, 20, position.height);
+        Rect labelRect = new Rect(contentRect.x + 22, position.y, position.x + labelWidth - contentRect.x - 22, position.height);
         Rect valueRect = new Rect(position.x + labelWidth, position.y, position.width - labelWidth, position.height);
 
-        // On/off toggle
-        hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
-        GUI.Label(labelRect, new GUIContent(prop.displayName, prop.tooltip));
+        // The rectangles already include indentation; do not apply it again to controls.
+        using (new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel))
+        {
+            // On/off toggle
+            hasValueProp.boolValue = EditorGUI.Toggle(toggleRect, hasValueProp.boolValue);
+            GUI.Label(labelRect, new GUIContent(prop.displayName, prop.tooltip));
 
-        // Draw float only if there's a value
-        if (hasValueProp.boolValue)
-        {
-            EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
-        }
-        else
-        {
-            EditorGUI.BeginDisabledGroup(true);
-            EditorGUI.LongField(valueRect, defaultValue);
-            EditorGUI.EndDisabledGroup();
+            // Draw float only if there's a value
+            if (hasValueProp.boolValue)
+            {
+                EditorGUI.PropertyField(valueRect, valueProp, GUIContent.none);
+            }
+            else
+            {
+                EditorGUI.BeginDisabledGroup(true);
+                EditorGUI.LongField(valueRect, defaultValue);
+                EditorGUI.EndDisabledGroup();
+            }
         }
 
         position.y += height;
@@ -2324,8 +2397,18 @@ public static class UnityHelper
                         {
                             if (tint == Color.white)
                             {
-                                File.Copy(assetPath, path, true);
-                                return true;
+                                // Importer resizing changes tex's dimensions, not the source PNG.
+                                // Copying that file would bypass the importer's Max Size.
+                                var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                                if (importer)
+                                {
+                                    importer.GetSourceTextureWidthAndHeight(out var sourceWidth, out var sourceHeight);
+                                    if (sourceWidth == tex.width && sourceHeight == tex.height)
+                                    {
+                                        File.Copy(assetPath, path, true);
+                                        return true;
+                                    }
+                                }
                             }
                         }
                     }

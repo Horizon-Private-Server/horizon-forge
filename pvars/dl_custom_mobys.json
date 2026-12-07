@@ -1,0 +1,3046 @@
+[
+  {
+    "Name": "Hacker Orb",
+    "RCVersion": 4,
+    "MobyOClass": 8311,
+    "Length": 308,
+    "Default": "5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000E000000000000000F400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003F000000000000000000000000000000000000000000000000000007FF000000000000000000FF0000000001FF000000000A00000000000000000000000000000000000000000000000000000000000000000000000000000000000000FFFFFFFFF0BF8B030000000000000000000000000000000000000000000000000000000000000000FFFFFFFF00000000000000000000000000000000000000000400000000000000FFFFFFFF4000000000000000000000000000000000000000FFFFFFFF000000000000000000000000",
+    "Pointers": "0",
+    "States": {
+      "Destroyed": -1,
+      "Capture In Progress": 1,
+      "Captured": 4,
+      "Uncaptured": 5,
+      "Disabled": 6
+    },
+    "Overlay": [
+      {
+        "Name": "Seconds to Hack",
+        "DataType": "Integer",
+        "Offset": 260,
+        "Min": 1
+      },
+      {
+        "Name": "Unwind When Interrupted",
+        "DataType": "Bool",
+        "Offset": 304,
+        "Default": "false",
+        "Tooltip": "Allow partial hack progress to unwind when hacking stops. Leave off to resume hacking where you left off."
+      }
+    ]
+  },
+  {
+    "Name": "Shield",
+    "RCVersion": 4,
+    "MobyOClass": 16408,
+    "Length": 8,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Default": 1,
+        "Options": { "Off": 0, "On": 1 },
+        "Tooltip": "A spherical barrier using the player shield effect. Moby Scale is its radius in world units; Moby Color controls its RGB tint. Opacity is fixed by SHIELD_OPACITY in shield.h; the editor color's alpha is ignored. Set Off/On with a Controller to disable/enable both drawing and collision. Requires Common Code Gen. Up to 32 shields per map."
+      },
+      {
+        "Name": "Blocks",
+        "DataType": "Mask",
+        "DataSize": 1,
+        "Offset": 1,
+        "Default": 1,
+        "Options": { "Players": 1, "Mobs": 2, "Shots": 4 },
+        "Tooltip": "Choose any combination, or none for a visual-only shield. Uses the gate query paths: Players applies to player movement/wall checks, Mobs to raids/survival mob movement and navigation, and Shots to other collision queries (including ranged sight checks). Collision is two-sided; enabling a shield around an actor can trap them inside. Opacity does not affect collision."
+      }
+    ]
+  },
+  {
+    "Name": "Goal Pad",
+    "RCVersion": 4,
+    "MobyOClass": 10020,
+    "Length": 36,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Completed": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "DataSize": 1,
+        "Default": 1,
+        "Options": { "Off": 0, "On": 1 },
+        "Tooltip": "Initial state. On starts fresh arrival tracking and shows the solid pad, native conquest beam and star radar blip. Completed keeps the solid pad visible but removes the beam and star; use a Controller's Moby State condition to react to completion. Off hides the pad, disables collision and clears arrivals. To restart tracking while already On, use Controller targets to set Off and then On. Enable Goal Pad in Common Code Gen."
+      },
+      {
+        "Name": "Beam Team",
+        "DataType": "Enum",
+        "OptionsLookupKey": "Teams",
+        "Offset": 1,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "Team color for the beam and star radar blip. Also selects the eligible player team when Same Team Only is enabled."
+      },
+      {
+        "Name": "Complete When",
+        "DataType": "Enum",
+        "Offset": 2,
+        "DataSize": 1,
+        "Default": 0,
+        "Options": {
+          "All Players Reach": 0,
+          "Any Player Reaches": 1,
+          "Local Player Reaches": 2
+        },
+        "Tooltip": "Evaluated independently on each client. All remembers arrivals until the pad enters Off or On unless Require Players Stay Nearby is enabled. Local accepts any eligible local splitscreen player. Local players entering while All is waiting for others see a Waiting for players popup. Use a Controller with a Moby State condition for Completed to choose local or host-synced actions. No eligible players does not complete the pad."
+      },
+      {
+        "Name": "Require Players Stay Nearby",
+        "DataType": "Bool",
+        "Offset": 3,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "When off, eligible players remain counted after leaving the pad. When on, only living players currently within Reach Radius count, so All requires everyone to be nearby together. Completion stays latched until the pad's state is changed."
+      },
+      {
+        "Name": "Include Dead Players",
+        "DataType": "Bool",
+        "Offset": 8,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "When off, dead players are excluded from the players required to complete the goal. When on, dead players still count for All and must have reached the pad while alive or respawn and reach it. Previous arrivals are remembered through death until the pad enters Off or On unless Require Players Stay Nearby is enabled."
+      },
+      {
+        "Name": "Same Team Only",
+        "DataType": "Bool",
+        "Offset": 9,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "Only players whose team matches Beam Team count for completion. Applies to All, Any and Local Player modes."
+      },
+      {
+        "Name": "Reach Radius",
+        "DataType": "Float",
+        "Offset": 4,
+        "Default": 3,
+        "Min": 0.1,
+        "Max": 1000,
+        "Tooltip": "Distance in world units from the pad's position at which a living player reaches the goal."
+      }
+    ]
+  },
+  {
+    "Name": "Dread Gate",
+    "RCVersion": 4,
+    "MobyOClass": 9254,
+    "Length": 112,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Disabled": 0,
+      "Closed": 1,
+      "Open": 2
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "DataSize": 1,
+        "Default": 1,
+        "Options": { "Disabled": 0, "Closed": 1, "Open": 2 },
+        "Tooltip": "Initial state. Set this moby's state with a Controller/Moby Set State target. Open and Closed animate the gate while retaining solid collision on the remaining panel. Disabled hides the model and disables collision; enabling it resumes from its previous pose. Enable Dread Gate in Common Code Gen."
+      },
+      {
+        "Name": "Opening Seconds",
+        "DataType": "Float",
+        "Offset": 4,
+        "Default": 1,
+        "Min": 0,
+        "Tooltip": "Time to open fully from closed. Reversing mid-transition continues smoothly from the current pose. Zero opens instantly."
+      },
+      {
+        "Name": "Closing Seconds",
+        "DataType": "Float",
+        "Offset": 8,
+        "Default": 1,
+        "Min": 0,
+        "Tooltip": "Time to close fully from open. Closing plays the transition animation backwards. Reversing mid-transition continues smoothly from the current pose. Zero closes instantly."
+      }
+    ]
+  },
+  {
+    "Name": "Mover",
+    "RCVersion": 4,
+    "MobyOClass": 16386,
+    "Length": 304,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Paused": 2,
+      "Complete": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Translation",
+        "DataType": "Label",
+        "Order": 10
+      },
+      {
+        "Name": "Rotation",
+        "DataType": "Label",
+        "Order": 20
+      },
+      {
+        "Name": "Relative to Target Rotation",
+        "DataType": "Bool",
+        "Order": 11,
+        "Offset": 102,
+        "DataSize": 1,
+        "Default": 0,
+        "Tooltip": "Apply linear/cyclic translation along each target's local axes, using its rotation when this mover starts affecting it. Applies to mobys and cuboids. Later rotation does not bend the path. Spline paths, linked movement and angular motion are unchanged."
+      },
+      {
+        "Name": "Velocity",
+        "DataType": "Vector3",
+        "Order": 14,
+        "Offset": 0
+      },
+      {
+        "Name": "Acceleration",
+        "DataType": "Vector3",
+        "Order": 15,
+        "Offset": 16,
+        "DisplayIf": [
+          { "Field": "Motion", "Op": "==", "Value": "0" }
+        ]
+      },
+      {
+        "Name": "Angular Velocity",
+        "DataType": "Vector3",
+        "Order": 24,
+        "Offset": 32
+      },
+      {
+        "Name": "Angular Acceleration",
+        "DataType": "Vector3",
+        "Order": 25,
+        "Offset": 48,
+        "DisplayIf": [
+          { "Field": "Angular Motion", "Op": "==", "Value": "0" }
+        ]
+      },
+      {
+        "Name": "Time Offset",
+        "DataType": "Vector3",
+        "Order": 13,
+        "Offset": 64,
+        "Tooltip": "Per-axis offset. Linear motion: added directly to time after Speed scaling. Cyclic motion: phase in multiples of pi (0.5 = quarter cycle, 1 = half cycle, 2 = full cycle)."
+      },
+      {
+        "Name": "Angular Time Offset",
+        "DataType": "Vector3",
+        "Order": 23,
+        "Offset": 80,
+        "Tooltip": "Per-axis offset. Linear motion: added directly to time after Speed scaling. Cyclic motion: phase in multiples of pi (0.5 = quarter cycle, 1 = half cycle, 2 = full cycle)."
+      },
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Order": 0,
+        "Offset": 100,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Order": 0,
+        "Offset": 101,
+        "DataSize": 1
+      },
+      {
+        "Name": "Speed",
+        "DataType": "Float",
+        "Order": 12,
+        "Offset": 104
+      },
+      {
+        "Name": "Angular Speed",
+        "DataType": "Float",
+        "Order": 22,
+        "Offset": 108
+      },
+      {
+        "Name": "Motion",
+        "DataType": "Enum",
+        "Order": 11,
+        "Offset": 112,
+        "Options": {
+          "Linear": 0,
+          "Cyclic": 1
+        }
+      },
+      {
+        "Name": "Angular Motion",
+        "DataType": "Enum",
+        "Order": 21,
+        "Offset": 116,
+        "Options": {
+          "Linear": 0,
+          "Cyclic": 1
+        }
+      },
+      {
+        "Name": "Linked Movement",
+        "DataType": "Label",
+        "Order": 30
+      },
+      {
+        "Name": "Attached Type",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Order": 30,
+        "Offset": 128,
+        "Options": {
+          "None": 0,
+          "Spline": 1,
+          "Moby": 2
+        }
+      },
+      {
+        "Name": "Spline",
+        "DataType": "SplineRef",
+        "Order": 30,
+        "Offset": 120,
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Moby",
+        "DataType": "MobyRef",
+        "Order": 30,
+        "Offset": 124,
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "==", "Value": "2" }
+        ]
+      },
+      {
+        "Name": "Snap Targets To",
+        "DataType": "Bool",
+        "Order": 31,
+        "Offset": 129,
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "!=", "Value": "0" }
+        ]
+      },
+      {
+        "Name": "Align Targets",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Order": 31,
+        "Offset": 130,
+        "Tooltip": "Orbit modes keep each target's attachment offset as the parent moby turns. Other movers add motion to that attachment. Yaw mode inherits only yaw. Only one orbit mover is supported per target. With spline attachments, all nonzero modes use the existing spline rotation alignment.",
+        "Options": {
+          "Off": 0,
+          "Align Rotation": 1,
+          "Align + Orbit (Yaw)": 2,
+          "Align + Orbit (All Axes)": 3
+        },
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "!=", "Value": "0" }
+        ]
+      },
+      {
+        "Name": "Spline Randomize Start",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Order": 32,
+        "Offset": 131,
+        "Options": {
+          "Off": 0,
+          "Random Vertex On Spline": 1,
+          "Random Point On Spline": 2
+        },
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Spline Speed",
+        "DataType": "float",
+        "Order": 32,
+        "Min": 0,
+        "Offset": 132,
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Spline Turn Speed",
+        "DataType": "float",
+        "Order": 32,
+        "Min": 0,
+        "Offset": 136,
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Loop",
+        "DataType": "Enum",
+        "Order": 33,
+        "Offset": 140,
+        "DataSize": 4,
+        "Options": {
+          "Stop": 0,
+          "Loop": 1,
+          "Ping Pong": 2
+        },
+        "DisplayIf": [
+          { "Field": "Attached Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "DataType": "Space",
+        "Order": 50
+      },
+      {
+        "Name": "Runtime (sec) (0=INFINITE)",
+        "DataType": "float",
+        "Order": 1,
+        "Min": 0,
+        "Offset": 144
+      },
+      {
+        "Name": "Targets",
+        "DataType": "Label",
+        "Order": 50
+      },
+      {
+        "Name": "Mobys",
+        "DataType": "MobyRef",
+        "Order": 51,
+        "Offset": 148,
+        "Count": 4
+      },
+      {
+        "Name": "Cuboids",
+        "DataType": "CuboidRef",
+        "Order": 52,
+        "Offset": 164,
+        "Count": 4
+      }
+    ]
+  },
+  {
+    "Name": "Controller",
+    "RCVersion": 4,
+    "MobyOClass": 16387,
+    "Length": 412,
+    "ForceDefaults": true,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Triggered": 2,
+      "Complete": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 4,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 5,
+        "DataSize": 1
+      },
+      {
+        "Name": "Sync",
+        "DataType": "Enum",
+        "Offset": 7,
+        "DataSize": 1,
+        "Tooltip": "Default behaviour of a controller is to run on the host first, and then sync each iteration with the other clients.",
+        "Options": {
+          "Host Sync to Clients" : 0,
+          "Client Only (No Sync)" : 1
+        }
+      },
+      {
+        "Name": "Trigger When",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Default": 1,
+        "Offset": 6,
+        "Options": {
+          "Any True": 0,
+          "All True": 1
+        }
+      },
+      {
+        "Name": "Iterate When",
+        "DataType": "Enum",
+        "Offset": 3,
+        "DataSize": 1,
+        "Tooltip": "Whether or not the Iterations number will only be incremented when the Conditions are met.\n\nUseful if wanting to run a controller for exactly one tick, regardless if its Conditions are met and its Targets are updated.",
+        "Options": {
+          "Conditions Match (Default)": 0,
+          "Conditions Checked": 1
+        }
+      },
+      {
+        "Name": "Iterations (0=INFINITE)",
+        "DataType": "Integer",
+        "DataSize": 2,
+        "Offset": 136,
+        "Min": 0,
+        "Max": 32767,
+        "Default": 1
+      },
+      {
+        "Name": "Conditions",
+        "DataType": "Struct",
+        "Offset": 140,
+        "DataSize": 20,
+        "Count": 8,
+        "Fields": [
+          {
+            "Name": "Type",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 0,
+            "Options": {
+              "Disabled": 0,
+              "Challenge": 14,
+              "Checkpoint": 8,
+              "Contract/Status": 18,
+              "Contract/Count": 19,
+              "Counter": 13,
+              "Cuboid": 2,
+              "Delay": 4,
+              "Difficulty": 7,
+              "Moby/Health": 10,
+              "Moby/State": 1,
+              "Not Yet Triggered": 5,
+              "NPC Target/Cuboid": 6,
+              "NPC Target/Moby": 16,
+              "Player/Button Press": 3,
+              "Player/Count": 15,
+              "Player/Health": 12,
+              "Player/Kills": 11,
+              "Player/State": 23,
+              "Random Chance": 9,
+              "Reward Bank/Value": 21,
+              "Reward Bank/Has Rewards": 22,
+              "Stat/Value": 20,
+              "Custom Function": 17
+            }
+          },
+          {
+            "Name": "Reward Bank",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "Tooltip": "Local reward storage. Host-synced controllers evaluate the host bank; Client Only controllers evaluate each client bank.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21",
+                  "22"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Field",
+            "DataType": "Enum",
+            "Offset": 12,
+            "DataSize": 1,
+            "Options": {
+              "Bolts": 0,
+              "XP": 1,
+              "Dread Points": 2
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Comparison",
+            "DataType": "Enum",
+            "Offset": 13,
+            "DataSize": 1,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Value",
+            "DataType": "Integer",
+            "Offset": 8,
+            "Min": 0,
+            "Max": 2147483647,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "21"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Has Rewards",
+            "DataType": "Bool",
+            "Offset": 8,
+            "DataSize": 1,
+            "Default": true,
+            "Tooltip": "True if any stored value is greater than zero. Disable to check that the bank is empty.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "22"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Stat",
+            "DataType": "Enum",
+            "Offset": 8,
+            "OptionsLookupKey": "RaidsStats",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Stat Comparison",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 16,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Stat Value",
+            "DataType": "Integer",
+            "Offset": 12,
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Stat Since Map Load",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 17,
+            "Default": false,
+            "Tooltip": "Subtract the saved value captured on map load. Both modes wait for the saved baseline. Host-synced controllers evaluate the host's stat; local controllers evaluate each client's stat.",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
+          },
+          {
+            "Name": "Contract Rule",
+            "DataType": "Enum",
+            "Offset": 8,
+            "OptionsLookupKey": "ContractRules",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "19"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Status",
+            "DataType": "Enum",
+            "Offset": 16,
+            "DataSize": 1,
+            "Tooltip": "Available includes active contracts and tasks that have not started. Completed and expired contracts do not match.",
+            "Options": {
+              "Inactive": 0,
+              "Active": 1,
+              "Available": 2
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "18"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Count Comparison",
+            "DataType": "Enum",
+            "Offset": 16,
+            "DataSize": 1,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "19"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Count",
+            "DataType": "Float",
+            "Offset": 12,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "19"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Rules",
+            "DataType": "Mask",
+            "Offset": 8,
+            "DataSize": 2,
+            "OptionsLookupKey": "ContractRules",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "18"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Moby",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "1", "10", "13" ] }
+            ]
+          },
+          {
+            "Name": "NPC Controller",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "6", "16" ] }
+            ]
+          },
+          {
+            "Name": "Comparison",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 8,
+            "Options": {
+              "Equal To": 0,
+              "Not Equal To": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "16" }
+            ]
+          },
+          {
+            "Name": "Target Moby",
+            "DataType": "MobyRef",
+            "Offset": 12,
+            "Tooltip": "Compare the NPC's current target with this moby. Leave empty to compare with no target.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "16" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 8,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "1" }
+            ]
+          },
+          {
+            "Name": "Moby State",
+            "DataType": "MobyRefState",
+            "DataSize": 2,
+            "Ref": "Moby",
+            "Offset": 10,
+            "Min": -1,
+            "Max": 127,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "1" },
+              { "Field": "Condition", "Op": "<", "Value": "7" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 10,
+            "Min": 0,
+            "Max": 127,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "1" },
+              { "Field": "Condition", "Op": ">=", "Value": "7" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Trigger By",
+            "DataType": "Mask",
+            "DataSize": 1,
+            "Offset": 14,
+            "Options": {
+              "Any Player": 1,
+              "All Players": 2,
+              "No Players": 4,
+              "Host Player (Local if No Sync)": 128,
+              "Any NPC": 8,
+              "All NPCs": 16,
+              "No NPCs": 32,
+              "Any Moby": 64
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "2" }
+            ]
+          },
+          {
+            "Name": "Include Dead Players",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 13,
+            "Default": false,
+            "Tooltip": "Include dead players in cuboid checks, including when an NPC's current target is a player. Uses the player's or target moby's current position. Non-player targets are unaffected.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "2", "6" ] }
+            ]
+          },
+          {
+            "Name": "Moby",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "2" },
+              { "Field": "Trigger By", "Op": "&=", "Value": "64" }
+            ]
+          },
+          {
+            "Name": "Match",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 15,
+            "Options": {
+              "Any True": 0,
+              "All True": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "2" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 12,
+            "Options": {
+              "Inside Of": 0,
+              "Outside Of": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "2", "6" ] }
+            ]
+          },
+          {
+            "Name": "Cuboid",
+            "DataType": "CuboidRef",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "2", "6" ] }
+            ]
+          },
+          {
+            "Name": "Target Player(s)",
+            "DataType": "Mask",
+            "DataSize": 2,
+            "Offset": 8,
+            "Options": {
+              "Player 0": 1,
+              "Player 1": 2,
+              "Player 2": 4,
+              "Player 3": 8,
+              "Player 4": 16,
+              "Player 5": 32,
+              "Player 6": 64,
+              "Player 7": 128,
+              "Player 8": 256,
+              "Player 9": 512,
+              "Host (Local if No Sync)": 1024
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "3", "11", "12", "23" ] }
+            ]
+          },
+          {
+            "Name": "Trigger By Players",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 13,
+            "Options": {
+              "Match Any": 0,
+              "Match All": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 12,
+            "OptionsLookupKey": "NumberComparisons",
+            "Tooltip": "State changes compare against the previous tick. Includes dead players and respects preceding cuboid, button and player state conditions.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" }
+            ]
+          },
+          {
+            "Name": "Player State",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 10,
+            "OptionsLookupKey": "PlayerStates",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" },
+              { "Field": "Condition", "Op": "<", "Value": "7" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 10,
+            "Min": 0,
+            "Max": 65535,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "23" },
+              { "Field": "Condition", "Op": ">=", "Value": "7" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Button Mask",
+            "DataType": "Mask",
+            "DataSize": 2,
+            "OptionsLookupKey": "PadMask",
+            "Offset": 10,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "3" }
+            ]
+          },
+          {
+            "Name": "Delay (ms)",
+            "DataType": "Integer",
+            "DataSize": 4,
+            "Offset": 8,
+            "Min": 0,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "4" }
+            ]
+          },
+          {
+            "Name": "Stars",
+            "DataType": "Mask",
+            "OptionsLookupKey": "RaidsDifficultyMask",
+            "Offset": 8,
+            "Default": 63,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "7" }
+            ]
+          },
+          {
+            "Name": "Checkpoint Moby",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "8" }
+            ]
+          },
+          {
+            "Name": "Checkpoint State",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 8,
+            "Options": {
+              "Is Not Current Checkpoint": 0,
+              "Is Current Checkpoint": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "8" ] }
+            ]
+          },
+          {
+            "Name": "Probability",
+            "DataType": "Float",
+            "DataSize": 4,
+            "Offset": 8,
+            "Min": 0,
+            "Max": 1,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "9" }
+            ]
+          },
+          {
+            "Name": "Skip Ticks",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 12,
+            "Min": 0,
+            "Max": 32767,
+            "Default": 0,
+            "Tooltip": "Ticks to skip between random chance rolls while the controller is running. 0 rolls every tick, 1 every other tick, and 59 every 60 ticks. The first check rolls immediately. Skipped ticks do not satisfy this condition.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "9" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 12,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Float",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "10" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" },
+              { "Field": "Normalize Health (0-1)", "Op": "==", "Value": "False" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Float",
+            "Offset": 8,
+            "Min": 0,
+            "Max": 1,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "10" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" },
+              { "Field": "Normalize Health (0-1)", "Op": "==", "Value": "True" }
+            ]
+          },
+          {
+            "Name": "Normalize Health (0-1)",
+            "DataType": "Bool",
+            "Tooltip": "If true, will compare player health as a value between 0 (dead) and 1 (full).",
+            "Offset": 13,
+            "Default": true,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "10" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Trigger By Players",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 17,
+            "Options": {
+              "Match Any": 0,
+              "Match All": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Weapons",
+            "DataType": "Mask",
+            "DataSize": 2,
+            "Offset": 10,
+            "Options": {
+              "Wrench": 1,
+              "Dual Vipers": 2,
+              "Magma Cannon": 4,
+              "Arbiter": 8,
+              "Fusion Rifle": 16,
+              "Mine Launcher": 32,
+              "B6 Obliterator": 64,
+              "Scorpion Flail": 128,
+              "Holoshields": 256,
+              "Puma": 512,
+              "Hoverbike": 1024,
+              "Landstalker": 2048,
+              "Hovership": 4096
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Trigger By Weapons",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 18,
+            "Options": {
+              "Match Any": 0,
+              "Match All": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Mobs",
+            "DataType": "Mask",
+            "DataSize": 2,
+            "Offset": 12,
+            "OptionsLookupKey": "RaidsMobs",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 16,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 14,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Use Sum",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Tooltip": "If true, will sum kills across Players & Weapons, and then compare from last time the condition was checked.",
+            "Offset": 19,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Trigger By Players",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 11,
+            "Options": {
+              "Match Any": 0,
+              "Match All": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "12" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 10,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "12" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Float",
+            "Tooltip": "",
+            "Offset": 12,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "12" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Normalize Health (0-1)",
+            "DataType": "Bool",
+            "Tooltip": "If true, will compare player health as a value between 0 (dead) and 1 (full).",
+            "Offset": 16,
+            "Default": true,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "12" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 12,
+            "OptionsLookupKey": "NumberComparisons",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "13" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Float",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "13" },
+              { "Field": "Condition", "Op": "<=", "Value": "10" }
+            ]
+          },
+          {
+            "Name": "Challenge",
+            "DataType": "Enum",
+            "OptionsLookupKey": "Challenges",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "14" }
+            ]
+          },
+          {
+            "Name": "Condition",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 12,
+            "Options": {
+              "Is Incomplete": 0,
+              "Is Complete": 1
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "14" }
+            ]
+          },
+          {
+            "Name": "Include Where",
+            "DataType": "Mask",
+            "DataSize": 1,
+            "Offset": 10,
+            "Default": 3,
+            "Options": {
+              "Alive" : 1,
+              "Dead" : 2
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "15" }
+            ]
+          },
+          {
+            "Name": "Match",
+            "DataType": "Mask",
+            "DataSize": 2,
+            "Offset": 8,
+            "Default": 0,
+            "Options": {
+              "0 Players": 1,
+              "1 Player": 2,
+              "2 Players": 4,
+              "3 Players": 8,
+              "4 Players": 16,
+              "5 Players": 32,
+              "6 Players": 64,
+              "7 Players": 128,
+              "8 Players": 256,
+              "9 Players": 512,
+              "10 Players": 1024
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "15" }
+            ]
+          },
+          {
+            "Name": "Custom Function",
+            "DataType": "ControllerConditionFunction",
+            "Offset": 8,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "17"
+              }
+            ],
+            "Tooltip": "void function(struct ControllerConditionCallbackArgs* args); set args->Result to pass or fail."
+          },
+          {
+            "Name": "Custom Userdata",
+            "DataType": "Integer",
+            "Offset": 12,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "17"
+              }
+            ]
+          },
+          {
+            "Name": "Custom Moby",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "17"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Name": "Targets",
+        "DataType": "Struct",
+        "Offset": 8,
+        "DataSize": 16,
+        "Count": 8,
+        "Fields": [
+          {
+            "Name": "Type",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 0,
+            "Options": {
+              "Disabled": 0,
+              "Ammo/Set Ammo Drop Probability": 13,
+              "Ammo/Set Refill Ammo Cost Multiplier": 14,
+              "Challenge/Set Completed": 17,
+              "Checkpoint/Set": 12,
+              "Contract/Start Task": 27,
+              "Contract/Update Count": 28,
+              "Cuboid/Move": 4,
+              "Mission/Set Completed": 11,
+              "Mission/Set Failed": 16,
+              "Moby/Set State": 1,
+              "Moby/Set State From Counter": 26,
+              "Moby/Add to State": 5,
+              "Moby/Set Animation": 2,
+              "Moby/Set Enabled": 3,
+              "Audio/Play Dialog": 20,
+              "Audio/Play Track": 15,
+              "NPC/Set Target": 6,
+              "NPC/Set Target To Triggered": 7,
+              "NPC/Set Dialog Sequence": 23,
+              "Player/Give Ammo": 8,
+              "Player/Give Health": 9,
+              "Player/Respawn": 10,
+              "Player/Set Respawning Allowed": 25,
+              "Player/Teleport": 19,
+              "Reward Bank": 30,
+              "Stat/Update": 29,
+              "Update Counter": 18,
+              "Voicebox/Stop After Current Audio": 21,
+              "Zone/Set Difficulty": 24,
+              "Custom Function": 22
+            }
+          },
+          {
+            "Name": "Reward Bank",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "Tooltip": "Local bank on each client executing this target. Use Host Sync to Clients on the controllers that add rewards and submit to cash out for every client.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Bank Action",
+            "DataType": "Enum",
+            "Offset": 12,
+            "DataSize": 1,
+            "Options": {
+              "Add": 0,
+              "Reset All": 1,
+              "Submit": 2
+            },
+            "Tooltip": "Submit credits only this client account, refreshes the account, and clears all stored values. Empty banks do nothing. If the account is busy or disconnected, values are kept for another submission. Dread Points also grant XP to the equipped class. Reset All discards every stored value.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Reward Field",
+            "DataType": "Enum",
+            "Offset": 13,
+            "DataSize": 1,
+            "Options": {
+              "Bolts": 0,
+              "XP": 1,
+              "Dread Points": 2
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              },
+              {
+                "Field": "Reward Bank Action",
+                "Op": "==",
+                "Value": "0"
+              }
+            ]
+          },
+          {
+            "Name": "Reward Amount",
+            "DataType": "Integer",
+            "Offset": 8,
+            "Min": 0,
+            "Max": 2147483647,
+            "Default": 1,
+            "Tooltip": "Nonnegative integer amount to add. Each stored value saturates at 2,147,483,647.",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "30"
+                ]
+              },
+              {
+                "Field": "Reward Bank Action",
+                "Op": "==",
+                "Value": "0"
+              }
+            ]
+          },
+          {
+            "Name": "Stat",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "Offset": 8,
+            "OptionsLookupKey": "RaidsStats",
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "29" }]
+          },
+          {
+            "Name": "Stat Update Type",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 10,
+            "Default": 1,
+            "Options": {
+              "Set": 0,
+              "Add": 1,
+              "Subtract": 2,
+              "Max": 5,
+              "Min": 6
+            },
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "29" }]
+          },
+          {
+            "Name": "Stat Value Source",
+            "DataType": "Enum",
+            "DataSize": 1,
+            "Offset": 11,
+            "Default": 0,
+            "Options": {
+              "Custom Value": 0,
+              "Condition 0": 1,
+              "Condition 1": 2,
+              "Condition 2": 3,
+              "Condition 3": 4,
+              "Condition 4": 5,
+              "Condition 5": 6,
+              "Condition 6": 7,
+              "Condition 7": 8
+            },
+            "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "29" }]
+          },
+          {
+            "Name": "Stat Value",
+            "DataType": "Integer",
+            "Offset": 4,
+            "Default": 1,
+            "Tooltip": "Updates this client's signed 32-bit value whenever the target executes. Division truncates toward zero; division by zero is ignored and overflow saturates. Host Sync to Clients updates every client receiving the iteration; Client Only updates only clients executing it.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "29" },
+              { "Field": "Stat Value Source", "Op": "==", "Value": "0" }
+            ]
+          },
+          {
+            "Name": "Contract Rule",
+            "DataType": "Enum",
+            "Offset": 4,
+            "DataSize": 2,
+            "OptionsLookupKey": "ContractRules",
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "27",
+                  "28"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Op",
+            "DataType": "Enum",
+            "Offset": 6,
+            "DataSize": 1,
+            "Options": {
+              "SET": 0,
+              "ADD": 1,
+              "MAX": 5,
+              "MIN": 6
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Value Source",
+            "DataType": "Enum",
+            "Offset": 7,
+            "DataSize": 1,
+            "Options": {
+              "Custom Value": 0,
+              "Counter Moby": 1
+            },
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              }
+            ]
+          },
+          {
+            "Name": "Contract Value",
+            "DataType": "Float",
+            "Offset": 8,
+            "Default": 1,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              },
+              {
+                "Field": "Contract Value Source",
+                "Op": "==",
+                "Value": "0"
+              }
+            ]
+          },
+          {
+            "Name": "Contract Counter",
+            "DataType": "MobyRef",
+            "Offset": 8,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "in",
+                "Values": [
+                  "28"
+                ]
+              },
+              {
+                "Field": "Contract Value Source",
+                "Op": "==",
+                "Value": "1"
+              }
+            ]
+          },
+          {
+            "Name": "Stars",
+            "DataType": "Mask",
+            "OptionsLookupKey": "RaidsDifficultyMask",
+            "Offset": 1,
+            "DataSize": 1,
+            "Default": 63
+          },
+          {
+            "Name": "Zone",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "OptionsLookupKey": "RaidsZones",
+            "Tooltip": "Active zone to update. Uses the same zone order as map export.",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "24" }
+            ]
+          },
+          {
+            "Name": "Zone Difficulty",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "OptionsLookupKey": "RaidsDifficulty",
+            "Tooltip": "New difficulty for this zone, from 1 to 5 stars.",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "24" }
+            ]
+          },
+          {
+            "Name": "Moby",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "1", "2", "3", "5", "18", "26" ] }
+            ]
+          },
+          {
+            "Name": "Counter Moby",
+            "DataType": "MobyRef",
+            "Offset": 8,
+            "Tooltip": "Counter whose value sets the target moby's state. Fractional values are truncated. Values outside -1 to 127 are ignored; -1 destroys the target.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "26" }
+            ]
+          },
+          {
+            "Name": "Moby State",
+            "DataType": "MobyRefState",
+            "DataSize": 4,
+            "Ref": "Moby",
+            "Offset": 8,
+            "Min": -1,
+            "Max": 127,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "1" }
+            ]
+          },
+          {
+            "Name": "Amount",
+            "DataType": "Integer",
+            "Offset": 8,
+            "Min": -127,
+            "Max": 127,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "5" }
+            ]
+          },
+          {
+            "Name": "Animation",
+            "DataType": "Integer",
+            "Offset": 8,
+            "Min": 0,
+            "Max": 127,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "2" }
+            ]
+          },
+          {
+            "Name": "Enabled",
+            "DataType": "Bool",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "3" }
+            ]
+          },
+          {
+            "Name": "NPC Controller",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "6", "7" ] }
+            ]
+          },
+          {
+            "Name": "Target Moby",
+            "DataType": "MobyRef",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "6" }
+            ]
+          },
+          {
+            "Name": "Cuboid",
+            "DataType": "CuboidRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "4" }
+            ]
+          },
+          {
+            "Name": "Cuboid To",
+            "DataType": "CuboidRef",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "4" }
+            ]
+          },
+          {
+            "Name": "Target Player(s)",
+            "DataType": "Mask",
+            "DataSize": 4,
+            "Offset": 4,
+            "Options": {
+              "Player 0": 1,
+              "Player 1": 2,
+              "Player 2": 4,
+              "Player 3": 8,
+              "Player 4": 16,
+              "Player 5": 32,
+              "Player 6": 64,
+              "Player 7": 128,
+              "Player 8": 256,
+              "Player 9": 512,
+              "Host (Local if No Sync)": 1024
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "8", "9", "10", "19", "25" ] }
+            ]
+          },
+          {
+            "Name": "Respawning Allowed",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 8,
+            "Default": true,
+            "Tooltip": "Toggle Survivor and automatic respawning on clients with a target local player. Has no effect on Raid missions in Raids mode.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "25" }
+            ]
+          },
+          {
+            "Name": "Is Percent",
+            "DataType": "Bool",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "8", "9" ] }
+            ]
+          },
+          {
+            "Name": "Triggered Only",
+            "DataType": "Bool",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "10", "19" ] }
+            ]
+          },
+          {
+            "Name": "Living Only",
+            "DataType": "Bool",
+            "Offset": 9,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "8", "9" ] }
+            ]
+          },
+          {
+            "Name": "Amount (0=MAX)",
+            "DataType": "Integer",
+            "DataSize": 2,
+            "Offset": 10,
+            "Min": -32767,
+            "Max": 32767,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "8", "9" ] }
+            ]
+          },
+          {
+            "Name": "Dead Only",
+            "DataType": "Bool",
+            "Offset": 9,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "10" ] }
+            ]
+          },
+          {
+            "Name": "Teleport To",
+            "DataType": "CuboidRef",
+            "Offset": 12,
+            "Tooltip": "Teleport each target player to a random point inside this cuboid, using its facing direction.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "19" }
+            ]
+          },
+          {
+            "Name": "Snap To Ground",
+            "DataType": "Bool",
+            "DataSize": 1,
+            "Offset": 9,
+            "Default": false,
+            "Tooltip": "Raycast straight down from the top of the destination cuboid to its bottom. Place the player just above the first surface hit inside the cuboid. If no surface is found inside it, use the original random position's height.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "19" }
+            ]
+          },
+          {
+            "Name": "Checkpoint Moby",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "12" ] }
+            ]
+          },
+          {
+            "Name": "Probability",
+            "Tooltip": "Default value is 0.1.",
+            "DataType": "Float",
+            "Offset": 4,
+            "Default": 0.1,
+            "Min": 0,
+            "Max": 1,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "13" }
+            ]
+          },
+          {
+            "Name": "Multiplier",
+            "Tooltip": "Default value is 1.",
+            "DataType": "Float",
+            "Offset": 4,
+            "Default": 1.0,
+            "Min": 0,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "14" }
+            ]
+          },
+          {
+            "Name": "Dialog",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "OptionsLookupKey": "DialogIds",
+            "Tooltip": "Search the dialog catalog by speaker, transcript, enum name, or ID. Use one controller iteration to play a line once.",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "20" }
+            ]
+          },
+          {
+            "Name": "Bypass Help Text Setting",
+            "DataType": "Bool",
+            "Tooltip": "Play this dialog even when the player's Help Text or Help Voice setting is disabled.",
+            "Offset": 6,
+            "Default": false,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "20" }
+            ]
+          },
+          {
+            "Name": "Voicebox",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "Tooltip": "Turn this voicebox Off after its current audio finishes. If it is idle, turn it Off immediately. Setting its state to Off directly stops the audio immediately.",
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "21" }
+            ]
+          },
+          {
+            "Name": "Music Track",
+            "DataType": "Enum",
+            "DataSize": 2,
+            "OptionsLookupKey": "MusicTracks",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "15" ] }
+            ]
+          },
+          {
+            "Name": "Play Immediately",
+            "DataType": "Bool",
+            "Offset": 6,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "15" ] }
+            ]
+          },
+          {
+            "Name": "Loop",
+            "DataType": "Bool",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "15" ] }
+            ]
+          },
+          {
+            "Name": "Force Track",
+            "DataType": "Bool",
+            "Offset": 7,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "15" ] }
+            ]
+          },
+          {
+            "Name": "Spawn Loot Cuboid",
+            "DataType": "CuboidRef",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "11" }
+            ]
+          },
+          {
+            "Name": "Challenge",
+            "DataType": "Enum",
+            "DataSize": 4,
+            "OptionsLookupKey": "Challenges",
+            "Offset": 4,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "in", "Values": [ "17" ] }
+            ]
+          },
+          {
+            "Name": "Update Type",
+            "DataType": "Enum",
+            "Offset": 12,
+            "DataSize": 1,
+            "Options": {
+              "Set": 0,
+              "Add": 1,
+              "Subtract": 2,
+              "Multiply": 3,
+              "Divide": 4,
+              "Max": 5,
+              "Min": 6
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "18" }
+            ]
+          },
+          {
+            "Name": "Value Source",
+            "DataType": "Enum",
+            "Offset": 13,
+            "DataSize": 1,
+            "Default": 0,
+            "Options": {
+              "Custom Value": 0,
+              "Condition 0": 1,
+              "Condition 1": 2,
+              "Condition 2": 3,
+              "Condition 3": 4,
+              "Condition 4": 5,
+              "Condition 5": 6,
+              "Condition 6": 7,
+              "Condition 7": 8
+            },
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "18" }
+            ]
+          },
+          {
+            "Name": "Value",
+            "DataType": "Float",
+            "Offset": 8,
+            "DisplayIf": [
+              { "Field": "Type", "Op": "==", "Value": "18" },
+              { "Field": "Value Source", "Op": "==", "Value": "0" }
+            ]
+          },
+          {
+            "Name": "Custom Function",
+            "DataType": "ControllerTargetFunction",
+            "Offset": 4,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "22"
+              }
+            ],
+            "Tooltip": "void function(struct ControllerTargetCallbackArgs* args); synchronized targets replay on clients."
+          },
+          {
+            "Name": "Custom Userdata",
+            "DataType": "Integer",
+            "Offset": 8,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "22"
+              }
+            ]
+          },
+          {
+            "Name": "Custom Moby",
+            "DataType": "MobyRef",
+            "Offset": 12,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "22"
+              }
+            ]
+          },
+          {
+            "Name": "Dialog NPC",
+            "DataType": "MobyRef",
+            "Offset": 4,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "23"
+              }
+            ]
+          },
+          {
+            "Name": "Dialog Sequence",
+            "DataType": "MobyRef",
+            "Offset": 8,
+            "DisplayIf": [
+              {
+                "Field": "Type",
+                "Op": "==",
+                "Value": "23"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "Name": "Gate",
+    "RCVersion": 4,
+    "MobyOClass": 16388,
+    "Length": 24,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Block Projectiles",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 1,
+        "Default": 0,
+        "Tooltip": "When enabled, the closed gate blocks projectiles and ranged mob sight checks. When disabled, shots pass through in both directions. Closed gates still block player movement; mobs can pass through either setting."
+      },
+      {
+        "Name": "Cost",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Min": 0,
+        "Default": 0
+      },
+      {
+        "Name": "Length",
+        "DataType": "Float",
+        "Offset": 8,
+        "Min": 0,
+        "Default": 10
+      },
+      {
+        "Name": "Height",
+        "DataType": "Float",
+        "Offset": 12,
+        "Min": 0,
+        "Default": 5
+      }
+    ]
+  },
+  {
+    "Name": "Messager",
+    "RCVersion": 4,
+    "MobyOClass": 16389,
+    "Length": 36,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "Draw [0]": 1,
+      "Draw [1]": 2,
+      "Draw [2]": 3,
+      "Draw [3]": 4,
+      "Draw [4]": 5,
+      "Draw [5]": 6,
+      "Draw [6]": 7,
+      "Draw [7]": 8,
+      "Draw [8]": 9,
+      "Draw [9]": 10,
+      "Draw [10]": 11,
+      "Draw [11]": 12,
+      "Draw [12]": 13,
+      "Draw [13]": 14,
+      "Draw [14]": 15,
+      "Draw [15]": 16,
+      "Complete": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 1,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 2,
+        "DataSize": 1
+      },
+      {
+        "Name": "Default Message",
+        "DataType": "Integer",
+        "DataSize": 1,
+        "Offset": 3,
+        "Min": 0
+      },
+      {
+        "Name": "Target Player(s)",
+        "DataType": "Mask",
+        "DataSize": 2,
+        "Offset": 6,
+        "Options": {
+          "Player 0": 1,
+          "Player 1": 2,
+          "Player 2": 4,
+          "Player 3": 8,
+          "Player 4": 16,
+          "Player 5": 32,
+          "Player 6": 64,
+          "Player 7": 128,
+          "Player 8": 256,
+          "Player 9": 512,
+          "Host (Local if No Sync)": 1024
+        }
+      },
+      {
+        "Name": "Display As",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 4,
+        "Options": {
+          "Popup": 0,
+          "Help": 1,
+          "HUD": 2,
+          "3D Billboard": 3
+        }
+      },
+      {
+        "Name": "Alignment",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "OptionsLookupKey": "Alignment",
+        "Offset": 5
+      },
+      {
+        "Name": "Color",
+        "DataType": "ColorRGBA",
+        "Offset": 16,
+        "Default": "2164260863",
+        "Min": 0
+      },
+      {
+        "Name": "Scale",
+        "DataType": "Float",
+        "Offset": 20,
+        "Default": 1,
+        "Min": 0
+      },
+      {
+        "Name": "Screen Position",
+        "DataType": "ScreenPosition",
+        "Offset": 8
+      },
+      {
+        "Name": "Messages",
+        "DataType": "MessageContainer",
+        "Offset": 28
+      }
+    ]
+  },
+  {
+    "Name": "Timer",
+    "RCVersion": 4,
+    "MobyOClass": 16407,
+    "Length": 48,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Paused": 2,
+      "Completed": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Options": {
+          "Off": 0,
+          "On": 1,
+          "Paused": 2,
+          "Completed": 127
+        },
+        "Default": 0
+      },
+      {
+        "Name": "Time (Milliseconds)",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Min": 0,
+        "Default": 60000,
+        "Tooltip": "Countdown duration. Off or Completed to On restarts the full duration; Paused to On resumes the remaining time. Paused freezes the countdown and keeps it visible if Draw Timer is enabled. Starting paused shows the full duration. Synced controllers use the host iteration timestamp for starting, pausing, and resuming on every client; local-only controllers use local timing. Default states start locally once clients are ready. Zero completes immediately when On."
+      },
+      {
+        "Name": "OnFinished Controller Moby",
+        "DataType": "MobyRef",
+        "Offset": 8,
+        "Tooltip": "Optional controller activated once when the timer enters Completed. Local-only controllers run locally; synced controllers are activated only by the host timer. Use a local-only controller for client-only timers. The timer is supplied as its trigger moby."
+      },
+      {
+        "Name": "Draw Timer",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 1,
+        "Default": true,
+        "Tooltip": "Show the countdown and optional label while On or Paused."
+      },
+      {
+        "Name": "Screen Position",
+        "DataType": "ScreenPosition",
+        "Offset": 12,
+        "Default": "256|60",
+        "Tooltip": "Anchor of the countdown in screen pixels (512 x 416), using Text Alignment. The label is drawn above this position."
+      },
+      {
+        "Name": "Screen Text Size",
+        "DataType": "Float",
+        "Offset": 16,
+        "Default": 1,
+        "Min": 0.1,
+        "Tooltip": "Text scale for both the countdown and its label. 1 is normal size. Label spacing scales with this value."
+      },
+      {
+        "Name": "Text Alignment",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 2,
+        "Default": 1,
+        "OptionsLookupKey": "Alignment",
+        "Tooltip": "Alignment of both the countdown and its label relative to Screen Position."
+      },
+      {
+        "Name": "Label",
+        "DataType": "VarString",
+        "DataSize": 4,
+        "Offset": 20,
+        "MaxLength": 127,
+        "Tooltip": "Optional label above the countdown, using the same text size and alignment."
+      }
+    ]
+  },
+  {
+    "Name": "Voicebox",
+    "RCVersion": 4,
+    "MobyOClass": 16404,
+    "Length": 92,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Playing": 2
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Default": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 1
+      },
+      {
+        "Name": "Local Only",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 3,
+        "Default": false,
+        "Tooltip": "Run independently on each client, with local state, dialog selection, timing, and loop count. Disables Guber syncing for this voicebox."
+      },
+      {
+        "Name": "Round Robin",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 2,
+        "Default": true,
+        "Tooltip": "Play every distinct dialog once in random order, then refill the pool. Avoid repeating the previous line across cycles when another distinct line is available. With only one distinct dialog, repeats are allowed."
+      },
+      {
+        "Name": "Loop Count",
+        "DataType": "Integer",
+        "Offset": 4,
+        "Default": 0,
+        "Min": 0,
+        "Tooltip": "Number of successful dialog plays before turning Off after playback ends. 0 repeats indefinitely; 1 plays once. Switching from Off to On resets the count and initial delay. Returning from Playing to On preserves the count and uses the repeat delay."
+      },
+      {
+        "Name": "Initial Delay Min (Seconds)",
+        "DataType": "Float",
+        "Offset": 8,
+        "Default": 15,
+        "Min": 0,
+        "Tooltip": "Minimum wait after activation from Off to On. A delay is chosen between Min and Max, by the host when syncing or independently when Local Only."
+      },
+      {
+        "Name": "Initial Delay Max (Seconds)",
+        "DataType": "Float",
+        "Offset": 12,
+        "Default": 30,
+        "Min": 0,
+        "Tooltip": "Maximum wait after turning On. Values below Min use Min. Set both to zero for immediate playback."
+      },
+      {
+        "Name": "Repeat Delay Min (Seconds)",
+        "DataType": "Float",
+        "Offset": 16,
+        "Default": 45,
+        "Min": 0,
+        "Tooltip": "Minimum wait after this dialog finishes or is interrupted. The host chooses the delay after its playback ends, unless Local Only is enabled. Busy dialog is retried once per second."
+      },
+      {
+        "Name": "Repeat Delay Max (Seconds)",
+        "DataType": "Float",
+        "Offset": 20,
+        "Default": 90,
+        "Min": 0,
+        "Tooltip": "Maximum wait after playback ends. Values below Min use Min."
+      },
+      {
+        "Name": "Dialogs",
+        "DataType": "Enum",
+        "DataSize": 2,
+        "Count": 16,
+        "Offset": 24,
+        "Default": 0,
+        "OptionsLookupKey": "DialogIds",
+        "Tooltip": "Up to 16 dialog IDs. Empty (0) slots are ignored. The host selects a random line and syncs playback through Guber events, unless Local Only is enabled."
+      }
+    ]
+  },
+  {
+    "Name": "Checkpoint Manager",
+    "RCVersion": 4,
+    "MobyOClass": 16391,
+    "Length": 136,
+    "Overlay": [
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 0
+      },
+      {
+        "Name": "Default Checkpoint Moby",
+        "Tooltip": "First checkpoint moby when the planet first loads.",
+        "DataType": "MobyRef",
+        "Offset": 4
+      }
+    ]
+  },
+  {
+    "Name": "Checkpoint",
+    "RCVersion": 4,
+    "MobyOClass": 16392,
+    "Length": 12,
+    "States": {
+      "Destroyed": -1,
+      "Not Active": 0,
+      "Active": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 0
+      },
+      {
+        "Name": "Save",
+        "DataType": "Bool",
+        "Offset": 1
+      },
+      {
+        "Name": "On Activate Controller Moby",
+        "Tooltip": "Controller to activate when this checkpoint is reached.",
+        "DataType": "MobyRef",
+        "Offset": 4
+      },
+      {
+        "Name": "On Deactivate Controller Moby",
+        "Tooltip": "Controller to activate when a new checkpoint is reached after this one.",
+        "DataType": "MobyRef",
+        "Offset": 8
+      }
+    ]
+  },
+  {
+    "Name": "Laser",
+    "RCVersion": 4,
+    "MobyOClass": 16394,
+    "Length": 40,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "On (Hit Moby)": 2
+    },
+    "Overlay": [
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 1
+      },
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Color",
+        "DataType": "Enum",
+        "OptionsLookupKey": "Teams",
+        "DataSize": 1,
+        "Offset": 2,
+        "Default": "3"
+      },
+      {
+        "Name": "Beam Texture",
+        "DataType": "Enum",
+        "OptionsLookupKey": "FXTex",
+        "Default": 69,
+        "Offset": 4
+      },
+      {
+        "Name": "Glow Texture",
+        "DataType": "Enum",
+        "OptionsLookupKey": "FXTex",
+        "Default": 14,
+        "Offset": 8
+      },
+      {
+        "Name": "Length",
+        "DataType": "Float",
+        "Default": 5,
+        "Offset": 12
+      },
+      {
+        "Name": "Width",
+        "DataType": "Float",
+        "Default": 0.2,
+        "Offset": 16
+      },
+      {
+        "Name": "Damage Type",
+        "DataType": "Mask",
+        "Offset": 3,
+        "Options": {
+          "Mobs": 1,
+          "Players": 2
+        }
+      },
+      {
+        "Name": "Damage",
+        "DataType": "Float",
+        "Tooltip": "Damage per application. When Damage Is Percent is enabled, 10 means 10% of the target's max health.",
+        "Default": 0,
+        "Offset": 20
+      },
+      {
+        "Name": "Damage Max",
+        "DataType": "Float",
+        "Tooltip": "Caps Damage before percentage conversion. Uses percent units when Damage Is Percent is enabled. Zero disables the cap.",
+        "Default": 0,
+        "Offset": 24
+      },
+      {
+        "Name": "Damage Scale",
+        "DataType": "Float",
+        "Default": 1,
+        "Offset": 28
+      },
+      {
+        "Name": "Damage Is Percent",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Default": false,
+        "Tooltip": "Calculate Damage as a percentage of the hit player's or Raids/Survival mob's max health. Other targets receive no damage in this mode.",
+        "Offset": 36
+      }
+    ]
+  },
+  {
+    "Name": "PVar Poke",
+    "RCVersion": 4,
+    "MobyOClass": 16395,
+    "Length": 16,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 1
+      },
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Target",
+        "DataType": "MobyRef",
+        "Offset": 4
+      },
+      {
+        "Name": "PVar",
+        "DataType": "MobyRefPVar",
+        "Ref": "Target",
+        "Offset": 8
+      },
+      {
+        "Name": "Value",
+        "DataType": "MobyRefPVarValue",
+        "Ref": "PVar",
+        "Offset": 16
+      }
+    ]
+  },
+  {
+    "Name": "Radar Blip",
+    "RCVersion": 4,
+    "MobyOClass": 16396,
+    "Length": 8,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "DataSize": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Blip Type",
+        "DataType": "Enum",
+        "OptionsLookupKey": "BlipTypes",
+        "Offset": 1,
+        "DataSize": 1
+      },
+      {
+        "Name": "Blip Team",
+        "DataType": "Enum",
+        "OptionsLookupKey": "Teams",
+        "Offset": 2,
+        "DataSize": 1
+      },
+      {
+        "Name": "Attach To",
+        "DataType": "MobyRef",
+        "Offset": 4
+      }
+    ]
+  },
+  {
+    "Name": "Health Proxy",
+    "RCVersion": 4,
+    "MobyOClass": 16397,
+    "Length": 348,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Paused": 2,
+      "Reset": 3,
+      "Dead": 127
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 80,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 81
+      },
+      {
+        "Name": "Team",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 82,
+        "Options": {
+          "Friendly": 0,
+          "Enemy": 1
+        }
+      },
+      {
+        "Name": "Death Type",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 83,
+        "Options": {
+          "None": 0,
+          "Delete": 1,
+          "Explode": 2,
+          "Explode & Blow Corn": 3
+        }
+      },
+      {
+        "Name": "Show Damage Popups",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 98
+      },
+      {
+        "Name": "Target Moby",
+        "DataType": "MobyRef",
+        "Offset": 84
+      },
+      {
+        "Name": "Targetable",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 97,
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Targeting Height",
+        "DataType": "Float",
+        "Offset": 88,
+        "Default": 1
+      },
+      {
+        "Name": "Targeting Radius",
+        "DataType": "Float",
+        "Offset": 92,
+        "Default": 1
+      },
+      {
+        "Name": "Healthbar",
+        "DataType": "Bool",
+        "DataSize": 1,
+        "Offset": 96
+      },
+      {
+        "Name": "Healthbar Scale",
+        "DataType": "Float",
+        "Offset": 104,
+        "Min": 0,
+        "Default": 1,
+        "DisplayIf": [
+          { "Field": "Healthbar", "Op": "==", "Value": "True" }
+        ]
+      },
+      {
+        "Name": "Healthbar Offset",
+        "DataType": "Float",
+        "Offset": 108,
+        "Default": 1,
+        "DisplayIf": [
+          { "Field": "Healthbar", "Op": "==", "Value": "True" }
+        ]
+      },
+      {
+        "Name": "Mob Aggro Type",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 99,
+        "Options": {
+          "Ignore": 0,
+          "When In Range": 1,
+          "Always Aggro": 2
+        },
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "0" }
+        ]
+      },
+      {
+        "Name": "Mob Aggro Distance",
+        "DataType": "Float",
+        "Offset": 100,
+        "Default": 15,
+        "DisplayIf": [
+          { "Field": "Team", "Op": "==", "Value": "0" },
+          { "Field": "Mob Aggro Type", "Op": "==", "Value": "1" }
+        ]
+      },
+      {
+        "Name": "Damage Cooldown (Seconds)",
+        "DataType": "Float",
+        "Offset": 112,
+        "Min": 0
+      },
+      {
+        "Name": "On Hit (Controller)",
+        "DataType": "MobyRef",
+        "Offset": 116
+      },
+      {
+        "Name": "On Dead (Controller)",
+        "DataType": "MobyRef",
+        "Offset": 120
+      },
+      {
+        "Name": "Stats",
+        "DataType": "Struct",
+        "Offset": 124,
+        "DataSize": 12,
+        "Count": 1,
+        "Labels": [
+          "1 Star",
+          "2 Stars",
+          "3 Stars",
+          "4 Stars",
+          "5 Stars"
+        ],
+        "Fields": [
+          {
+            "Name": "Health",
+            "DataType": "Float",
+            "Offset": 0,
+            "Min": 1
+          },
+          {
+            "Name": "Explosion Radius",
+            "DataType": "Float",
+            "Offset": 4,
+            "Min": 0
+          },
+          {
+            "Name": "Explosion Damage",
+            "DataType": "Float",
+            "Offset": 8,
+            "Min": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "Name": "Counter",
+    "RCVersion": 4,
+    "MobyOClass": 16399,
+    "Length": 4,
+    "States": {
+      "Destroyed": -1,
+      "Active": 0
+    },
+    "Overlay": [
+      {
+        "Name": "Value",
+        "DataType": "Float",
+        "Offset": 0
+      }
+    ]
+  },
+  {
+    "Name": "Soul Collector",
+    "RCVersion": 4,
+    "MobyOClass": 16400,
+    "Length": 56,
+    "States": {
+      "Destroyed": -1,
+      "Off": 0,
+      "On": 1,
+      "Target Reached": 2,
+      "Reset": 3
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "DataSize": 1,
+        "Offset": 0,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 1
+      },
+      {
+        "Name": "Value",
+        "DataType": "Integer",
+        "Offset": 4
+      },
+      {
+        "Name": "Target Value",
+        "DataType": "Integer",
+        "Offset": 8
+      },
+      {
+        "Name": "Target Moby",
+        "DataType": "MobyRef",
+        "Offset": 12
+      },
+      {
+        "Name": "Moby On State",
+        "DataType": "MobyRefState",
+        "DataSize": 1,
+        "Ref": "Target Moby",
+        "Offset": 2
+      },
+      {
+        "Name": "Moby Off State",
+        "DataType": "MobyRefState",
+        "DataSize": 1,
+        "Ref": "Target Moby",
+        "Offset": 3
+      },
+      {
+        "Name": "Decay Rate",
+        "DataType": "Float",
+        "Offset": 16
+      },
+      {
+        "Name": "Time Before Decay Starts",
+        "DataType": "Float",
+        "Offset": 20
+      },
+      {
+        "Name": "Cuboid",
+        "DataType": "CuboidRef",
+        "Count": 4,
+        "Offset": 28
+      },
+      {
+        "Name": "Print Cuboid",
+        "DataType": "CuboidRef",
+        "Offset": 44
+      }
+    ]
+  },
+  {
+    "Name": "Launch Stream",
+    "RCVersion": 4,
+    "MobyOClass": 16401,
+    "Length": 180,
+    "States": {
+      "Destroyed": -1,
+      "On": 0,
+      "Off": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 0,
+        "Options": {
+          "On": 0,
+          "Off": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 1
+      },
+      {
+        "Name": "Omnidirectional",
+        "DataType": "Bool",
+        "Offset": 2
+      },
+      {
+        "Name": "Trigger Cuboid",
+        "DataType": "CuboidRef",
+        "Offset": 4
+      },
+      {
+        "Name": "Trigger Moby",
+        "DataType": "MobyRef",
+        "Offset": 8
+      },
+      {
+        "Name": "Launch Angle",
+        "DataType": "Float",
+        "Offset": 12,
+        "Min": 0.1,
+        "Max": 89.9,
+        "Default": 30
+      },
+      {
+        "Name": "Launch Power",
+        "DataType": "Float",
+        "Offset": 16,
+        "Default": 10,
+        "Min": 0
+      }
+    ]
+  },
+  {
+    "Name": "Holdable Proxy",
+    "RCVersion": 4,
+    "MobyOClass": 16402,
+    "Length": 304,
+    "States": {
+      "Destroyed": -1,
+      "On": 0,
+      "Off": 1
+    },
+    "Overlay": [
+      {
+        "Name": "Default State",
+        "DataType": "Enum",
+        "Offset": 80,
+        "Default": 1,
+        "Options": {
+          "Off": 0,
+          "On": 1
+        }
+      },
+      {
+        "Name": "Log (DEBUG)",
+        "DataType": "Bool",
+        "Offset": 81
+      },
+      {
+        "Name": "Wrench Only",
+        "DataType": "Bool",
+        "Offset": 82,
+        "Default": 1
+      },
+      {
+        "Name": "Reset On Death",
+        "DataType": "Bool",
+        "Offset": 83,
+        "Default": 1
+      },
+      {
+        "Name": "Target Moby",
+        "DataType": "MobyRef",
+        "Offset": 84
+      },
+      {
+        "Name": "On Pickup (Controller)",
+        "DataType": "MobyRef",
+        "Offset": 88
+      },
+      {
+        "Name": "On Drop (Controller)",
+        "DataType": "MobyRef",
+        "Offset": 92
+      }
+    ]
+  }
+]

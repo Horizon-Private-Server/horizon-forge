@@ -34,7 +34,7 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_PLAYER_BUTTON,
   CONTROLLER_CONDITION_TYPE_DELAY,
   CONTROLLER_CONDITION_TYPE_XOR,
-  CONTROLLER_CONDITION_TYPE_NPC_TARGET,
+  CONTROLLER_CONDITION_TYPE_NPC_TARGET_CUBOID,
   CONTROLLER_CONDITION_TYPE_DIFFICULTY,
   CONTROLLER_CONDITION_TYPE_CHECKPOINT,
   CONTROLLER_CONDITION_TYPE_CHANCE,
@@ -44,6 +44,20 @@ enum ControllerConditionType {
   CONTROLLER_CONDITION_TYPE_COUNTER,
   CONTROLLER_CONDITION_TYPE_CHALLENGE,
   CONTROLLER_CONDITION_TYPE_PLAYER_COUNT,
+  CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY,
+  CONTROLLER_CONDITION_TYPE_CUSTOM_FUNCTION,
+  CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS,
+  CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT,
+  CONTROLLER_CONDITION_TYPE_STAT,
+  CONTROLLER_CONDITION_TYPE_REWARD_BANK_VALUE,
+  CONTROLLER_CONDITION_TYPE_REWARD_BANK_HAS_REWARDS,
+  CONTROLLER_CONDITION_TYPE_PLAYER_STATE,
+};
+
+enum ControllerContractStatus {
+  CONTROLLER_CONTRACT_STATUS_INACTIVE,
+  CONTROLLER_CONTRACT_STATUS_ACTIVE,
+  CONTROLLER_CONTRACT_STATUS_AVAILABLE,
 };
 
 enum ControllerCompareType {
@@ -114,15 +128,31 @@ enum ControllerTargetUpdateType {
   CONTROLLER_TARGET_UPDATE_TYPE_FAIL_MISSION,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE,
   CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER,
+  CONTROLLER_TARGET_UPDATE_TYPE_TELEPORT_PLAYER,
+  CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG,
+  CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO,
+  CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION,
+  CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE,
+  CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY,
+  CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED,
+  CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER,
+  CONTROLLER_TARGET_UPDATE_TYPE_START_TASK,
+  CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT,
+  CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT,
+  CONTROLLER_TARGET_UPDATE_TYPE_REWARD_BANK,
 };
 
 struct ControllerRuntimeState
 {
   char TriggersActivated;
+  u8 StatValueInitialized;
   int Iterations;
   int RemoteIterationTime;
   int DelayStartTime[CONTROLLER_MAX_CONDITIONS];
-  float LastValue[CONTROLLER_MAX_CONDITIONS];
+  union {
+    float LastValue[CONTROLLER_MAX_CONDITIONS];
+    s32 LastInt32Value[CONTROLLER_MAX_CONDITIONS];
+  };
   float CounterValue[CONTROLLER_MAX_CONDITIONS];
   Moby* TriggeredByMoby;
 };
@@ -134,6 +164,10 @@ struct ControllerCondition
   Moby* Moby;
 
   union {
+    struct {
+      u32 Function;
+      u32 Userdata;
+    } Custom;
     
     // trigger if moby state
     struct {
@@ -144,7 +178,8 @@ struct ControllerCondition
     // trigger if cuboid
     struct {
       int CuboidIdx;
-      short InteractType;
+      u8 InteractType;
+      u8 IncludeDead;
       char TriggerBy;
       char TriggerByAll;
     } Cuboid;
@@ -154,17 +189,32 @@ struct ControllerCondition
       short PlayerMask;
       short PadMask;
     } PlayerButtons;
+
+    // trigger if player state
+    struct {
+      u16 PlayerMask;
+      u16 State;
+      u8 CompareType;
+      u8 MatchAllPlayers;
+    } PlayerState;
     
     // trigger if delay
     struct {
       int Milliseconds;
     } Delay;
 
-    // trigger if npc target
+    // trigger if npc target is inside or outside cuboid
     struct {
       int CuboidIdx;
-      short InteractType;
-    } NPCTarget;
+      u8 InteractType;
+      u8 IncludeDead;
+    } NPCTargetCuboid;
+
+    // trigger if npc target matches moby
+    struct {
+      short CompareType;
+      Moby* TargetMoby;
+    } NPCTargetMoby;
 
     // trigger if difficulty
     struct {
@@ -179,6 +229,7 @@ struct ControllerCondition
     // trigger if chance
     struct {
       float Probability;
+      short SkipTicks;
     } Chance;
 
     // trigger if moby health
@@ -209,6 +260,34 @@ struct ControllerCondition
       char Normalized;
     } PlayerHealth;
 
+    // trigger if a local reward bank field matches
+    struct {
+      union {
+        s32 Value;
+        u8 HasRewards;
+      };
+      u8 Field;
+      u8 CompareType;
+    } RewardBank;
+
+    // trigger if saved or since-load stat value
+    struct {
+      int StatIdx;
+      s32 Value;
+      u8 CompareType;
+      u8 SinceLoad;
+    } Stat;
+
+    // trigger if contract status or count
+    struct {
+      union {
+        int RuleIdx;
+        u16 RuleMask;
+      };
+      float Value;
+      char CompareType;
+    } Contract;
+
     // trigger if counter
     struct {
       float Value;
@@ -235,6 +314,12 @@ struct ControllerTarget
   char TargetUpdateType;
   char DifficultyMask;
   union {
+    struct {
+      u32 Function;
+      u32 Userdata;
+      Moby* Moby;
+    } Custom;
+
     // mobys
     struct {
       Moby* Moby;
@@ -250,6 +335,12 @@ struct ControllerTarget
         };
         struct {
           Moby* NPCTargetMoby;
+        };
+        struct {
+          Moby* TargetSequenceMoby;
+        };
+        struct {
+          Moby* CounterMoby;
         };
       };
     } Moby;
@@ -278,6 +369,20 @@ struct ControllerTarget
       char DeadOnly;
     } RespawnPlayer;
 
+    // teleport player
+    struct {
+      int PlayerMask;
+      char TriggeredOnly;
+      char SnapToGround;
+      int CuboidIdx;
+    } TeleportPlayer;
+
+    // allow player respawning
+    struct {
+      int PlayerMask;
+      char Allowed;
+    } PlayerRespawning;
+
     // respawn player
     struct {
       short TrackId;
@@ -285,6 +390,12 @@ struct ControllerTarget
       char Force;
       char Loop;
     } Music;
+
+    // dialog
+    struct {
+      short Id;
+      char BypassHelpSettings;
+    } Dialog;
 
     // values
     struct {
@@ -300,6 +411,39 @@ struct ControllerTarget
     struct {
       int ChallengeIdx;
     } Challenge;
+
+    // difficulty zone
+    struct {
+      int ZoneIdx;
+      int Difficulty;
+    } Zone;
+
+    // local reward bank action
+    struct {
+      Moby* Moby;
+      s32 Amount;
+      u8 Action;
+      u8 Field;
+    } RewardBank;
+
+    // local account stat update
+    struct {
+      s32 Value;
+      short StatIdx;
+      u8 Op;
+      u8 ValueSource;
+    } Stat;
+
+    // contract value sources: literal (0) or counter moby (1)
+    struct {
+      short RuleIdx;
+      char Op;
+      char ValueSource;
+      union {
+        float Value;
+        Moby* CounterMoby;
+      };
+    } Contract;
 
     // counter moby
     struct {
@@ -325,6 +469,51 @@ struct ControllerPVar
   struct ControllerCondition Conditions[CONTROLLER_MAX_CONDITIONS];
   struct ControllerRuntimeState State;
 };
+
+struct ControllerConditionCallbackArgs
+{
+  // controller invoking the callback
+  Moby* ControllerMoby;
+  // condition entry in the controller's pvars
+  struct ControllerCondition* Condition;
+  // zero-based index in the controller's Conditions array
+  int ConditionIndex;
+  // controller's recorded trigger moby, or NULL if none
+  Moby* TriggeredByMoby;
+  // custom userdata configured on this condition
+  u32 Userdata;
+  // true on the host or when the controller is local only
+  int IsAuthoritative;
+  // set to nonzero if the condition passes; defaults to 0
+  int Result;
+};
+
+struct ControllerTargetCallbackArgs
+{
+  // controller invoking the callback
+  Moby* ControllerMoby;
+  // target entry in the controller's pvars
+  struct ControllerTarget* Target;
+  // zero-based index in the controller's Targets array
+  int TargetIndex;
+  // controller's recorded trigger moby, or NULL if none
+  Moby* TriggeredByMoby;
+  // custom userdata configured on this target
+  u32 Userdata;
+  // true on the host or when the controller is local only
+  // false on clients replaying a synced iteration
+  int IsAuthoritative;
+  // set to 0 if nothing changed; defaults to 1
+  // a changed iteration is broadcast by the controller's owner
+  int Changed;
+};
+
+typedef void (*ControllerConditionCallback)(struct ControllerConditionCallbackArgs* args);
+typedef void (*ControllerTargetCallback)(struct ControllerTargetCallbackArgs* args);
+extern ControllerConditionCallback controllerConditionCallbacks[];
+extern ControllerTargetCallback controllerTargetCallbacks[];
+extern const u32 controllerConditionCallbackCount;
+extern const u32 controllerTargetCallbackCount;
 
 int controllerAmIOwner(Moby* moby);
 void controllerSetTriggerMoby(Moby* moby, Moby* triggerMoby);

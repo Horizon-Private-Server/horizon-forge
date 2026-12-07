@@ -466,12 +466,17 @@ public class Moby : RenderSelectionBase, IAsset, IPVarObject
     public void UpdatePVars()
     {
         var mapConfig = GameObject.FindObjectOfType<MapConfig>();
+        UpdatePVars(mapConfig, null);
+    }
+
+    public void UpdatePVars(MapConfig mapConfig, UnityHelper.PVarMapDataContainer cachedMapData)
+    {
         if (!mapConfig) return;
 
-        var cuboids = mapConfig.GetCuboids();
+        var cuboids = cachedMapData?.Cuboids ?? mapConfig.GetCuboids();
 
         UnityHelper.ValidatePVars(mapConfig, this);
-        UnityHelper.UpdatePVars(mapConfig, this, this.RCVersion);
+        UnityHelper.UpdatePVars(mapConfig, this, this.RCVersion, cachedMapData);
 
         // handle special moby class pvars
         switch ((RCVersion, OClass))

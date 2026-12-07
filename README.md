@@ -20,6 +20,19 @@ Please refer to our [Wiki](https://github.com/Horizon-Private-Server/horizon-for
 
 We welcome contributions to Forge! Please use our [issues](https://github.com/Horizon-Private-Server/horizon-forge/issues) board to begin discussion. PRs are welcome.
 
+### PVar Overlays
+
+PVar overlay definitions live in `pvars/`:
+
+- `uya.json`: UYA pvars.
+- `dl.json`: Deadlocked pvars.
+- `dl_custom_mobys.json`: Shared Deadlocked custom moby pvars, including those with legacy Raids names.
+- `dl_raids.json`: Raids-specific pvars.
+- `dl_survival.json`: Survival-specific pvars.
+- `common.json`: Pvars shared by both games, such as ambient sounds.
+
+Forge loads all `*.json` files in this folder in filename order. Each file contains an array of overlay definitions. Use `Forge > Utilities > Refresh PVar Overlays` after editing them.
+
 ### Project Setup
 
 Setting up the project with git is nearly the same as following the [setup guide](https://github.com/Horizon-Private-Server/horizon-forge/wiki/Setup-Guide). The only difference is that you will clone the repo down instead of using the [latest release zip](https://github.com/Horizon-Private-Server/horizon-forge/releases/latest).

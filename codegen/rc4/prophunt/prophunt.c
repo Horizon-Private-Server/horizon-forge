@@ -376,7 +376,7 @@ void propPlayerPropMobyDrawIdle(Moby* moby)
   int next = maxf(3, PROP_SOUND_PERIOD_SEC - (playerState->PropIdleIter * PROP_SOUND_PERIOD_DEC));
   if (playerState->PropIdleFor > (next - 10)) {
     snprintf(buf, sizeof(buf), "%d", (int)maxf(0, next - playerState->PropIdleFor));
-    gfxHelperDrawText(10, SCREEN_HEIGHT - 10, 0, 0, 1, 0x80FFFFFF, buf, -1, TEXT_ALIGN_BOTTOMLEFT, COMMON_DZO_DRAW_NORMAL);
+    gfxHelperDrawText(10, SCREEN_HEIGHT - 10, 0, 0, 1, 0x80FFFFFF, buf, -1, TEXT_ALIGN_BOTTOMLEFT);
   }
 
   // play sound

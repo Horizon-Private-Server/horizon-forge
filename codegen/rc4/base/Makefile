@@ -21,7 +21,7 @@ else ifeq ($(BUILD_CONFIG),RELEASE)
 EE_DEFS := -DRELEASE
 endif
 
-all: $(EE_BIN) clean
+all: $(EE_BIN)
 	# payload and definition
 	cp -rf "$(CURDIR)/out.bin" "$(OUT_CODE_DIR)/code.0008.bin"
 	cp -rf "$(CURDIR)/hook.bin" "$(OUT_CODE_DIR)/code.0009.bin"

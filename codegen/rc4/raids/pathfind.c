@@ -13,8 +13,8 @@
 #define PATH_GET_JUMP_AT(x)                 (x / 65535.0)
 #define CLOSEST_NODES_COLL_CHECK_SIZE       (3)
 
-#if GATE
-void gateSetCollision(int collActive);
+#if GATE || SHIELD
+#include "gate.h"
 #endif
 
 int mapPathCanBeSkippedForTarget(struct PathGraph* path, Moby* moby);
@@ -298,8 +298,8 @@ int pathGetClosestNodeInSight(struct PathGraph* path, Moby* moby, int * foundInS
   // if more than 1 node found
   // then find the closest of those that is in sight
   if (orderedNodesByDist[1] >= 0) {
-#if GATE
-    gateSetCollision(0);
+#if GATE || SHIELD
+    int previousGateCollision = gateSetCollision(GATE_COLLISION_DISABLED);
 #endif
     
     for (i = 0; i < CLOSEST_NODES_COLL_CHECK_SIZE; ++i) {
@@ -320,9 +320,15 @@ int pathGetClosestNodeInSight(struct PathGraph* path, Moby* moby, int * foundInS
         if (foundInSight)
           *foundInSight = 1;
 
+#if GATE || SHIELD
+        gateSetCollision(previousGateCollision);
+#endif
         return orderedNodesByDist[i];
       }
     }
+#if GATE || SHIELD
+    gateSetCollision(previousGateCollision);
+#endif
   }
 
   // didn't find in sight

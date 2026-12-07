@@ -3,6 +3,7 @@
 
 #include <tamtypes.h>
 #include <libdl/moby.h>
+#include <libdl/guber.h>
 #include <libdl/math.h>
 #include <libdl/time.h>
 #include <libdl/player.h>
@@ -28,6 +29,24 @@
 #define MOB_DAMAGE_FLAG_SHOCK (0x40)
 #define MOB_DAMAGE_FLAG_BASE (0x00081801)
 
+#define MOB_CORN_PIECES_PER_SECOND (60)
+#define MOB_CORN_MAX_BURST (4)
+#define MOB_CORN_MIN_FREE_MOBYS (128)
+#define MOB_HIT_SOUND_COOLDOWN_TICKS (10)
+
+// shared with the patch runtime; removal reasons use the existing destroy event payload
+#define MOB_DESTROY_PLAYER_ID_DESPAWN (-2)
+#define MOB_DESTROY_PLAYER_ID_REMOVED (-3)
+
+enum MobDestroyType
+{
+  MOB_DESTROY_NONE = 0,
+  MOB_DESTROY_KILLED = 1,
+  MOB_DESTROY_UNCREDITED = 2,
+  MOB_DESTROY_DESPAWN = 3,
+  MOB_DESTROY_REMOVED = 4,
+};
+
 enum MobEvent
 {
 	MOB_EVENT_SPAWN,
@@ -44,11 +63,13 @@ enum MobUnreliableMsgId {
   MOB_UNRELIABLE_MSG_ID_STATE_UPDATE
 };
 
+struct MobCreateArgs;
 struct MobDamageEventArgs;
 struct MobLocalDamageEventArgs;
 struct MobSpawnEventArgs;
 struct MobStateUpdateEventArgs;
 
+typedef int (*MobTryCreate_func)(struct MobCreateArgs* args);
 typedef void (*MobGenericCallback_func)(Moby* moby);
 typedef Moby* (*MobGetNextTarget_func)(Moby* moby);
 typedef int (*MobCanAcquireTarget_func)(Moby* moby, Moby* target);
@@ -69,6 +90,7 @@ typedef int (*MobShouldForceStateUpdateOnAction_func)(Moby* moby, int action);
 typedef int (*MobGetSeeFromPosition_func)(Moby* moby, VECTOR out);
 
 struct MobVTable {
+  MobTryCreate_func Create;
   MobGenericCallback_func PreUpdate;
   MobGenericCallback_func PostUpdate;
   MobGenericCallback_func PostDraw;
@@ -140,7 +162,6 @@ struct MobSpawnedConfig {
 };
 
 struct MobSpawnParams {
-  MapOnMobCreate_func MobCreate;
   struct MobVTable* MobVTable;
   int RenderCost;
   float Scale;
@@ -255,6 +276,9 @@ struct MobVars {
 	u16 TimeTargetOutOfSightTicks;
 	u16 AcidEffectActiveTicks;
   u16 FreezeEffectActiveTicks;
+  u16 LocalPlayerDamageHitInvTimer[GAME_MAX_LOCALS];
+  u16 HitSoundCooldownTicks;
+  u16 IdleTicks;
   u8 FreezeEffectStrength;
   u8 TargetOutOfSightCheckTicks;
 	u8 ActionId;
@@ -274,8 +298,14 @@ struct MobVars {
   char BlipTeam;
   char Behavior;
   u8 DifficultyStars;
-  u16 LocalPlayerDamageHitInvTimer[GAME_MAX_LOCALS];
+  u8 HitSoundId;
+  u8 HitSoundId2;
+  u8 RespawnPending;
+  u8 DestroyPending;
 };
+
+// npc pvars embed this layout; pending flags use existing tail padding
+typedef char MobVarsSizeCheck[sizeof(struct MobVars) == 400 ? 1 : -1];
 
 // warning: multiple differing types with the same name, only one recovered
 struct ReactVars {
@@ -356,6 +386,7 @@ struct MobLocalDamageEventArgs
   u32 DamageFlags;
   Moby* Damager;
   Player* PlayerDamager;
+  MobyColDamage* Collision;
 };
 
 struct MobActionUpdateEventArgs
@@ -378,17 +409,22 @@ struct MobStateUpdateEventArgs
   char PathHasReachedEnd;
 	u8 ActionId;
   char Random;
+  u16 ActionElapsedTicks;
 };
+
+GUBER_EVENT_ASSERT_PAYLOAD_FITS(struct MobStateUpdateEventArgs);
 
 struct MobSpawnEventArgs
 {
 	int Bolts;
 	int Xp;
-	int StartHealth;
+	u32 StartHealth;
+	u32 CurrentHealth;
 	u16 SpeedEighths;
 	u16 Damage;
   u8 SpawnParamsIdx;
   u8 DifficultyStars;
+  u8 StartAction;
 };
 
 struct MobCreateArgs
@@ -398,12 +434,14 @@ struct MobCreateArgs
   u32 Userdata;
   VECTOR Position;
   float Yaw;
+  float StartHealth;
   int SpawnFromUID;
   float HealthMultiplier;
   float DamageMultiplier;
   float SpeedMultiplier;
-  u8 DifficultyStars;
   struct MobConfig *Config;
+  u8 DifficultyStars;
+  u8 StartAction;
   char Behavior;
 };
 
@@ -432,9 +470,11 @@ void mobTick(void);
 
 struct MobSpawnParams* mobGetSpawnParams(Moby* moby);
 int mobIsBoss(Moby* moby);
+int mobIsAttacking(Moby* moby);
 int mobIsFrozen(Moby* moby);
 int mobGetBehavior(Moby* moby);
 float mobGetScaleMultiplier(Moby* moby);
+void mobUpdateScale(Moby* moby, float modelScale, int initial);
 float mobGetLungeSpeed(Moby* moby, int animId, float startFrame, float endFrame, float multiplier);
 float mobGetTargetRadius(Moby* target);
 float mobGetDistanceToTarget(Moby* moby, Moby* target);
@@ -451,6 +491,9 @@ void mobDefaultPreUpdate(Moby* moby);
 int mobDefaultOnLocalDamage(Moby* moby, struct MobLocalDamageEventArgs* e);
 void mobHandleFlinch(Moby* moby, struct MobDamageEventArgs* e, int canFlinch, int isShock, float probability, float powerFactor, int flinchAction, int bigFlinchAction);
 void mobTransAnimDefaultLerp(Moby* moby, int animId, int lerpFrames, float startOff);
+int mobGetIdleAnim(Moby* moby, int currentAnimId, int animationLooped, int idleAnimId, const int* variantAnimIds, int variantCount);
+int mobShouldStopRoaming(int roamTicks);
+int mobGetRoamIdleAnim(Moby* moby, int idleAnimId, int lookAnimId);
 void mobSpawnCorn(Moby* moby, int bangle);
 float mobTurnTowardsPredictiveWithSpeed(Moby* moby, Moby* target, float turnSpeed, float speed);
 

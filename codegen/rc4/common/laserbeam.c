@@ -8,6 +8,12 @@
 #include <libdl/color.h>
 
 #include "laserbeam.h"
+#include "maputils.h"
+
+#if RAIDS || SURVIVAL
+#include "mobs/mob.h"
+#include "utils.h"
+#endif
 
 //--------------------------------------------------------------------------
 void* laserbeamSpawnParticle(VECTOR pos, VECTOR vel, int frames, int rgb, int rotSp, int initAlpha, int endAlpha, float initScale, float endScale, float gravity, int texId)
@@ -29,6 +35,8 @@ void laserbeamPostDraw(Moby* moby)
   float v0 = 0, v1 = 1;
   if (!moby || !moby->PVar)
     return;
+
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) return;
     
 	struct LaserbeamPVar* pvars = (struct LaserbeamPVar*)moby->PVar;
   float distance = pvars->MaxLength;
@@ -155,9 +163,23 @@ void laserbeamPostDraw(Moby* moby)
   // damage
   if (hit && CollLine_Fix_GetHitMoby() && pvars->Damage) {
     Moby* hitMoby = CollLine_Fix_GetHitMoby();
+    float damage = pvars->Damage;
+    if (pvars->DamageIsPercent) {
+      float maxHealth = 0;
+      Player* player = mobyGetPlayer(hitMoby);
+      if (player) {
+        maxHealth = player->MaxHealth;
+      }
+#if RAIDS || SURVIVAL
+      else if (hitMoby->PVar && mobyIsMob(hitMoby)) {
+        maxHealth = ((struct MobPVar*)hitMoby->PVar)->MobVars.Config.MaxHealth;
+      }
+#endif
+      damage = damage * maxHealth / 100.0f;
+    }
     MobyColDamageIn in = {
       .DamageFlags = pvars->DamageFlags,
-      .DamageHp = pvars->Damage,
+      .DamageHp = damage,
       .Damager = moby->PParent,
       .DamageClass = 0,
       .DamageStrength = 1,
@@ -183,6 +205,8 @@ void laserbeamUpdate(Moby* moby)
     return;
   }
 
+  if (moby->ModeBits & MOBY_MODE_BIT_DISABLED) return;
+
   if (moby->State == LASERBEAM_STATE_ACTIVATED) {
     gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef *)&laserbeamPostDraw, moby);
   }
@@ -201,6 +225,7 @@ void laserbeamSet(Moby* moby, VECTOR position, VECTOR direction, float maxLength
   pvars->MaxLength = maxLength;
   pvars->Width = width;
   pvars->Damage = damage;
+  pvars->DamageIsPercent = 0;
   pvars->DamageFlags = damageFlags;
   pvars->ColorBeam = colorBeam;
   pvars->ColorGlow = colorGlow;
@@ -224,7 +249,8 @@ Moby* laserbeamCreate(Moby* parent)
   Moby* moby = mobySpawn(LASERBEAM_OCLASS, sizeof(struct LaserbeamPVar));
   if (moby) {
     moby->PUpdate = &laserbeamUpdate;
-    moby->ModeBits &= ~(MOBY_MODE_BIT_NO_UPDATE);
+    // custom beam classes spawn disabled without a native class definition
+    moby->ModeBits &= ~(MOBY_MODE_BIT_NO_UPDATE | MOBY_MODE_BIT_DISABLED);
     moby->UpdateDist = 255;
     moby->PParent = parent;
   }

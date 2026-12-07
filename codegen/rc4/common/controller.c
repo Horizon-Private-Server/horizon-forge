@@ -7,6 +7,7 @@
  * AUTHOR :			Daniel "Dnawrkshp" Gerendasy
  */
 
+#include <limits.h>
 #include <tamtypes.h>
 
 #include <libdl/dl.h>
@@ -27,6 +28,7 @@
 #include <libdl/ui.h>
 #include <libdl/graphics.h>
 #include <libdl/spawnpoint.h>
+#include <libdl/collision.h>
 #include <libdl/color.h>
 #include <libdl/utils.h>
 #include <libdl/random.h>
@@ -36,6 +38,15 @@
 #include "gate.h"
 #include "mover.h"
 #include "controller.h"
+#include "voicebox.h"
+
+#if TIMER
+#include "timer.h"
+#endif
+
+#if DREAD_GATE
+#include "dreadgate.h"
+#endif
 
 #if OBSTACLE
 #include "config.h"
@@ -43,8 +54,13 @@
 
 #if RAIDS
 #include "utils.h"
-#include "npc.h"
-#include "spawner.h"
+#include "mobys/npc.h"
+#include "mobys/dialogsequence.h"
+#include "ambience/announcers.h"
+#include "stats.h"
+#include "mobys/rewardbank.h"
+#include "mobys/spawner.h"
+#include "mobys/ammocrate.h"
 #endif
 
 #if DEBUG
@@ -59,6 +75,7 @@ int controllerInitialized = 0;
 int playerKillsLast[GAME_MAX_PLAYERS][MOB_DAMAGE_SOURCE_COUNT-1][MAX_MOB_SPAWN_PARAMS] = {};
 #endif
 float playerHealthLast[GAME_MAX_PLAYERS] = {};
+s16 controllerPlayerStateLast[GAME_MAX_PLAYERS] = {};
 
 //--------------------------------------------------------------------------
 int controllerAmIOwner(Moby* moby)
@@ -160,7 +177,7 @@ int controllerIsCuboidConditionTrue(Moby* moby, int conditionIdx, char validPlay
   if (condition->Cuboid.TriggerBy & CONTROLLER_CUBOID_TRIGGER_BY_CHECK_ALL_PLAYERS) {
     for (j = 0; j < GAME_MAX_PLAYERS; ++j) {
       Player* p = playerGetFromIndex(j);
-      if (!playerIsValid(p) || playerIsDead(p)) continue;
+      if (!playerIsValid(p) || (!condition->Cuboid.IncludeDead && playerIsDead(p))) continue;
 
       int isHost = (p->IsLocal && controllerAmIOwner(moby)) || (p->pNetPlayer->netClientIndex == gameGetHostId());
 
@@ -182,7 +199,7 @@ int controllerIsCuboidConditionTrue(Moby* moby, int conditionIdx, char validPlay
   else if (condition->Cuboid.TriggerBy & CONTROLLER_CUBOID_TRIGGER_BY_HOST) {
     for (j = 0; j < GAME_MAX_PLAYERS; ++j) {
       Player* p = playerGetFromIndex(j);
-      if (!playerIsValid(p) || playerIsDead(p)) continue;
+      if (!playerIsValid(p) || (!condition->Cuboid.IncludeDead && playerIsDead(p))) continue;
       
       int isHost = (p->IsLocal && controllerAmIOwner(moby)) || (p->pNetPlayer->netClientIndex == gameGetHostId());
       if (!isHost) continue;
@@ -300,6 +317,47 @@ int controllerIsPlayerButtonConditionTrue(Moby* moby, int conditionIdx, char val
 }
 
 //--------------------------------------------------------------------------
+int controllerIsPlayerStateConditionTrue(Moby* moby, int conditionIdx, char validPlayers[GAME_MAX_PLAYERS])
+{
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  int playerCount = 0;
+  int playerMatch = 0;
+  int acceptsHost = (condition->PlayerState.PlayerMask & CONTROLLER_PLAYER_MASK_HOST) && controllerAmIOwner(moby);
+  int i;
+
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (!playerIsValid(player)) {
+      validPlayers[i] = 0;
+      continue;
+    }
+
+    int bit = 1 << i;
+    if (!(condition->PlayerState.PlayerMask & bit) && !(acceptsHost && player->IsLocal)) {
+      validPlayers[i] = 0;
+      continue;
+    }
+
+    // include death states and suppress changes before the first cached sample
+    int value = player->PlayerState;
+    int lastValue = controllerPlayerStateLast[i];
+    if (lastValue < 0) lastValue = value;
+    int result = controllerConditionCompare(value, lastValue, condition->PlayerState.State, condition->PlayerState.CompareType);
+    ++playerCount;
+    if (result && validPlayers[i]) {
+      ++playerMatch;
+      pvars->State.TriggeredByMoby = player->PlayerMoby;
+      pvars->State.CounterValue[conditionIdx] = condition->PlayerState.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? value - lastValue : value;
+    } else {
+      validPlayers[i] = 0;
+    }
+  }
+
+  return playerMatch > 0 && (!condition->PlayerState.MatchAllPlayers || playerMatch == playerCount);
+}
+
+//--------------------------------------------------------------------------
 int controllerIsDelayConditionTrue(Moby* moby, int conditionIdx)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -325,12 +383,12 @@ int controllerIsXORConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
-int controllerIsNpcTargetConditionTrue(Moby* moby, int conditionIdx)
+int controllerIsNpcTargetCuboidConditionTrue(Moby* moby, int conditionIdx)
 {
 #if RAIDS
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
-  int cuboidIdx = condition->NPCTarget.CuboidIdx;
+  int cuboidIdx = condition->NPCTargetCuboid.CuboidIdx;
   if (cuboidIdx < 0) return 0;
 
   Moby* npcMoby = condition->Moby;
@@ -346,8 +404,34 @@ int controllerIsNpcTargetConditionTrue(Moby* moby, int conditionIdx)
   Moby* npcTargetMoby = npcPvars->Mob.MobVars.MoveVars.Target;
   if (!npcTargetMoby) return 0;
 
+  if (!condition->NPCTargetCuboid.IncludeDead) {
+    Player* targetPlayer = mobyGetPlayer(npcTargetMoby);
+    if (targetPlayer && playerIsDead(targetPlayer)) return 0;
+  }
+
   int isInside = spawnPointIsPointInside(triggerCuboid, npcTargetMoby->Position, NULL);
-  return condition->NPCTarget.InteractType != isInside;
+  return condition->NPCTargetCuboid.InteractType != isInside;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerIsNpcTargetMobyConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  Moby* npcMoby = condition->Moby;
+  if (!controllerValidateMobyRef(npcMoby, condition->MobyUID) || !mobyIsNpc(npcMoby) || !npcMoby->PVar) return 0;
+
+  struct NpcPVar* npcPvars = npcGetPVars(npcMoby);
+  Moby* npcTargetMoby = npcPvars->Mob.MobVars.MoveVars.Target;
+  switch (condition->NPCTargetMoby.CompareType) {
+    case CONTROLLER_COMPARE_EQUAL: return npcTargetMoby == condition->NPCTargetMoby.TargetMoby;
+    case CONTROLLER_COMPARE_NOTEQUAL: return npcTargetMoby != condition->NPCTargetMoby.TargetMoby;
+    default: return 0;
+  }
 #else
   return 0;
 #endif
@@ -388,6 +472,10 @@ int controllerChanceConditionTrue(Moby* moby, int conditionIdx)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+
+  // last value stores the ticks until the next chance roll
+  if (condition->Chance.SkipTicks > 0 && pvars->State.LastValue[conditionIdx] > 0) return 0;
+  pvars->State.LastValue[conditionIdx] = condition->Chance.SkipTicks > 0 ? condition->Chance.SkipTicks + 1 : 0;
   
   float r = randRange(0, 1);
   pvars->State.CounterValue[conditionIdx] = r;
@@ -576,6 +664,167 @@ int controllerPlayerCountConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
+int controllerConditionCompareInt(s32 current, s32 delta, s32 target, enum ControllerCompareType comparison)
+{
+  int result = 0;
+  switch (comparison) {
+    case CONTROLLER_COMPARE_EQUAL: result = current == target; break;
+    case CONTROLLER_COMPARE_NOTEQUAL: result = current != target; break;
+    case CONTROLLER_COMPARE_LESS: result = current < target; break;
+    case CONTROLLER_COMPARE_LEQUAL: result = current <= target; break;
+    case CONTROLLER_COMPARE_GREATER: result = current > target; break;
+    case CONTROLLER_COMPARE_GEQUAL: result = current >= target; break;
+    case CONTROLLER_COMPARE_CHANGED_TO: result = delta != 0 && current == target; break;
+    case CONTROLLER_COMPARE_INCREASED_BY: result = delta == target; break;
+    case CONTROLLER_COMPARE_DECREASED_BY: result = delta == -(s64)target; break;
+    case CONTROLLER_COMPARE_INCREASED_BY_AT_LEAST: result = delta >= target; break;
+    case CONTROLLER_COMPARE_DECREASED_BY_AT_LEAST: result = -(s64)delta >= target; break;
+    case CONTROLLER_COMPARE_INCREASED: result = delta > 0; break;
+    case CONTROLLER_COMPARE_DECREASED: result = delta < 0; break;
+    case CONTROLLER_COMPARE_CHANGED: result = delta != 0; break;
+    case CONTROLLER_COMPARE_UNCHANGED: result = delta == 0; break;
+  }
+  return result;
+}
+
+//--------------------------------------------------------------------------
+int controllerRewardBankValueConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!controllerValidateMobyRef(condition->Moby, condition->MobyUID)) return 0;
+  struct RewardBankPVar* bank = rewardBankGetPVar(condition->Moby);
+  if (!bank) return 0;
+
+  if (condition->RewardBank.Field >= REWARD_BANK_FIELD_COUNT) return 0;
+
+  s32 value = bank->Values[condition->RewardBank.Field];
+  s32 delta = value - pvars->State.LastInt32Value[conditionIdx];
+  pvars->State.LastInt32Value[conditionIdx] = value;
+  pvars->State.CounterValue[conditionIdx] = condition->RewardBank.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? delta : value;
+  return controllerConditionCompareInt(value, delta, condition->RewardBank.Value, condition->RewardBank.CompareType);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerRewardBankHasRewardsConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!controllerValidateMobyRef(condition->Moby, condition->MobyUID)) return 0;
+  if (!rewardBankGetPVar(condition->Moby)) return 0;
+
+  return rewardBankHasRewards(condition->Moby) == (condition->RewardBank.HasRewards != 0);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerStatConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  s32 value, initialValue;
+  if (!statsGetValue(condition->Stat.StatIdx, &value, &initialValue)) return 0;
+
+  int bit = 1 << conditionIdx;
+  s32 lastValue = pvars->State.StatValueInitialized & bit ? pvars->State.LastInt32Value[conditionIdx]
+    : condition->Stat.SinceLoad ? initialValue : 0;
+
+  // widen before subtracting, then saturate differences to the stat's int32 range
+  s64 difference = (s64)value - (condition->Stat.SinceLoad ? initialValue : 0);
+  s32 current = (s32)MIN(MAX(difference, INT_MIN), INT_MAX);
+  difference = (s64)value - lastValue;
+  s32 delta = (s32)MIN(MAX(difference, INT_MIN), INT_MAX);
+  s32 target = condition->Stat.Value;
+  int result = controllerConditionCompareInt(current, delta, target, condition->Stat.CompareType);
+  pvars->State.LastInt32Value[conditionIdx] = value;
+  pvars->State.StatValueInitialized |= bit;
+  pvars->State.CounterValue[conditionIdx] = condition->Stat.CompareType >= CONTROLLER_COMPARE_INCREASED_BY ? delta : current;
+  return result;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerContractStatusConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!bankContractsReadyForMap())
+    return 0;
+
+  // available contracts include tasks that have not started
+  RaidsPlayerBank_t* bank = bankGetLocalBank();
+  int i, active = 0, available = 0;
+  for (i = 0; i < bank->ContractPage.Count; ++i) {
+    RaidsContract_t* contract = &bank->ContractPage.Contracts[i];
+    if (!contract->Uid || !contract->RemainingSeconds
+        || (contract->Flags & (RAIDS_CONTRACT_COMPLETE | RAIDS_CONTRACT_EXPIRED | RAIDS_CONTRACT_CLAIMED | RAIDS_CONTRACT_CLAIMABLE))
+        || !bankContractMatchesRules(contract, condition->Contract.RuleMask))
+      continue;
+
+    available = 1;
+
+    // only tasks need an explicit start
+    if (contract->Type == RAIDS_CONTRACT_TASK && !(contract->Flags & RAIDS_CONTRACT_TASK_STARTED))
+      continue;
+
+    active = 1;
+  }
+  switch (condition->Contract.CompareType) {
+    case CONTROLLER_CONTRACT_STATUS_INACTIVE: return !active;
+    case CONTROLLER_CONTRACT_STATUS_ACTIVE: return active;
+    case CONTROLLER_CONTRACT_STATUS_AVAILABLE: return available;
+    default: return 0;
+  }
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerContractCountConditionTrue(Moby* moby, int conditionIdx)
+{
+#if RAIDS
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[conditionIdx];
+  if (!bankContractsReadyForMap())
+    return 0;
+
+  RaidsContract_t* contract = bankGetContractForRule(condition->Contract.RuleIdx);
+  if (!contract)
+    return 0;
+
+  // completed counts remain readable; completion rules have no count
+  if (contract->Type != RAIDS_CONTRACT_KILL && contract->Type != RAIDS_CONTRACT_TASK)
+    return 0;
+  if (!(contract->Flags & RAIDS_CONTRACT_COMPLETE)
+      && (!contract->RemainingSeconds || (contract->Flags & RAIDS_CONTRACT_EXPIRED)))
+    return 0;
+
+  float value = *bankGetContractCountValue(contract);
+  float lastValue = pvars->State.LastValue[conditionIdx];
+  float delta = value - lastValue;
+  int result = controllerConditionCompare(value, lastValue, condition->Contract.Value, condition->Contract.CompareType);
+
+  pvars->State.CounterValue[conditionIdx] = (condition->Contract.CompareType >= CONTROLLER_COMPARE_INCREASED_BY) ? delta : value;
+  pvars->State.LastValue[conditionIdx] = value;
+  return result;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerCounterConditionTrue(Moby* moby, int conditionIdx)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -615,6 +864,40 @@ int controllerChallengeConditionTrue(Moby* moby, int conditionIdx)
 }
 
 //--------------------------------------------------------------------------
+int controllerCustomConditionTrue(Moby* moby, int index)
+{
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerCondition* condition = &pvars->Conditions[index];
+  u32 function = condition->Custom.Function;
+  if (!function || function >= controllerConditionCallbackCount || !controllerConditionCallbacks[function]) return 0;
+
+  struct ControllerConditionCallbackArgs args = {
+    .ControllerMoby = moby, .Condition = condition, .ConditionIndex = index,
+    .TriggeredByMoby = pvars->State.TriggeredByMoby, .Userdata = condition->Custom.Userdata,
+    .IsAuthoritative = controllerAmIOwner(moby), .Result = 0
+  };
+  controllerConditionCallbacks[function](&args);
+  return args.Result != 0;
+}
+
+//--------------------------------------------------------------------------
+int controllerCustomTarget(Moby* moby, int index)
+{
+  struct ControllerPVar* pvars = moby->PVar;
+  struct ControllerTarget* target = &pvars->Targets[index];
+  u32 function = target->Custom.Function;
+  if (!function || function >= controllerTargetCallbackCount || !controllerTargetCallbacks[function]) return 0;
+
+  struct ControllerTargetCallbackArgs args = {
+    .ControllerMoby = moby, .Target = target, .TargetIndex = index,
+    .TriggeredByMoby = pvars->State.TriggeredByMoby, .Userdata = target->Custom.Userdata,
+    .IsAuthoritative = controllerAmIOwner(moby), .Changed = 1
+  };
+  controllerTargetCallbacks[function](&args);
+  return args.Changed != 0;
+}
+
+//--------------------------------------------------------------------------
 void controllerUpdateTriggers(Moby* moby)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -624,14 +907,23 @@ void controllerUpdateTriggers(Moby* moby)
   char validPlayers[GAME_MAX_PLAYERS];
   memset(validPlayers, 1, sizeof(validPlayers));
 
+  // advance chance cooldowns even when an earlier condition fails
+  for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
+    if (pvars->Conditions[i].ConditionType == CONTROLLER_CONDITION_TYPE_CHANCE && pvars->State.LastValue[i] > 0)
+      pvars->State.LastValue[i] -= 1;
+  }
+
   for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
     switch (pvars->Conditions[i].ConditionType) {
+      case CONTROLLER_CONDITION_TYPE_CUSTOM_FUNCTION: count += 1; succeeded += controllerCustomConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CUBOID: count += 1; succeeded += controllerIsCuboidConditionTrue(moby, i, validPlayers); break;
       case CONTROLLER_CONDITION_TYPE_MOBY_STATE: count += 1; succeeded += controllerIsMobyStateConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_BUTTON: count += 1; succeeded += controllerIsPlayerButtonConditionTrue(moby, i, validPlayers); break;
+      case CONTROLLER_CONDITION_TYPE_PLAYER_STATE: count += 1; succeeded += controllerIsPlayerStateConditionTrue(moby, i, validPlayers); break;
       case CONTROLLER_CONDITION_TYPE_DELAY: count += 1; succeeded += controllerIsDelayConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_XOR: count += 1; succeeded += controllerIsXORConditionTrue(moby, i); break;
-      case CONTROLLER_CONDITION_TYPE_NPC_TARGET: count += 1; succeeded += controllerIsNpcTargetConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_NPC_TARGET_CUBOID: count += 1; succeeded += controllerIsNpcTargetCuboidConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY: count += 1; succeeded += controllerIsNpcTargetMobyConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_DIFFICULTY: count += 1; succeeded += controllerDifficultyConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHECKPOINT: count += 1; succeeded += controllerCheckpointConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHANCE: count += 1; succeeded += controllerChanceConditionTrue(moby, i); break;
@@ -639,6 +931,11 @@ void controllerUpdateTriggers(Moby* moby)
       case CONTROLLER_CONDITION_TYPE_PLAYER_KILLS: count += 1; succeeded += controllerPlayerKillsConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_HEALTH: count += 1; succeeded += controllerPlayerHealthConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_PLAYER_COUNT: count += 1; succeeded += controllerPlayerCountConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_CONTRACT_STATUS: count += 1; succeeded += controllerContractStatusConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_CONTRACT_COUNT: count += 1; succeeded += controllerContractCountConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_STAT: count += 1; succeeded += controllerStatConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_REWARD_BANK_VALUE: count += 1; succeeded += controllerRewardBankValueConditionTrue(moby, i); break;
+      case CONTROLLER_CONDITION_TYPE_REWARD_BANK_HAS_REWARDS: count += 1; succeeded += controllerRewardBankHasRewardsConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_COUNTER: count += 1; succeeded += controllerCounterConditionTrue(moby, i); break;
       case CONTROLLER_CONDITION_TYPE_CHALLENGE: count += 1; succeeded += controllerChallengeConditionTrue(moby, i); break;
       default: break;
@@ -681,6 +978,15 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
   Moby* targetMoby = target->Moby.Moby;
   if (!targetMoby || mobyIsDestroyed(targetMoby)) return 0;
 
+  if (target->TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER) {
+    Moby* counterMoby = target->Moby.CounterMoby;
+    if (!counterMoby || !counterMoby->PVar || mobyIsDestroyed(counterMoby) || counterMoby->OClass != COUNTER_MOBY_OCLASS) return 0;
+
+    float value = *(float*)counterMoby->PVar;
+    if (!(value >= -1 && value <= 127)) return 0;
+    state = (int)value;
+  }
+
   if (target->TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE)
     state += targetMoby->State;
 
@@ -691,7 +997,12 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
 
   // negative is destroyed
   if (state < 0) {
-    guberMobyDestroy(targetMoby);
+    switch (targetMoby->OClass) {
+#if DREAD_GATE
+      case DREAD_GATE_OCLASS: dreadGateDestroy(targetMoby); break;
+#endif
+      default: guberMobyDestroy(targetMoby); break;
+    }
     return 1;
   }
 
@@ -699,11 +1010,25 @@ int controllerControlMobyState(Moby* moby, struct ControllerTarget* target)
   switch (targetMoby->OClass) {
 #if RAIDS
     case SPAWNER_OCLASS: if (controllerAmIOwner(moby)) { spawnerBroadcastNewState(targetMoby, state); }; break;
+    case AMMOCRATE_OCLASS: if (controllerAmIOwner(moby)) { ammocrateBroadcastNewState(targetMoby, state); } break;
 #endif
+#if MOVER
     case MOVER_OCLASS: if (controllerAmIOwner(moby)) { moverBroadcastNewState(targetMoby, state); } break;
+#endif
+#if TIMER
+    case TIMER_OCLASS:
+    {
+      struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+      timerSetState(targetMoby, state, pvars->State.RemoteIterationTime);
+      break;
+    }
+#endif
     case CONTROLLER_OCLASS: if (controllerAmIOwner(moby)) { controllerBroadcastNewState(targetMoby, state); } break;
 #if GATE
     case GATE_OCLASS: if (controllerAmIOwner(moby)) { gateBroadcastNewState(targetMoby, state); } break;
+#endif
+#if DREAD_GATE
+    case DREAD_GATE_OCLASS: if (controllerAmIOwner(moby)) { dreadGateBroadcastNewState(targetMoby, state); } break;
 #endif
     case MOBY_ID_BOLT_CRANK_MP: if (targetMoby->PVar && targetMoby->State == 5) { POKE_U32(targetMoby->PVar, 0); } mobySetState(targetMoby, state, -1); break;
     default: mobySetState(targetMoby, state, -1); break;
@@ -754,7 +1079,11 @@ int controllerControlMobySetCheckpoint(Moby* moby, struct ControllerTarget* targ
   Moby* targetMoby = target->Moby.Moby;
   if (!targetMoby || mobyIsDestroyed(targetMoby) || targetMoby->OClass != CHECKPOINT_OCLASS) return 0;
   
+#if CHECKPOINT
   return checkpointSetActive(targetMoby);
+#else
+  return 0;
+#endif
 }
 
 //--------------------------------------------------------------------------
@@ -903,6 +1232,93 @@ int controllerControlRespawnPlayer(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
+int controllerControlTeleportPlayer(Moby* moby, struct ControllerTarget* target)
+{
+  struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
+  int mask = target->TeleportPlayer.PlayerMask;
+  int cuboidIdx = target->TeleportPlayer.CuboidIdx;
+  if (!mask || cuboidIdx < 0 || cuboidIdx >= spawnPointGetCount()) return 0;
+
+  SpawnPoint* cuboid = spawnPointGet(cuboidIdx);
+  if (!cuboid) return 0;
+
+  Player* triggeredPlayer = mobyGetPlayer(pvars->State.TriggeredByMoby);
+  int i, count = 0;
+  int acceptsHost = (mask & CONTROLLER_PLAYER_MASK_HOST) && controllerAmIOwner(moby);
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (!playerIsValid(player) || playerIsDead(player)) continue;
+    if (target->TeleportPlayer.TriggeredOnly && player != triggeredPlayer) continue;
+
+    int bit = 1 << i;
+    if ((mask & bit) || (acceptsHost && player->IsLocal)) {
+      ++count;
+      
+      // local teleports send the normal warp update to other clients
+      if (player->IsLocal) {
+        VECTOR position = {randRange(-1, 1), randRange(-1, 1), randRange(-1, 1), 0};
+        vector_apply(position, position, cuboid->M0);
+
+        if (target->TeleportPlayer.SnapToGround) {
+          VECTOR from, to;
+          vector_copy(from, position);
+          vector_copy(to, position);
+
+          // cover the cuboid's full vertical bounds, including tilted cuboids
+          float height = fabsf(cuboid->M0[2]) + fabsf(cuboid->M0[6]) + fabsf(cuboid->M0[10]);
+          from[2] = cuboid->M0[14] + height + 0.1f;
+          to[2] = cuboid->M0[14] - height - 0.1f;
+          if (CollLine_Fix(from, to, COLLISION_FLAG_IGNORE_MOBY_SPECIAL_COLLIDERS, player->PlayerMoby, NULL)) {
+            float* hit = CollLine_Fix_GetHitPosition();
+            if (spawnPointIsPointInside(cuboid, hit, NULL))
+              position[2] = hit[2] + 0.1f;
+          }
+        }
+
+        playerSetPosRot(player, position, &cuboid->M1[12]);
+      }
+    }
+  }
+
+  return count;
+}
+
+//--------------------------------------------------------------------------
+int controllerControlSetPlayerRespawningAllowed(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  if (!MapConfig.State || missionIsBossRaid()) return 0;
+#endif
+  int mask = target->PlayerRespawning.PlayerMask;
+  if (!mask) return 0;
+
+  GameOptions* options = gameGetOptions();
+  if (!options) return 0;
+
+  int i, count = 0;
+  int acceptsHost = (mask & CONTROLLER_PLAYER_MASK_HOST) && controllerAmIOwner(moby);
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = playerGetFromIndex(i);
+    if (!player || !player->PlayerMoby) continue;
+
+    int bit = 1 << i;
+    if ((mask & bit) || (acceptsHost && player->IsLocal)) {
+      if (player->IsLocal) {
+        // retain the normal respawn delay when survivor is disabled again
+        static int respawnTime = 0;
+        if ((signed char)options->GameFlags.MultiplayerGameFlags.RespawnTime >= 0)
+          respawnTime = options->GameFlags.MultiplayerGameFlags.RespawnTime;
+        options->GameFlags.MultiplayerGameFlags.Survivor = !target->PlayerRespawning.Allowed;
+        options->GameFlags.MultiplayerGameFlags.RespawnTime = target->PlayerRespawning.Allowed ? respawnTime : -1;
+      }
+      ++count;
+    }
+  }
+
+  return count;
+}
+
+//--------------------------------------------------------------------------
 int controllerControlCompleteMission(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -988,6 +1404,34 @@ int controllerControlSetMusicTrack(Moby* moby, struct ControllerTarget* target)
 }
 
 //--------------------------------------------------------------------------
+int controllerControlPlayDialog(Moby* moby, struct ControllerTarget* target)
+{
+  if (target->Dialog.Id <= 0) return 0;
+
+  if (target->Dialog.BypassHelpSettings) {
+    playDialog(target->Dialog.Id, 1);
+  } else {
+#if RAIDS
+    announcersBeforeDialog();
+#endif
+    dialogPlaySound(target->Dialog.Id, 1);
+  }
+  
+  DLOG(moby, "play dialog %x\n", target->Dialog.Id);
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int controllerControlVoiceboxStopAfterCurrentAudio(Moby* moby, struct ControllerTarget* target)
+{
+#if VOICEBOX
+  return voiceboxStopAfterCurrentAudio(target->Moby.Moby);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateChallenge(Moby* moby, struct ControllerTarget* target)
 {
 #if RAIDS
@@ -1033,6 +1477,87 @@ int controllerControlUpdateChallenge(Moby* moby, struct ControllerTarget* target
 }
 
 //--------------------------------------------------------------------------
+int controllerControlSetZoneDifficulty(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  if (!MapConfig.State) return 0;
+
+  int zoneIdx = target->Zone.ZoneIdx;
+  int difficulty = target->Zone.Difficulty;
+  if (zoneIdx < 0 || zoneIdx >= mapDifficultyZonesCount) return 0;
+  if (difficulty < 0 || difficulty >= RAIDS_DIFFICULTY_COUNT) return 0;
+  if (mapDifficultyZones[zoneIdx].Difficulty == difficulty) return 0;
+
+  mapDifficultyZones[zoneIdx].Difficulty = difficulty;
+  DLOG(moby, "set zone %d difficulty to %d\n", zoneIdx, difficulty);
+  return 1;
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerControlRewardBank(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  return rewardBankUpdate(target->RewardBank.Moby, target->RewardBank.Action,
+    target->RewardBank.Field, target->RewardBank.Amount);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerControlUpdateStat(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  s32 value = target->Stat.Value;
+  if (target->Stat.ValueSource > 0) {
+    int idx = target->Stat.ValueSource - 1;
+    if (idx >= CONTROLLER_MAX_CONDITIONS) return 0;
+    float source = ((struct ControllerPVar*)moby->PVar)->State.CounterValue[idx];
+    if (source != source || source < -2147483648.0f || source >= 2147483648.0f) return 0;
+    value = (s32)source;
+  }
+  return statsUpdate(target->Stat.StatIdx, target->Stat.Op, value);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerControlStartTask(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  return bankStartTask(target->Contract.RuleIdx);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
+int controllerControlUpdateContractCount(Moby* moby, struct ControllerTarget* target)
+{
+#if RAIDS
+  // use the literal value or read the counter on the host
+  float value = target->Contract.Value;
+  if (target->Contract.ValueSource == 1) {
+    Moby* counterMoby = target->Contract.CounterMoby;
+    if (!counterMoby || !counterMoby->PVar || mobyIsDestroyed(counterMoby) || counterMoby->OClass != COUNTER_MOBY_OCLASS)
+      return 0;
+
+    value = *(float*)counterMoby->PVar;
+  } else if (target->Contract.ValueSource != 0) {
+    return 0;
+  }
+
+  return bankUpdateContractCount(target->Contract.RuleIdx, target->Contract.Op, value);
+#else
+  return 0;
+#endif
+}
+
+//--------------------------------------------------------------------------
 int controllerControlUpdateCounter(Moby* moby, struct ControllerTarget* target)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
@@ -1067,22 +1592,33 @@ int controllerIterate(Moby* moby)
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   int changed = 0;
 
+  // use one timestamp for local targets and the iteration event
+  if (controllerAmIOwner(moby))
+    pvars->State.RemoteIterationTime = gameGetTime();
+
   for (i = 0; i < CONTROLLER_MAX_TARGETS; ++i) {
 #if RAIDS
     if (MapConfig.State && (pvars->Targets[i].DifficultyMask & (1 << MapConfig.State->DifficultyStars)) == 0) continue;
 #endif
 
     switch (pvars->Targets[i].TargetUpdateType) {
+      case CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION: changed += controllerCustomTarget(moby, i); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE: changed += controllerControlMobyState(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ANIMATION: changed += controllerControlMobyAnimation(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ENABLED: changed += controllerControlMobyEnabled(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOVE_CUBOID: changed += controllerControlCuboidMove(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET: changed += controllerControlNPCTarget(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET_TO_TRIGGERED: changed += controllerControlNPCTargetTriggered(moby, &pvars->Targets[i]); break;
+#if RAIDS
+      case CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE: changed += npcSetActiveDialogSequence(pvars->Targets[i].Moby.Moby, pvars->Targets[i].Moby.TargetSequenceMoby); break;
+#endif
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_AMMO: changed += controllerControlGivePlayerAmmo(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_GIVE_PLAYER_HEALTH: changed += controllerControlGivePlayerHealth(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_RESPAWN: changed += controllerControlRespawnPlayer(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_TELEPORT_PLAYER: changed += controllerControlTeleportPlayer(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_SET_PLAYER_RESPAWNING_ALLOWED: changed += controllerControlSetPlayerRespawningAllowed(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_COMPLETE_MISSION: changed += controllerControlCompleteMission(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_FAIL_MISSION: changed += controllerControlFailMission(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_SET_CHECKPOINT: changed += controllerControlMobySetCheckpoint(moby, &pvars->Targets[i]); break;
@@ -1090,7 +1626,14 @@ int controllerIterate(Moby* moby)
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_REFILL_AMMO_COST_MULTIPLIER: changed += controllerControlSetRefillAmmoCostMultiplier(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_SET_MUSIC_TRACK: changed += controllerControlSetMusicTrack(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CHALLENGE: changed += controllerControlUpdateChallenge(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_START_TASK: changed += controllerControlStartTask(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT: changed += controllerControlUpdateContractCount(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT: changed += controllerControlUpdateStat(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_REWARD_BANK: changed += controllerControlRewardBank(moby, &pvars->Targets[i]); break;
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER: changed += controllerControlUpdateCounter(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_SET_ZONE_DIFFICULTY: changed += controllerControlSetZoneDifficulty(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_PLAY_DIALOG: changed += controllerControlPlayDialog(moby, &pvars->Targets[i]); break;
+      case CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO: changed += controllerControlVoiceboxStopAfterCurrentAudio(moby, &pvars->Targets[i]); break;
     }
   }
   
@@ -1148,7 +1691,7 @@ void controllerBroadcastIterate(Moby* moby)
 {
   struct ControllerPVar* pvars = (struct ControllerPVar*)moby->PVar;
   u32 triggeredByUid = guberGetUID(pvars->State.TriggeredByMoby);
-  int time = gameGetTime();
+  int time = pvars->State.RemoteIterationTime;
 
   if (pvars->NoSync) {
     return;
@@ -1164,8 +1707,11 @@ void controllerBroadcastIterate(Moby* moby)
     int i;
     int mask = 0;
     for (i = 0; i < CONTROLLER_MAX_TARGETS; ++i) {
-      if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER) {
-        int idx = pvars->Targets[i].Counter.CounterValueIdx;
+      if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER
+          || pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT) {
+        int idx = (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT
+          ? pvars->Targets[i].Stat.ValueSource : pvars->Targets[i].Counter.CounterValueIdx) - 1;
+        if (idx < 0 || idx >= CONTROLLER_MAX_CONDITIONS) continue;
         int bit = 1 << idx;
         if (mask & bit) continue;
 
@@ -1201,8 +1747,8 @@ void controllerUpdate(Moby* moby)
   if (!controllerAmIOwner(moby)) return;
 #if RAIDS
   // unsure if this is still necessary
-  if (!missionIsActive() && !isOnHubWorld()) return;
-  if (missionIsFailed()) return;
+  // if (!missionIsActive() && !isOnHubWorld()) return;
+  // if (missionIsFailed()) return;
 #endif
   if (moby->State == CONTROLLER_STATE_DEACTIVATED) return;
   if (moby->State == CONTROLLER_STATE_COMPLETED) return;
@@ -1259,20 +1805,50 @@ void controllerOnGuberCreated(Moby* moby)
     DLOG(moby, "controller TargetUpdateType %d\n", pvars->Targets[i].TargetUpdateType);
     switch (pvars->Targets[i].TargetUpdateType)
     {
+      case CONTROLLER_TARGET_UPDATE_TYPE_CUSTOM_FUNCTION:
+      {
+        pvars->Targets[i].Custom.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Custom.Moby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_NPC_DIALOG_SEQUENCE:
+      {
+        pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
+        pvars->Targets[i].Moby.TargetSequenceMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.TargetSequenceMoby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_FROM_COUNTER:
+      {
+        pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
+        pvars->Targets[i].Moby.CounterMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.CounterMoby);
+        break;
+      }
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET:
       case CONTROLLER_TARGET_UPDATE_TYPE_NPC_CONTROLLER_TARGET_TO_TRIGGERED:
       {
         pvars->Targets[i].Moby.NPCTargetMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.NPCTargetMoby);
         DLOG(moby, "controller %08X found npc target %d %08X\n", (u32)moby, i, (u32)pvars->Targets[i].Moby.NPCTargetMoby);
+        // fall through to resolve the npc controller
       }
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ANIMATION:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_ENABLED:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_STATE_ADDITIVE:
       case CONTROLLER_TARGET_UPDATE_TYPE_MOBY_SET_CHECKPOINT:
+      case CONTROLLER_TARGET_UPDATE_TYPE_VOICEBOX_STOP_AFTER_CURRENT_AUDIO:
       {
         pvars->Targets[i].Moby.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Moby.Moby);
         DLOG(moby, "controller %08X found moby target %d %08X\n", (u32)moby, i, (u32)pvars->Targets[i].Moby.Moby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_CONTRACT_COUNT:
+      {
+        if (pvars->Targets[i].Contract.ValueSource == 1)
+          pvars->Targets[i].Contract.CounterMoby = mobyGetFromIdxOrNull((int)pvars->Targets[i].Contract.CounterMoby);
+        break;
+      }
+      case CONTROLLER_TARGET_UPDATE_TYPE_REWARD_BANK:
+      {
+        pvars->Targets[i].RewardBank.Moby = mobyGetFromIdxOrNull((int)pvars->Targets[i].RewardBank.Moby);
         break;
       }
       case CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER:
@@ -1286,6 +1862,9 @@ void controllerOnGuberCreated(Moby* moby)
   }
 
   for (i = 0; i < CONTROLLER_MAX_CONDITIONS; ++i) {
+    if (pvars->Conditions[i].ConditionType == CONTROLLER_CONDITION_TYPE_NPC_TARGET_MOBY) {
+      pvars->Conditions[i].NPCTargetMoby.TargetMoby = mobyGetFromIdxOrNull((int)pvars->Conditions[i].NPCTargetMoby.TargetMoby);
+    }
     pvars->Conditions[i].Moby = mobyGetFromIdxOrNull((int)pvars->Conditions[i].Moby);
     pvars->Conditions[i].MobyUID = -1;
     if (pvars->Conditions[i].Moby) {
@@ -1328,8 +1907,11 @@ int controllerHandleEvent_Iterate(Moby* moby, GuberEvent* event)
   int i;
   int mask = 0;
   for (i = 0; i < CONTROLLER_MAX_TARGETS; ++i) {
-    if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER) {
-      int idx = pvars->Targets[i].Counter.CounterValueIdx;
+    if (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_COUNTER
+        || pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT) {
+      int idx = (pvars->Targets[i].TargetUpdateType == CONTROLLER_TARGET_UPDATE_TYPE_UPDATE_STAT
+        ? pvars->Targets[i].Stat.ValueSource : pvars->Targets[i].Counter.CounterValueIdx) - 1;
+      if (idx < 0 || idx >= CONTROLLER_MAX_CONDITIONS) continue;
       int bit = 1 << idx;
       if (mask & bit) continue;
 
@@ -1398,6 +1980,7 @@ void controllerStart(void)
   for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
 
     Player* player = playerGetFromIndex(i);
+    controllerPlayerStateLast[i] = playerIsValid(player) ? player->PlayerState : -1;
     if (!playerIsValid(player)) continue;
     
 #if RAIDS
@@ -1413,6 +1996,7 @@ void controllerStart(void)
 //--------------------------------------------------------------------------
 void controllerInit(void)
 {
+  memset(controllerPlayerStateLast, 0xFF, sizeof(controllerPlayerStateLast));
 #if RAIDS
   memset(playerKillsLast, 0, sizeof(playerKillsLast));
 #endif

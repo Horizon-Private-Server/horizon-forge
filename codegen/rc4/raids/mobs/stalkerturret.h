@@ -6,7 +6,6 @@
 #define STALKERTURRET_RENDER_COST                    (85)
 
 #define STALKERTURRET_TURN_RADIANS_PER_SEC           (15 * MATH_DEG2RAD)
-#define STALKERTURRET_TURN_PREDICT_FACTOR_PER_STAR   (1.0)
 
 #define STALKERTURRET_ACTION_COOLDOWN_TICKS					(30)
 
@@ -29,11 +28,18 @@ enum StalkerTurretParameters
   STALKERTURRET_PARAM_FIRE_SHOT_DELAY = 5,
   STALKERTURRET_PARAM_FIRE_LOCK_ANGLE = 6,
   STALKERTURRET_PARAM_FIRE_MAX_DISTANCE = 7,
+  STALKERTURRET_PARAM_FIRE_TURN_PREDICT_FACTOR = 8,
 };
 
 enum StalkerTurretAnimId
 {
 	STALKERTURRET_ANIM_0
+};
+
+enum StalkerTurretSoundId
+{
+  // no hit sound selected for the custom turret yet
+  STALKERTURRET_SOUND_GET_HIT = -1,
 };
 
 // enum StalkerTurretBangles {

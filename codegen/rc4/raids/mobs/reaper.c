@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -11,9 +12,10 @@
 #include "mobs/mob.h"
 #include "pathfind.h"
 #include "maputils.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "shared.h"
 #include "utils.h"
+#include "common.h"
 
 void reaperResetActionCooldownTicks(Moby *moby, enum ReaperAttackActions action);
 int reaperGetActionReady(Moby *moby, enum ReaperAttackActions action);
@@ -45,6 +47,7 @@ int reaperCreate(struct MobCreateArgs* args);
 int reaperIsIdling(struct MobPVar* pvars);
 
 struct MobVTable ReaperVTable = {
+  .Create = &reaperCreate,
   .PreUpdate = &reaperPreUpdate,
   .PostUpdate = &reaperPostUpdate,
   .PostDraw = &reaperPostDraw,
@@ -99,10 +102,23 @@ void reaperPreUpdate(Moby *moby)
 }
 
 //--------------------------------------------------------------------------
+void reaperUpdateScale(Moby* moby, int initial)
+{
+	if (!moby || !moby->PVar) return;
+
+	struct MobPVar* pvars = moby->PVar;
+	float scale = mobGetScaleMultiplier(moby);
+	mobUpdateScale(moby, 0.256339 * scale, initial);
+	pvars->TargetVars.targetHeight = 0.75 + (scale * 0.25);
+}
+
+//--------------------------------------------------------------------------
 void reaperPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
 		return;
+
+	reaperUpdateScale(moby, 0);
 
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	float scale = mobGetScaleMultiplier(moby);
@@ -161,17 +177,15 @@ void reaperOnSpawn(Moby *moby, VECTOR position, float yaw, u32 spawnFromUID, cha
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	memset(pvars->AdditionalMobVarsPtr, 0, sizeof(ReaperMobVars_t));
-	float scale = mobGetScaleMultiplier(moby);
 
 	// set scale
-	moby->Scale = 0.256339 * scale;
+	reaperUpdateScale(moby, 1);
 
 	// colors by mob type
 	moby->GlowRGBA = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].GlowColor;
 	moby->PrimaryColor = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BaseColor;
 
 	// targeting
-	pvars->TargetVars.targetHeight = 0.75 + (scale * 0.25);
 	pvars->MobVars.BlipType = MapConfig.MobSpawnParams[pvars->MobVars.SpawnParamsIdx].BlipType;
 
 #if MOB_DAMAGETYPES
@@ -197,7 +211,13 @@ void reaperOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource sour
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, REAPER_BANGLE_LIVE);
+}
+
+//--------------------------------------------------------------------------
+void reaperPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, REAPER_SOUND_GETHIT, -1);
 }
 
 //--------------------------------------------------------------------------
@@ -207,6 +227,9 @@ void reaperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   ReaperMobVars_t* reaperVars = (ReaperMobVars_t*)pvars->AdditionalMobVarsPtr;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    reaperPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != REAPER_ACTION_FLINCH 
             && pvars->MobVars.Action != REAPER_ACTION_BIG_FLINCH
@@ -258,8 +281,8 @@ void reaperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, REAPER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, REAPER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, REAPER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, REAPER_ACTION_FLINCH);
@@ -411,14 +434,14 @@ int reaperGetPreferredAction(Moby *moby, int *delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
     
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return REAPER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (reaperIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (reaperIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return REAPER_ACTION_IDLE;
   }
 	
@@ -600,7 +623,9 @@ case REAPER_ACTION_AGGRO:
 		}
 		case REAPER_ACTION_IDLE:
 		{
-			mobTransAnim(moby, REAPER_ANIM_IDLE, 0);
+      const int idleAnims[] = { REAPER_ANIM_HOLD_HANDS_LOOK_RIGHT };
+      int animId = mobGetIdleAnim(moby, moby->AnimSeqId, pvars->MobVars.AnimationLooped, REAPER_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
+      mobTransAnim(moby, animId, 0);
       mobStand(moby);
 			break;
 		}
@@ -621,8 +646,7 @@ case REAPER_ACTION_AGGRO:
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -643,6 +667,7 @@ case REAPER_ACTION_AGGRO:
 			}
 		case REAPER_ACTION_LOOK_AT_TARGET:
     {
+      mobTransAnim(moby, REAPER_ANIM_IDLE, 0);
       mobStand(moby);
       if (target)
         mobTurnTowards(moby, target->Position, turnSpeed);
@@ -690,7 +715,7 @@ case REAPER_ACTION_AGGRO:
     {
       mobTransAnim(moby, REAPER_ANIM_FALL_AND_DIE, 0);
       if (moby->AnimSeqId == REAPER_ANIM_FALL_AND_DIE && pvars->MobVars.AnimationLooped) {
-        pvars->MobVars.Destroy = 1;
+        pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
       }
 
       mobStand(moby);
@@ -744,6 +769,15 @@ void reaperForceLocalAction(Moby *moby, int action)
 	// to
 	switch (action)
 	{
+    case REAPER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (reaperIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, REAPER_ANIM_IDLE, REAPER_ANIM_HOLD_HANDS_LOOK_RIGHT);
+        mobTransAnim(moby, animId, 0);
+      }
+      break;
+    }
 	case REAPER_ACTION_SPAWN:
 	{
 		// disable collision

@@ -13,6 +13,7 @@
 typedef int (*CanSelectIndex_func)(void* userdata, int index);
 
 void mapInstallMobyFunctions(MobyFunctions* mobyFunctions);
+void mobyApplyTransformationToAttachedPlayers(Moby* moby, MATRIX mWorldBeforeTransformation);
 Moby * spawnExplosion(VECTOR position, float size, u32 color);
 Moby * spawnExplosionDamage(VECTOR position, float size, u32 color, Moby* damager, float damage, u32 damageFlags);
 void damageRadius(Moby* moby, VECTOR position, u32 damageFlags, float damage, float damageRadius);
@@ -39,7 +40,11 @@ Moby* playerGetTargetMoby(Player* player);
 
 void draw3DMarker(VECTOR position, float scale, u32 color, char* str);
 
-void playDialog(short dialogId, int force);
+int playDialog(short dialogId, int force);
+int dialogGetPlaybackHandle(void);
+int dialogIsPlaying(int handle);
+int dialogIsBusy(void);
+int dialogStop(int handle, float fade);
 
 void transformToSplitscreenPixelCoordinates(int localPlayerIndex, float *x, float *y);
 

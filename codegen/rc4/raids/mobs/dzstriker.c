@@ -1,4 +1,5 @@
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
@@ -10,8 +11,9 @@
 #include "game.h"
 #include "mobs/mob.h"
 #include "pathfind.h"
-#include "spawner.h"
+#include "mobys/spawner.h"
 #include "utils.h"
+#include "common.h"
 #include "shared.h"
 
 void dzstrikerPreUpdate(Moby* moby);
@@ -46,6 +48,7 @@ int dzstrikerIsSniper(Moby* moby);
 int dzstrikerTorsoOnSpawn(Moby* mobMoby, Moby* torsoMoby);
 
 struct MobVTable DZStrikerVTable = {
+  .Create = &dzstrikerCreate,
   .PreUpdate = &dzstrikerPreUpdate,
   .PostUpdate = &dzstrikerPostUpdate,
   .PostDraw = &dzstrikerPostDraw,
@@ -140,16 +143,34 @@ void dzstrikerPreUpdate(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+void dzstrikerUpdateScale(Moby* moby, int initial)
+{
+  if (!moby || !moby->PVar) return;
+
+  struct MobPVar* pvars = moby->PVar;
+  float scale = mobGetScaleMultiplier(moby);
+  mobUpdateScale(moby, 0.256339 * scale, initial);
+
+  MATRIX hips;
+  mobyUpdateTransform(moby);
+  mobyGetJointMatrix(moby, DZSTRIKER_LEGS_SUBSKELETON_JOINT_HIPS, hips);
+  pvars->TargetVars.targetHeight = hips[14] - moby->Position[2];
+}
+
+//--------------------------------------------------------------------------
 void dzstrikerPostUpdate(Moby* moby)
 {
   if (!moby || !moby->PVar)
     return;
+
+  dzstrikerUpdateScale(moby, 0);
     
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   float scale = pvars->MobVars.Config.Scale;
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
   Moby* torsoMoby = dzstrikerVars->TorsoMoby;
   if (!torsoMoby) return;
+  torsoMoby->Scale = moby->Scale;
 
   // apply omega mod FX to color
   if (pvars->MobVars.AcidEffectActiveTicks > 0) {
@@ -228,8 +249,7 @@ void dzstrikerOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, 
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
 
   // set scale
-  float scale = pvars->MobVars.Config.Scale;
-  moby->Scale = 0.256339 * scale;
+  dzstrikerUpdateScale(moby, 1);
 
   // colors by mob type
 	moby->GlowRGBA = mobGetSpawnParams(moby)->GlowColor;
@@ -238,12 +258,6 @@ void dzstrikerOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, 
   // set hold position to start position
   vector_copy(dzstrikerVars->HoldPosition, moby->Position);
 
-  // targeting
-  MATRIX m;
-  mobyUpdateTransform(moby);
-  mobyGetJointMatrix(moby, DZSTRIKER_LEGS_SUBSKELETON_JOINT_HIPS, m);
-	pvars->TargetVars.targetHeight = (m[14] - moby->Position[2]);
-  
 #if MOB_DAMAGETYPES
   pvars->TargetVars.damageTypes = MOB_DAMAGETYPES;
 #endif
@@ -257,7 +271,7 @@ void dzstrikerOnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, 
   // create torso
   Moby* torsoMoby = dzstrikerVars->TorsoMoby = mobySpawn(MOBY_ID_DZ_STRIKER_TORSO_RED, sizeof(DZStrikerTorsoPVar_t));
   if (!torsoMoby) {
-    pvars->MobVars.Destroy = 2;
+    pvars->MobVars.Destroy = MOB_DESTROY_UNCREDITED;
     return;
   }
 
@@ -279,14 +293,20 @@ void dzstrikerOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
   // spawn corn
-  mobBlowCorn(moby, moby->Bangles);
+  mobBlowCornOnDeath(moby, DZSTRIKER_LEGS_BANGLE_LIVE);
 
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
   if (dzstrikerVars->TorsoMoby && !mobyIsDestroyed(dzstrikerVars->TorsoMoby)) {
-    mobBlowCorn(dzstrikerVars->TorsoMoby, dzstrikerVars->TorsoMoby->Bangles);
+    mobBlowCornOnDeath(dzstrikerVars->TorsoMoby, DZSTRIKER_TORSO_BANGLE_LIVE);
     mobyDestroy(dzstrikerVars->TorsoMoby);
     dzstrikerVars->TorsoMoby = NULL;
   }
+}
+
+//--------------------------------------------------------------------------
+void dzstrikerPlayHitSound(Moby* moby)
+{
+  mobPlayHitSound(moby, DZSTRIKER_LEGS_SOUND_GET_HIT, -1);
 }
 
 //--------------------------------------------------------------------------
@@ -295,6 +315,9 @@ void dzstrikerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 	float damage = e->DamageQuarters / 4.0;
   float newHp = pvars->MobVars.Health - damage;
+
+  if (damage > 0 && newHp > 0)
+    dzstrikerPlayHitSound(moby);
 
 	int canFlinch = pvars->MobVars.Action != DZSTRIKER_ACTION_FLINCH 
             && pvars->MobVars.Action != DZSTRIKER_ACTION_BIG_FLINCH
@@ -335,8 +358,8 @@ void dzstrikerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
         mobSetAction(moby, DZSTRIKER_ACTION_BIG_FLINCH);
       } else if (isShock) {
         mobSetAction(moby, DZSTRIKER_ACTION_FLINCH);
-      } else if (randRange(0, 1) < probability) {
-        if (randRange(0, 1) < powerFactor) {
+      } else if (rollChance(probability)) {
+        if (rollChance(powerFactor)) {
           mobSetAction(moby, DZSTRIKER_ACTION_BIG_FLINCH);
         } else {
           mobSetAction(moby, DZSTRIKER_ACTION_FLINCH);
@@ -500,14 +523,14 @@ int dzstrikerGetPreferredAction(Moby* moby, int * delayTicks)
     float distSqr = vector_sqrmag(t);
     float radius = 1 + pvars->MobVars.Config.CollRadius; //pvars->MobVars.Config.AttackRadius;
 
-    // idle if near target or randomly
-    if (distSqr < (radius*radius) || rand(10007) == 0) {
+    // idle if near target or ready for a roaming pause
+    if (distSqr < (radius*radius) || mobShouldStopRoaming(pvars->MobVars.CurrentActionForTicks)) {
       return DZSTRIKER_ACTION_IDLE;
     }
   }
 
   // idle for 3 seconds
-  if (dzstrikerIsIdling(pvars) && pvars->MobVars.CurrentActionForTicks < TPS*3) {
+  if (dzstrikerIsIdling(pvars) && pvars->MobVars.IdleTicks < TPS*3) {
     return DZSTRIKER_ACTION_IDLE;
   }
 	
@@ -639,7 +662,8 @@ Moby* dzstrikerFireShot(Moby* moby, Moby* target)
   if (shotMoby) {
     ((void (*)(Moby*, int))0x0045d758)(shotMoby, 0); // shot type
     ((void (*)(Moby*, int))0x0045d788)(shotMoby, TEAM_RED); // shot color
-    ((void (*)(Moby*, int))0x0045d7A8)(shotMoby, 1); // hit flag
+    // suppress flinch without granting post-hit invulnerability
+    ((void (*)(Moby*, int))0x0045d7A8)(shotMoby, 1 | 0x200);
     ((void (*)(Moby*, int))0x0045d798)(shotMoby, 2*TPS + (int)(pvars->MobVars.Config.VisionRange)); // shot life (ticks)
     shotMoby->PParent = moby;
   }
@@ -774,9 +798,8 @@ void dzstrikerDoAction(Moby* moby)
 		}
 		case DZSTRIKER_ACTION_IDLE:
 		{
-      int torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE;
-      if (rand(1000) == 1) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_SPIN_GUN;
-      else if (rand(1000) == 1) torsoIdleAnimId = DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT;
+      const int idleAnims[] = { DZSTRIKER_TORSO_ANIM_IDLE_SPIN_GUN, DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT };
+      int torsoIdleAnimId = mobGetIdleAnim(moby, torsoMoby->AnimSeqId, dzstrikerVars->TorsoAnimationLooped, DZSTRIKER_TORSO_ANIM_IDLE, idleAnims, COUNT_OF(idleAnims));
 
       dzstrikerTransAnim(moby, DZSTRIKER_LEGS_ANIM_IDLE, torsoIdleAnimId, 0);
       dzstrikerStand(moby);
@@ -798,8 +821,7 @@ void dzstrikerDoAction(Moby* moby)
           // check if we're near last jump pos
           // if so increment StuckJumpCount
           if (pvars->MobVars.MoveVars.IsStuck) {
-            if (pvars->MobVars.MoveVars.StuckJumpCount < 255)
-              pvars->MobVars.MoveVars.StuckJumpCount++;
+            pvars->MobVars.MoveVars.StuckJumpCount = safeAddU8(pvars->MobVars.MoveVars.StuckJumpCount, 1);
           }
 
           // use delta height between target as base of jump speed
@@ -1001,6 +1023,15 @@ void dzstrikerForceLocalAction(Moby* moby, int action)
 	// to
 	switch (action)
 	{
+    case DZSTRIKER_ACTION_IDLE:
+    {
+      pvars->MobVars.IdleTicks = 0;
+      if (dzstrikerIsRoaming(pvars)) {
+        int animId = mobGetRoamIdleAnim(moby, DZSTRIKER_TORSO_ANIM_IDLE, DZSTRIKER_TORSO_ANIM_IDLE_LOOK_LEFT_RIGHT);
+        dzstrikerTransAnim(moby, DZSTRIKER_LEGS_ANIM_IDLE, animId, 0);
+      }
+      break;
+    }
 		case DZSTRIKER_ACTION_SPAWN:
 		{
 			// disable collision
@@ -1030,7 +1061,7 @@ void dzstrikerForceLocalAction(Moby* moby, int action)
 		}
 		case DZSTRIKER_ACTION_DIE:
 		{
-      pvars->MobVars.Destroy = 1;
+      pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
 			break;
 		}
 		case DZSTRIKER_ACTION_AIM:

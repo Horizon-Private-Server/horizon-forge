@@ -5,14 +5,17 @@
 #include <libdl/vehicle.h>
 #include "game.h"
 #include "interop.h"
-#include "skills.h"
+#include "snack.h"
+#include "classes/skills.h"
 #include "shared.h"
-#include "ammodrop.h"
+#include "mobys/ammodrop.h"
 #include "utils.h"
-#include "spawner.h"
-#include "badges.h"
-#include "powerups.h"
+#include "mobys/spawner.h"
+#include "menus/contracts.h"
+#include "classes/powerups.h"
 #include "mobs/mob.h"
+#include "mobys/bolts.h"
+#include "ambience/announcers.h"
 
 #define WEAPON_MOD_LIGHTFOOT_FACTOR (0.25)
 
@@ -27,6 +30,12 @@ void mapDrawHud(void)
     MapConfig.Functions.ModeDrawHudFunc();
     
   mapDrawZoneOverlay();
+}
+
+//--------------------------------------------------------------------------
+void mapOnTrackerDrawHud(float x, float y)
+{
+  contractsDrawHud(x, y);
 }
 
 //--------------------------------------------------------------------------
@@ -54,8 +63,8 @@ int mapCreateMob(struct MobCreateArgs* args)
   }
 
   struct MobSpawnParams* spawnParams = &MapConfig.MobSpawnParams[args->SpawnParamsIdx];
-  if (spawnParams->MobCreate)
-    return spawnParams->MobCreate(args);
+  if (spawnParams->MobVTable && spawnParams->MobVTable->Create)
+    return spawnParams->MobVTable->Create(args);
 
   DPRINTF("unhandled create spawnParamsIdx %d\n", args->SpawnParamsIdx);
   return 0;
@@ -92,12 +101,9 @@ void mapOnMobKilled(Moby* moby, int killedByPlayerId, enum MobDamageSource sourc
       && spawnParamsIdx >= 0 && spawnParamsIdx < MAX_MOB_SPAWN_PARAMS)
     ++MapConfig.MapData->AllKills[killedByPlayerId][source-1][spawnParamsIdx];
 
-  if (moby->PParent && moby->PParent->OClass == SPAWNER_OCLASS) {
-    spawnerOnChildMobKilled(moby->PParent, moby, pvars->MobVars.Userdata, killedByPlayerId, source);
-  }
-
   ammodropOnMobKilled(moby, killedByPlayerId);
   skillsOnMobKilled(moby, killedByPlayerId);
+  announcersOnMobKilled(killedByPlayerId, source);
 
   if (killedByPlayerId >= 0 && killedByPlayerId < GAME_MAX_PLAYERS) {
     Player* killedByPlayer = playerGetAll()[killedByPlayerId];
@@ -105,8 +111,8 @@ void mapOnMobKilled(Moby* moby, int killedByPlayerId, enum MobDamageSource sourc
     int modStrength = bankGetEquippedWeaponModRarity(killedByPlayerId, weaponId, RAIDS_WEAPON_MOD_WILL_O_WISP) + 1;
     if (killedByPlayer && modStrength > 0) {
       u32 damageFlags = mobAmIOwner(moby) ? 0x00081801 : 0;
-      float radius = modStrength * BADGES_EXPLODINGENEMIES_RADIUS_MULT;
-      float damage = pvars->MobVars.LastHitByDamage * modStrength * BADGES_EXPLODINGENEMIES_DAMAGE_MULT;
+      float radius = modStrength * WILL_O_WISP_RADIUS_MULT;
+      float damage = pvars->MobVars.LastHitByDamage * modStrength * WILL_O_WISP_DAMAGE_MULT;
       spawnExplosionDamage(moby->Position, radius, 0x800000C0, killedByPlayer->PlayerMoby, damage, damageFlags);
     }
   }
@@ -126,13 +132,13 @@ void mapOnMobDestroyed(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void mapOnMobSpawned(Moby* moby)
+void mapOnMobSpawned(Moby* moby, int spawnFromUID, int fromThisClient)
 {
   if (!moby || !moby->PVar) return;
 
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   if (moby->PParent && moby->PParent->OClass == SPAWNER_OCLASS) {
-    spawnerOnChildMobSpawned(moby->PParent, moby, pvars->MobVars.Userdata);
+    spawnerOnChildMobSpawned(moby->PParent, moby, pvars->MobVars.Userdata, fromThisClient);
   }
 }
 
@@ -162,6 +168,7 @@ void mapOnPlayerUpdate(Player* player)
 void mapOnPlayerDied(Player* player)
 {
   skillsResetPlayer(player);
+  announcersOnPlayerDied(player);
 }
 
 //--------------------------------------------------------------------------
@@ -215,6 +222,11 @@ void interopInit(void)
   MapConfig.Functions.FinalizePlayerDamageFunc = &mapFinalizePlayerDamage;
   MapConfig.Functions.MobAfterDamageFunc = &mapMobAfterDamage;
   MapConfig.Functions.MobBlowCornFunc = &mobBlowCorn;
+  MapConfig.Functions.OnTrackerDrawHudFunc = &mapOnTrackerDrawHud;
+  MapConfig.Functions.SpawnBoltRewardFunc = &boltsSpawnReward;
+  MapConfig.Functions.PayoutBoltRewardsForWorldHopFunc = &boltsPayoutForWorldHop;
+  MapConfig.Functions.OnPlayerDamagedFunc = NULL;
+  MapConfig.Functions.PushSnackFunc = &snackPush;
 }
 
 //--------------------------------------------------------------------------

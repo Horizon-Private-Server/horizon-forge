@@ -786,7 +786,7 @@ void cgmRoundsDrawStatus(void)
 
 	char buf[32];
 	snprintf(buf, sizeof(buf), "Round %d", cgmRoundsState.RoundNumber);
-	gfxHelperDrawText(15, SCREEN_HEIGHT - 15, 0, 0, 0.8, 0x80FFFFFF, buf, -1, TEXT_ALIGN_BOTTOMLEFT, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawText(15, SCREEN_HEIGHT - 15, 0, 0, 0.8, 0x80FFFFFF, buf, -1, TEXT_ALIGN_BOTTOMLEFT);
 }
 
 //--------------------------------------------------------------------------
@@ -1112,12 +1112,12 @@ void cgmRoundsDrawPostRound(void)
 
 	char buf[48];
 	int won = cgmRoundsDidLocalPlayerWinLastRound();
-	gfxHelperDrawText(SCREEN_WIDTH / 2, (SCREEN_HEIGHT / 2) - 98, 0, 0, 2.0, won ? 0x8000FF00 : 0x800000FF, won ? "ROUND WIN" : "ROUND LOSS", -1, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawText(SCREEN_WIDTH / 2, (SCREEN_HEIGHT / 2) - 98, 0, 0, 2.0, won ? 0x8000FF00 : 0x800000FF, won ? "ROUND WIN" : "ROUND LOSS", -1, TEXT_ALIGN_MIDDLECENTER);
 
 	snprintf(buf, sizeof(buf), "Round %d Results", cgmRoundsState.RoundNumber);
-	gfxHelperDrawText(SCREEN_WIDTH / 2, (SCREEN_HEIGHT / 2) - 70, 0, 0, 0.8, 0x80FFFFFF, buf, -1, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
+	gfxHelperDrawText(SCREEN_WIDTH / 2, (SCREEN_HEIGHT / 2) - 70, 0, 0, 0.8, 0x80FFFFFF, buf, -1, TEXT_ALIGN_MIDDLECENTER);
 	if (cgmRoundsFormatPostRoundScoreTarget(buf, sizeof(buf)))
-		gfxHelperDrawText(SCREEN_WIDTH / 2, (SCREEN_HEIGHT / 2) - 56, 0, 0, 0.65, 0x80FFFFFF, buf, -1, TEXT_ALIGN_MIDDLECENTER, COMMON_DZO_DRAW_NORMAL);
+		gfxHelperDrawText(SCREEN_WIDTH / 2, (SCREEN_HEIGHT / 2) - 56, 0, 0, 0.65, 0x80FFFFFF, buf, -1, TEXT_ALIGN_MIDDLECENTER);
 
 	cgmRoundsDrawPostRoundScoreboard();
 }

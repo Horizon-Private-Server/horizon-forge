@@ -15,6 +15,16 @@ public static class OcclusionBaker
     [MenuItem("Forge/Tools/Occlusion/Bake Occlusion")]
     public static void BakeOcclusion()
     {
+        BakeOcclusion(null);
+    }
+
+    public static void BakeOctant(Vector3 octant)
+    {
+        BakeOcclusion(octant);
+    }
+
+    private static void BakeOcclusion(Vector3? targetOctant)
+    {
         ComputeBuffer parsedIdsBuffer = null;
 
         var bakeSettings = GameObject.FindObjectOfType<OcclusionBakeSettings>();
@@ -25,6 +35,29 @@ public static class OcclusionBaker
         //var clipPixelCount = (int)Math.Max(bakeSettings.ClipPixelCount, bakeSettings.ClipPercent * renderResolution * renderResolution);
         var octants = UnityHelper.GetAllOctants(useCache: false);
         var mapConfig = GameObject.FindObjectOfType<MapConfig>();
+
+        if (!mapConfig)
+        {
+            EditorUtility.DisplayDialog("Occlusion Builder", "No MapConfig found in the scene!", "Ok");
+            return;
+        }
+
+        if (targetOctant.HasValue && !octants.Contains(targetOctant.Value))
+        {
+            EditorUtility.DisplayDialog("Occlusion Builder", "The viewer is outside the defined occlusion octants.", "Ok");
+            return;
+        }
+
+        // Neighbors contribute feathered visibility to the target. Only the target is saved.
+        if (targetOctant.HasValue)
+        {
+            var target = targetOctant.Value;
+            var radius = bakeSettings.FeatherOctantRadius * 4f;
+            octants = octants.Where(x => Mathf.Abs(x.x - target.x) <= radius
+                && Mathf.Abs(x.y - target.y) <= radius
+                && Mathf.Abs(x.z - target.z) <= radius).ToList();
+        }
+        
         var graph = GameObject.FindObjectOfType<OcclusionGraph>();
         var db = mapConfig.GetOcclusionDatabase();
 
@@ -101,7 +134,8 @@ public static class OcclusionBaker
             var occlusionDataIds = occlusionDatas.Select(x => x.UniqueOcclusionId).ToArray();
             var newOcclusionOctantsById = occlusionDataIds.ToDictionary(x => x, x => new Dictionary<Vector3, bool>(octants.Count * 3 * 3));
             var maxOcclusionId = 256 * 256 * 3;
-            var existingOctants = octants.ToDictionary(x => x, x => false);
+            var existingOctants = (targetOctant.HasValue ? new List<Vector3> { targetOctant.Value } : octants)
+                .ToDictionary(x => x, x => false);
             var colorInc = new Color32();
             var allOctantsInNeighborhood = new Vector3?[(int)Mathf.Pow((bakeSettings.FeatherOctantRadius * 2 + 1), 3)];
             Vector3[] renderPoints = new Vector3[9];
@@ -132,6 +166,7 @@ public static class OcclusionBaker
             }
 
             int oi = 0;
+            bool cancelled = false;
             var sw = Stopwatch.StartNew();
             var cache = new Dictionary<string, List<int>>();
             foreach (var octant in octants)
@@ -227,21 +262,38 @@ public static class OcclusionBaker
 
                 if (EditorUtility.DisplayCancelableProgressBar("Computing Occlusion", $"{oi} / {octants.Count}... [{lastOctantsPerMs:.02} ms/octant]", (float)oi / octants.Count))
                 {
+                    cancelled = true;
                     break;
                 }
-            }
-
-            foreach (var occlusionData in occlusionDatas)
-            {
-                if (newOcclusionOctantsById.TryGetValue(occlusionData.UniqueOcclusionId, out var newOctants))
-                    db.SetOctants(occlusionData, newOctants.Select(x => x.Key).ToArray());
-                else
-                    db.SetOctants(occlusionData, new Vector3[0]);
             }
 
             foreach (var occlusionData in allOcclusionDatas)
             {
                 occlusionData.OnPostBake();
+            }
+
+            if (cancelled && targetOctant.HasValue)
+                return;
+
+            foreach (var occlusionData in occlusionDatas)
+            {
+                newOcclusionOctantsById.TryGetValue(occlusionData.UniqueOcclusionId, out var newOctants);
+                if (targetOctant.HasValue)
+                {
+                    var target = targetOctant.Value;
+                    var previousOctants = db.Get(occlusionData)?.Octants ?? occlusionData.Octants ?? new Vector3[0];
+                    var visible = newOctants?.ContainsKey(target) == true;
+                    if (previousOctants.Contains(target) == visible)
+                        continue;
+
+                    var updatedOctants = previousOctants.Where(x => x != target).ToList();
+                    if (visible) updatedOctants.Add(target);
+                    db.SetOctants(occlusionData, updatedOctants.ToArray(), recordUndo: true);
+                }
+                else if (newOctants != null)
+                    db.SetOctants(occlusionData, newOctants.Select(x => x.Key).ToArray());
+                else
+                    db.SetOctants(occlusionData, new Vector3[0]);
             }
         }
         catch (Exception ex)
