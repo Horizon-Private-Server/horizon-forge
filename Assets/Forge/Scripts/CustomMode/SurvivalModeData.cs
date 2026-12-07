@@ -249,7 +249,6 @@ public class SurvivalModeData : CustomModeData, ICodeGen, IBuildHook
 
         if (HidePrestigeMachineEvery25Rounds) state.LDFlags.Add("-DSHOW_PRESTIGE_EVERY_25");
         if (RandomizeWeaponPickupsAtStart) state.LDFlags.Add("-DRANDOMIZE_WEAPONS_AT_START");
-        state.LDFlags.Add("-DGATE");
         state.LDFlags.Add("-DSURVIVAL");
         state.LDFlags.Add("-DGAMBITS");
         state.LDFlags.Add("-DSTACKABLES");
