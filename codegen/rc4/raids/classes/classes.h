@@ -7,7 +7,7 @@
 #define RAIDS_MAX_CLASSES             (16)
 #define RAIDS_MAX_CLASS_UNLOCK_RULES  (8)
 #define RAIDS_MAX_CLASS_SKILLS        (16)
-#define RAIDS_CLASS_MAX_LEVEL        (10)
+#define RAIDS_CLASS_MAX_LEVEL        (30)
 #define RAIDS_CLASS_GRID_SIZE         (7)
 #define RAIDS_CLASS_GRID_CENTER       (3)
 

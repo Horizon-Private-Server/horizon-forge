@@ -55,14 +55,7 @@ long bankLastEquippedClassProgressRequestTime = 0;
 long bankLastAllClassProgressRequestTime = 0;
 
 struct {
-  float CurveMultiplier;
-  u16 ValidLevels;
-  u64 Xp[RAIDS_CLASS_MAX_LEVEL + 1];
-} bankClassXpCache[BANK_MAX_CLASSES];
-
-struct {
   u64 Xp;
-  float CurveMultiplier;
   int Level;
   char Valid;
 } bankClassLevelCache[BANK_MAX_CLASSES];
@@ -401,23 +394,14 @@ int bankClassCanUseItem(RaidsPlayerClassProgress_t* playerClass, RaidsInventoryI
 //--------------------------------------------------------------------------
 u64 bankGetClassXpForLevel(RaidsPlayerClassProgress_t* playerClass, int level)
 {
-  // Class levels and cumulative XP thresholds both use levels 0-10.
+  // class levels and cumulative xp thresholds both use levels 0-30
   if (level <= 0) return 0;
   if (level > RAIDS_CLASS_MAX_LEVEL) level = RAIDS_CLASS_MAX_LEVEL;
   const RaidsClassDef_t* def = playerClass ? classesGetDefinition(playerClass->ClassType) : NULL;
   if (!def || playerClass->ClassType < 0 || playerClass->ClassType >= BANK_MAX_CLASSES) return 0;
 
-  // keep the original thresholds without repeating software double arithmetic
-  int idx = playerClass->ClassType;
-  if (bankClassXpCache[idx].CurveMultiplier != def->ExperienceCurveMultiplier) {
-    bankClassXpCache[idx].CurveMultiplier = def->ExperienceCurveMultiplier;
-    bankClassXpCache[idx].ValidLevels = 0;
-  }
-  if (!(bankClassXpCache[idx].ValidLevels & (1 << level))) {
-    bankClassXpCache[idx].Xp[level] = (u64)((10.0 * level * level * level * level + 250.0 * level) * (double)def->ExperienceCurveMultiplier);
-    bankClassXpCache[idx].ValidLevels |= 1 << level;
-  }
-  return bankClassXpCache[idx].Xp[level];
+  // the capped cubic fits in 32 bits and needs no floating-point threshold cache
+  return 40 * level * level * level + 250 * level;
 }
 
 //--------------------------------------------------------------------------
@@ -427,7 +411,7 @@ int bankGetClassLevel(RaidsPlayerClassProgress_t* playerClass, u64 xp)
   const RaidsClassDef_t* def = playerClass ? classesGetDefinition(playerClass->ClassType) : NULL;
   if (!def || playerClass->ClassType < 0 || playerClass->ClassType >= BANK_MAX_CLASSES) return 0;
   int idx = playerClass->ClassType;
-  if (bankClassLevelCache[idx].Valid && bankClassLevelCache[idx].Xp == xp && bankClassLevelCache[idx].CurveMultiplier == def->ExperienceCurveMultiplier)
+  if (bankClassLevelCache[idx].Valid && bankClassLevelCache[idx].Xp == xp)
     return bankClassLevelCache[idx].Level;
 
   int level = 0;
@@ -437,7 +421,6 @@ int bankGetClassLevel(RaidsPlayerClassProgress_t* playerClass, u64 xp)
     ++level;
   }
   bankClassLevelCache[idx].Xp = xp;
-  bankClassLevelCache[idx].CurveMultiplier = def->ExperienceCurveMultiplier;
   bankClassLevelCache[idx].Level = level;
   bankClassLevelCache[idx].Valid = 1;
   return level;
@@ -806,7 +789,6 @@ void bankClassesTick(void)
 void bankClassesInit(void)
 {
   memset(&bankTemporaryClassSkills, 0, sizeof(bankTemporaryClassSkills));
-  memset(bankClassXpCache, 0, sizeof(bankClassXpCache));
   memset(bankClassLevelCache, 0, sizeof(bankClassLevelCache));
   memset(bankClassXpNotification, 0, sizeof(bankClassXpNotification));
   memset(bankClassSkillCache, 0, sizeof(bankClassSkillCache));
