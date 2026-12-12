@@ -225,7 +225,7 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
       // fraction of maximum ammo restored per pulse
       return 0.075f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE:
-      return 10.0f * skillPoints * multiplier;
+      return 2.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CRITICAL_CHANCE:
       return 5.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_DEADEYE:
