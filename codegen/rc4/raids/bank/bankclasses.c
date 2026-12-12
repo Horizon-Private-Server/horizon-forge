@@ -768,13 +768,7 @@ int bankClassIsUnlocked(RaidsPlayerClassProgress_t* playerClass)
   const RaidsClassDef_t* def = playerClass ? classesGetDefinition(playerClass->ClassType) : NULL;
   if (!def) return -1;
   if (!bankHasAccount) return -1;
-  int i;
-  for (i = 0; i < def->UnlockRulesCount; ++i) {
-    const RaidsClassUnlockRule_t* rule = &def->UnlockRules[i];
-    RaidsPlayerClassProgress_t requiredClass = { .ClassType = rule->ClassType };
-    if (bankGetClassLevel(&requiredClass, bankGetClassXP(rule->ClassType)) < rule->RequiredLevel) return 0;
-  }
-  return 1;
+  return bankGetLevel() + 1 >= def->RequiredHeroLevel;
 }
 
 //--------------------------------------------------------------------------

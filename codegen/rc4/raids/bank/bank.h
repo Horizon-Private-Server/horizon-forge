@@ -26,7 +26,6 @@
 
 // classes
 #define BANK_MAX_CLASSES               (RAIDS_MAX_CLASSES)
-#define BANK_MAX_CLASS_UNLOCK_RULES    (RAIDS_MAX_CLASS_UNLOCK_RULES)
 #define BANK_MAX_CLASS_SKILLS          (RAIDS_MAX_CLASS_SKILLS)
 
 // titles
@@ -365,9 +364,9 @@ struct RaidsBankSetPlayerAccountMsg
   u32 Bolts;
 };
 
-typedef char RaidsAccountSizeCheck[sizeof(RaidsPlayerAccount_t) == 192 ? 1 : -1];
-typedef char RaidsAccountTitlesOffsetCheck[offsetof(RaidsPlayerAccount_t, OwnedTitles) == 0 && offsetof(RaidsPlayerAccount_t, EquippedTitle) == 176 ? 1 : -1];
-typedef char RaidsAccountProgressOffsetCheck[offsetof(RaidsPlayerAccount_t, Experience) == 16 && offsetof(RaidsPlayerAccount_t, ClassXp) == 24 && offsetof(RaidsPlayerAccount_t, WeaponExperience) == 152 && offsetof(RaidsPlayerAccount_t, Dreadpoints) == 160 && offsetof(RaidsPlayerAccount_t, Bolts) == 168 && offsetof(RaidsPlayerAccount_t, EquippedClass) == 172 ? 1 : -1];
+typedef char RaidsAccountSizeCheck[sizeof(RaidsPlayerAccount_t) == 96 ? 1 : -1];
+typedef char RaidsAccountTitlesOffsetCheck[offsetof(RaidsPlayerAccount_t, OwnedTitles) == 0 && offsetof(RaidsPlayerAccount_t, EquippedTitle) == 88 ? 1 : -1];
+typedef char RaidsAccountProgressOffsetCheck[offsetof(RaidsPlayerAccount_t, Experience) == 16 && offsetof(RaidsPlayerAccount_t, ClassXp) == 24 && offsetof(RaidsPlayerAccount_t, WeaponExperience) == 64 && offsetof(RaidsPlayerAccount_t, Dreadpoints) == 72 && offsetof(RaidsPlayerAccount_t, Bolts) == 80 && offsetof(RaidsPlayerAccount_t, EquippedClass) == 84 ? 1 : -1];
 
 // classes
 typedef struct RaidsPlayerClassProgress
