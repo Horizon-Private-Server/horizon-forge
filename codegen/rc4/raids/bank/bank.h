@@ -686,6 +686,7 @@ typedef u64 (*BankGetClassXP_func)(int classType);
 typedef u64 (*BankAddDreadpoints_func)(u64 amount, int classType);
 typedef int (*BankGetClassLevel_func)(RaidsPlayerClassProgress_t* playerClass, u64 xp);
 typedef const RaidsClassDef_t* (*BankGetClassDefinition_func)(int classType);
+typedef char* (*BankGetClassName_func)(int classType, int level);
 
 // contracts
 typedef void (*BankRequestContractsFromServer_func)(void);
@@ -702,6 +703,7 @@ struct BankVTable
   // bank, class and inventory access
   BankGetLocalBank_func GetLocalBank;
   BankGetPlayerEquippedClass_func GetPlayerEquippedClass;
+  BankGetClassName_func GetClassName;
   BankGetPlayerClassSkillRank_func GetPlayerClassSkillRank;
   BankGetPlayerClassSkillMultiplier_func GetPlayerClassSkillMultiplier;
   BankGetPlayerTemporaryClassSkillPoints_func GetPlayerTemporaryClassSkillPoints;
@@ -847,6 +849,7 @@ u64 bankGetClassXP(int classType);
 u64 bankGetPlayerClassXP(int playerId, int classType);
 u64 bankGetClassXpForLevel(RaidsPlayerClassProgress_t* playerClass, int level);
 int bankGetClassLevel(RaidsPlayerClassProgress_t* playerClass, u64 xp);
+// full class level (0-30); Roman numerals repeat within each display tier
 char* bankGetClassLevelSuffix(int level);
 int bankGetClassSkillPoints(RaidsPlayerClassProgress_t* playerClass);
 RaidsPlayerClassProgress_t* bankGetPlayerEquippedClass(int playerId);

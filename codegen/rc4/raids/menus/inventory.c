@@ -620,10 +620,11 @@ void inventoryDrawAccountInfo(Window_t* drawWindow, float statsWidth)
   if (bankGetHasEquippedClassProgress() && classDef) {
     RaidsPlayerClassProgress_t* playerClass = &localBank->EquippedClassProgress;
     int classLevel = bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType));
-    int nameLength = snprintf(strBuf, sizeof(strBuf), "%.32s", classDef->Name);
-    snprintf(strBuf, sizeof(strBuf), "Class: %.*s%s%s", nameLength, classDef->Name, classLevel > 0 ? " " : "", bankGetClassLevelSuffix(classLevel));
+    char* className = classesGetName(playerClass->ClassType, classLevel);
+    int nameLength = snprintf(strBuf, sizeof(strBuf), "%.32s", className);
+    snprintf(strBuf, sizeof(strBuf), "Class: %.*s%s%s", nameLength, className, classLevel > 0 ? " " : "", bankGetClassLevelSuffix(classLevel));
     while (nameLength > 0 && gfxGetFontWidth(strBuf, -1, 0.7) > rightLabelWidth) {
-      snprintf(strBuf, sizeof(strBuf), "Class: %.*s...%s%s", --nameLength, classDef->Name, classLevel > 0 ? " " : "", bankGetClassLevelSuffix(classLevel));
+      snprintf(strBuf, sizeof(strBuf), "Class: %.*s...%s%s", --nameLength, className, classLevel > 0 ? " " : "", bankGetClassLevelSuffix(classLevel));
     }
     windowDrawText(drawWindow, TEXT_ALIGN_TOPLEFT, statsWidth + 8, 4, 0.7, textColor, strBuf, -1, TEXT_ALIGN_TOPLEFT);
 

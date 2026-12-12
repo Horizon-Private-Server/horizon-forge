@@ -533,8 +533,8 @@ u64 bankAddDreadpoints(u64 amount, int classType)
 char* bankGetClassLevelSuffix(int level)
 {
   if (level == 0) return "";
-  if (level < 0 || level > COUNT_OF(bankClassLevelSuffixes)) return "--";
-  return bankClassLevelSuffixes[level - 1];
+  if (level < 0 || level > RAIDS_CLASS_MAX_LEVEL) return "--";
+  return bankClassLevelSuffixes[(level - 1) % RAIDS_CLASS_LEVELS_PER_TIER];
 }
 
 //--------------------------------------------------------------------------
@@ -832,7 +832,7 @@ void bankClassesTick(void)
 
     if (changed) {
       if (nextLevel > level) {
-        snprintf(bankLevelUpBuf, sizeof(bankLevelUpBuf), "You have reached %.31s %s", def->Name, bankGetClassLevelSuffix(nextLevel));
+        snprintf(bankLevelUpBuf, sizeof(bankLevelUpBuf), "You have reached %.31s %s", classesGetName(classType, nextLevel), bankGetClassLevelSuffix(nextLevel));
         pushSnack(0, bankLevelUpBuf, 120);
       }
       bankUpdateLocalState(playerGetFromSlot(0));

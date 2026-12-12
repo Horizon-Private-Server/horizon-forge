@@ -14,6 +14,7 @@ RaidsPlayerBank_t bankLocalBank = {};
 struct BankVTable bankVTable = {
   .GetLocalBank = &bankGetLocalBank,
   .GetPlayerEquippedClass = &bankGetPlayerEquippedClass,
+  .GetClassName = &classesGetName,
   .GetPlayerClassSkillRank = &bankGetPlayerClassSkillRank,
   .GetPlayerClassSkillMultiplier = &bankGetPlayerClassSkillMultiplier,
   .GetPlayerTemporaryClassSkillPoints = &bankGetPlayerTemporaryClassSkillPoints,

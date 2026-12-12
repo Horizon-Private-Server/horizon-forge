@@ -7,6 +7,8 @@
 #define RAIDS_MAX_CLASSES             (5)
 #define RAIDS_MAX_CLASS_SKILLS        (RAIDS_CLASS_GRID_SIZE * RAIDS_CLASS_GRID_SIZE)
 #define RAIDS_CLASS_MAX_LEVEL        (30)
+#define RAIDS_CLASS_LEVELS_PER_TIER   (10)
+#define RAIDS_CLASS_DISPLAY_TIERS     (RAIDS_CLASS_MAX_LEVEL / RAIDS_CLASS_LEVELS_PER_TIER)
 #define RAIDS_CLASS_GRID_SIZE         (21)
 #define RAIDS_CLASS_GRID_CENTER       (RAIDS_CLASS_GRID_SIZE / 2)
 #define RAIDS_CLASS_GRID_CENTER_INDEX (RAIDS_CLASS_GRID_CENTER * RAIDS_CLASS_GRID_SIZE + RAIDS_CLASS_GRID_CENTER)
@@ -41,6 +43,7 @@ typedef struct RaidsClassDef
 
 const RaidsClassDef_t* classesGetDefinition(int classType);
 const RaidsClassDef_t* classesGetDefinitionByIdx(int idx);
+char* classesGetName(int classType, int level);
 float classesGetSkillMultiplier(const RaidsClassSkillDef_t* skill);
 int classesGridIsAdjacent(int cellIndex, int otherIndex);
 int classesGridGetNeighbors(int cellIndex, u16* neighbors);

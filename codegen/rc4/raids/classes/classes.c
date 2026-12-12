@@ -33,6 +33,14 @@ int classesDefinitionsValid = 0;
 //--------------------------------------------------------------------------
 // class catalog
 //--------------------------------------------------------------------------
+static char* const classDisplayNames[RAIDS_MAX_CLASSES][RAIDS_CLASS_DISPLAY_TIERS] = {
+  [RAIDS_CLASS_SHARPSHOOTER] = { "Gunner", "Marksman", "Sharpshooter" },
+  [RAIDS_CLASS_DEMOLITIONIST] = { "Bomber", "Grenadier", "Demolitionist" },
+  [RAIDS_CLASS_JUGGERNAUT] = { "Brawler", "Berserker", "Juggernaut" },
+  [RAIDS_CLASS_INFILTRATOR] = { "Scout", "Ranger", "Infiltrator" },
+  [RAIDS_CLASS_FIELD_MEDIC] = { "Support", "Combat Medic", "Field Medic" },
+};
+
 // starter lattice: crossings every five cells allow cardinal routes and loops
 // repeat stat cells farther out; weapon rarity and binary unlock cells remain 1x
 static const RaidsClassDef_t classDefinitions[RAIDS_MAX_CLASSES] = {
@@ -1325,6 +1333,11 @@ int classesValidateDefinitions(void)
     if (def->ClassType < 0 || def->ClassType >= RAIDS_MAX_CLASSES) return 0;
     if (!def->Name || !def->Name[0]) return 0;
     if (strlen(def->Name) > 31) return 0;
+    for (j = 0; j < RAIDS_CLASS_DISPLAY_TIERS; ++j) {
+      char* name = classDisplayNames[i][j];
+      if (!name || !name[0] || strlen(name) > 31) return 0;
+    }
+    if (strcmp(def->Name, classDisplayNames[i][RAIDS_CLASS_DISPLAY_TIERS - 1])) return 0;
     if (def->ClassType != i) return 0;
     if (def->RequiredHeroLevel > LEVELUP_MAX_PLAYER_LEVEL + 1) return 0;
     for (j = 0; j < i; ++j) {
@@ -1396,6 +1409,15 @@ const RaidsClassDef_t* classesGetDefinition(int classType)
     if (classDefinitions[i].ClassType == classType) return &classDefinitions[i];
   }
   return NULL;
+}
+
+//--------------------------------------------------------------------------
+char* classesGetName(int classType, int level)
+{
+  if (!classesGetDefinition(classType)) return "Unknown";
+  if (level < 0 || level > RAIDS_CLASS_MAX_LEVEL) return "Unknown";
+  int tier = level > 0 ? (level - 1) / RAIDS_CLASS_LEVELS_PER_TIER : 0;
+  return classDisplayNames[classType][tier];
 }
 
 //--------------------------------------------------------------------------

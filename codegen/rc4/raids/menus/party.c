@@ -195,7 +195,7 @@ void partyTick(void)
   const RaidsClassDef_t* classDef = bank ? classesGetDefinition(bank->EquippedClassProgress.ClassType) : NULL;
   if (bank && bankGetHasAccount() && bankGetHasEquippedClassProgress() && classDef) {
     msg.ClassLevel = bankGetClassLevel(&bank->EquippedClassProgress, bankGetClassXP(bank->EquippedClassProgress.ClassType));
-    safe_strcpy(msg.ClassName, classDef->Name, sizeof(msg.ClassName));
+    safe_strcpy(msg.ClassName, classesGetName(bank->EquippedClassProgress.ClassType, msg.ClassLevel), sizeof(msg.ClassName));
     msg.ClassName[sizeof(msg.ClassName) - 1] = 0;
   }
 

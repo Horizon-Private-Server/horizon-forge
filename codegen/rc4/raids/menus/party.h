@@ -10,6 +10,7 @@
 #define PARTY_OVERLAY_ROW_HEIGHT (24)
 
 // shared two-line member layout for the overlay and title preview
+// className is the display title; classLevel is the full progression level (0-30)
 void partyDrawMember(Window_t* window, float x, float y, float width, char* name, u32 nameColor,
   int heroLevel, char* className, int classLevel, int title, char* activity);
 void partyDraw(void);
