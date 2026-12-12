@@ -23,6 +23,12 @@
 //--------------------------------------------------------------------------
 // structs
 //--------------------------------------------------------------------------
+struct BankWeaponAmmoConfig
+{
+  u16 BaseAmmo;
+  u16 AmmoModAmount;
+};
+
 struct BankJumpAttackState
 {
   Player* Player;
@@ -50,6 +56,17 @@ u32 bankPaintColors[] = {
 //--------------------------------------------------------------------------
 // locals
 //--------------------------------------------------------------------------
+static const struct BankWeaponAmmoConfig bankWeaponAmmoConfigs[] = {
+  [WEAPON_ID_VIPERS] = { .BaseAmmo = 200, .AmmoModAmount = 25 },
+  [WEAPON_ID_MAGMA_CANNON] = { .BaseAmmo = 30, .AmmoModAmount = 5 },
+  [WEAPON_ID_ARBITER] = { .BaseAmmo = 20, .AmmoModAmount = 3 },
+  [WEAPON_ID_FUSION_RIFLE] = { .BaseAmmo = 16, .AmmoModAmount = 3 },
+  [WEAPON_ID_MINE_LAUNCHER] = { .BaseAmmo = 12, .AmmoModAmount = 3 },
+  [WEAPON_ID_B6] = { .BaseAmmo = 16, .AmmoModAmount = 3 },
+  [WEAPON_ID_OMNI_SHIELD] = { .BaseAmmo = 16, .AmmoModAmount = 4 },
+  [WEAPON_ID_FLAIL] = { .BaseAmmo = 20, .AmmoModAmount = 5 },
+};
+
 struct BankJumpAttackState bankJumpAttackStates[GAME_MAX_PLAYERS];
 
 struct {
@@ -728,6 +745,23 @@ void bankWeaponsTick(void)
 }
 
 //--------------------------------------------------------------------------
+void bankConfigureWeaponAmmo(void)
+{
+  // native ammo-mod amounts are 32-bit integers indexed by weapon id
+  int* ammoModAmounts = (int*)0x003982A8;
+
+  int weaponId;
+  for (weaponId = 0; weaponId < COUNT_OF(bankWeaponAmmoConfigs); ++weaponId) {
+    const struct BankWeaponAmmoConfig* config = &bankWeaponAmmoConfigs[weaponId];
+    if (!config->BaseAmmo) continue;
+
+    struct GadgetDef* gadgetDef = weaponGetDef(weaponId, 0);
+    gadgetDef->mpMaxAmmo = config->BaseAmmo;
+    ammoModAmounts[weaponId] = config->AmmoModAmount;
+  }
+}
+
+//--------------------------------------------------------------------------
 void bankWeaponsInit(void)
 {
   int i;
@@ -735,6 +769,8 @@ void bankWeaponsInit(void)
   memset(&bankWeaponProgressCache, 0, sizeof(bankWeaponProgressCache));
   memset(&bankWeaponXpNotification, 0, sizeof(bankWeaponXpNotification));
   memset(bankJumpAttackStates, 0, sizeof(bankJumpAttackStates));
+
+  bankConfigureWeaponAmmo();
 
   // hooks
   POKE_U32(0x005DDF98, 0); // disable player ambient color affecting child mobys
