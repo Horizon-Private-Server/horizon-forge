@@ -6,10 +6,12 @@
 
 #define RAIDS_MAX_CLASSES             (16)
 #define RAIDS_MAX_CLASS_UNLOCK_RULES  (8)
-#define RAIDS_MAX_CLASS_SKILLS        (16)
+#define RAIDS_MAX_CLASS_SKILLS        (RAIDS_CLASS_GRID_SIZE * RAIDS_CLASS_GRID_SIZE)
 #define RAIDS_CLASS_MAX_LEVEL        (30)
-#define RAIDS_CLASS_GRID_SIZE         (7)
-#define RAIDS_CLASS_GRID_CENTER       (3)
+#define RAIDS_CLASS_GRID_SIZE         (21)
+#define RAIDS_CLASS_GRID_CENTER       (RAIDS_CLASS_GRID_SIZE / 2)
+#define RAIDS_CLASS_GRID_CENTER_INDEX (RAIDS_CLASS_GRID_CENTER * RAIDS_CLASS_GRID_SIZE + RAIDS_CLASS_GRID_CENTER)
+#define RAIDS_CLASS_GRID_BYTES        ((RAIDS_MAX_CLASS_SKILLS + 7) / 8)
 
 enum RaidsClassType
 {
@@ -37,12 +39,10 @@ typedef struct RaidsClassUnlockRule
 typedef struct RaidsClassSkillDef
 {
   u8 SkillId;
-  u8 MaxRank;
-  u8 X;
-  u8 Y;
-  u8 MinClassLevel; // Zero means no level requirement. Grid neighbors provide access.
-  float Multiplier; // Effect strength only; never changes ranks, costs or grid access.
+  u8 MultiplierQuarters; // four units represent a 1x multiplier
 } RaidsClassSkillDef_t;
+
+typedef char RaidsClassSkillDefSizeCheck[sizeof(RaidsClassSkillDef_t) == 2 ? 1 : -1];
 
 typedef struct RaidsClassDef
 {
@@ -59,8 +59,15 @@ typedef struct RaidsClassDef
 
 const RaidsClassDef_t* classesGetDefinition(int classType);
 const RaidsClassDef_t* classesGetDefinitionByIdx(int idx);
-int classesGetSkillMaxRank(const RaidsClassDef_t* def, int skillIdx);
-int classesGridIsAdjacent(int x, int y, int otherX, int otherY);
+float classesGetSkillMultiplier(const RaidsClassSkillDef_t* skill);
+int classesGridIsAdjacent(int cellIndex, int otherIndex);
+int classesGridGetNeighbors(int cellIndex, u16* neighbors);
+int classesGridIsPurchased(const u8* purchased, int cellIndex);
+void classesGridSetPurchased(u8* purchased, int cellIndex);
+int classesGridCountPurchased(const u8* purchased);
+// connected must be a separate RAIDS_CLASS_GRID_BYTES buffer
+void classesGridGetConnected(const RaidsClassDef_t* def, const u8* purchased, u8* connected);
+int classesGridHasAccess(const RaidsClassDef_t* def, const u8* connected, int cellIndex);
 int classesValidateDefinitions(void);
 void classesInit(void);
 

@@ -1,11 +1,36 @@
-#include <float.h>
-#include <libdl/string.h>
-#include <libdl/stdio.h>
-#include <libdl/utils.h>
-#include "bank/bank.h"
-#include "common.h"
+/***************************************************
+ * FILENAME :    classes.c
+ *
+ * DESCRIPTION :
+ *      Class definitions, compact grid access and definition validation.
+ */
 
-const RaidsClassDef_t classDefinitions[] = {
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
+#include <libdl/stdio.h>
+#include <libdl/string.h>
+#include <libdl/utils.h>
+
+#include "bank/bank.h"
+#include "classes/classes.h"
+
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
+// offsets from the free center; positive y points down
+#define CLASS_DEF_IDX(x, y) (RAIDS_CLASS_GRID_CENTER_INDEX + (y) * RAIDS_CLASS_GRID_SIZE + (x))
+
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+int classesDefinitionsValid = 0;
+
+//--------------------------------------------------------------------------
+// class catalog
+//--------------------------------------------------------------------------
+// preserve progression order for class selection; entries carry their stable class ids
+static const RaidsClassDef_t classDefinitions[] = {
   {
     .ClassType = RAIDS_CLASS_GUNNER,
     .Tier = 1,
@@ -13,22 +38,22 @@ const RaidsClassDef_t classDefinitions[] = {
     .ExperienceCurveMultiplier = 1.0f,
     .WeaponMaxRarities = { RAIDS_ITEM_RARITY_UNCOMMON, -1, -1, -1, -1, -1, -1, -1 },
     .Skills = {
-      // Vipers: speed mods, area mods, projectile speed, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // vipers: speed mods, area mods, projectile speed, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Fusion: damage, critical chance, then weapon access and rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MaxRank = 3, .X = 2, .Y = 1, .Multiplier = 1.0f },
+      // fusion: damage, critical chance, then weapon access and rarity
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Ammo: drops and capacity branch into pickup efficiency or Holoshield access.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 4, .Multiplier = 1.0f },
+      // ammo: drops and capacity branch into pickup efficiency or Holoshield access
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -38,21 +63,21 @@ const RaidsClassDef_t classDefinitions[] = {
     .ExperienceCurveMultiplier = 1.0f,
     .WeaponMaxRarities = { -1, -1, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1, -1 },
     .Skills = {
-      // B6: impact mods, area mods, projectile speed, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // b6: impact mods, area mods, projectile speed, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Arbiter: damage, blast reach, then weapon access and rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MaxRank = 3, .X = 2, .Y = 1, .Multiplier = 1.0f },
+      // arbiter: damage, blast reach, then weapon access and rarity
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Ammo: drops, capacity, then pickup efficiency.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // ammo: drops, capacity, then pickup efficiency
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -62,23 +87,23 @@ const RaidsClassDef_t classDefinitions[] = {
     .ExperienceCurveMultiplier = 1.0f,
     .WeaponMaxRarities = { -1, -1, -1, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1 },
     .Skills = {
-      // Flail: damage, area mods, critical chance, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 2, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 2, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MaxRank = 3, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MaxRank = 1, .X = 3, .Y = 5, .Multiplier = 1.0f },
+      // flail: damage, area mods, critical chance, then rarity
+      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Wrench: nanoleech mods, movement, then wrench damage.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MaxRank = 2, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MaxRank = 5, .X = 2, .Y = 1, .Multiplier = 1.0f },
+      // wrench: nanoleech mods, movement, then wrench damage
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = 4 },
 
-      // Ammo: drops and capacity branch into Magma Cannon, pickup efficiency, or Holoshield access.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MaxRank = 3, .X = 5, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MaxRank = 1, .X = 6, .Y = 3, .Multiplier = 1.0f },
+      // ammo: drops and capacity branch into Magma Cannon, pickup efficiency, or Holoshield access
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -90,22 +115,22 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_GUNNER, 10 } },
     .Skills = {
-      // Vipers: speed mods, area mods, projectile speed, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // vipers: speed mods, area mods, projectile speed, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Fusion: damage, range, critical chance, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MaxRank = 3, .X = 2, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 1, .Multiplier = 1.0f },
+      // fusion: damage, range, critical chance, then rarity
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Ammo: drops, capacity, then pickup efficiency.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // ammo: drops, capacity, then pickup efficiency
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -117,25 +142,25 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_BOMBER, 10 } },
     .Skills = {
-      // B6: impact mods, area mods, projectile speed, rarity, then cluster bombs.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS, .MaxRank = 1, .X = 1, .Y = 4, .Multiplier = 1.0f },
+      // b6: impact mods, area mods, projectile speed, rarity, then cluster bombs
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS, .MultiplierQuarters = 4 },
 
-      // Arbiter: damage and blast reach branch into rocket guidance or vehicles.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MaxRank = 2, .X = 3, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VISIBOMB, .MaxRank = 1, .X = 1, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MaxRank = 3, .X = 4, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MaxRank = 3, .X = 5, .Y = 1, .Multiplier = 1.0f },
+      // arbiter: damage and blast reach branch into rocket guidance or vehicles
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VISIBOMB, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = 4 },
 
-      // Ammo: drops, capacity, then pickup efficiency.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 4, .Multiplier = 1.0f },
+      // ammo: drops, capacity, then pickup efficiency
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -147,24 +172,24 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_BRAWLER, 10 } },
     .Skills = {
-      // Flail: damage and close-range damage branch into rarity or smash protection.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MaxRank = 3, .X = 3, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH, .MaxRank = 4, .X = 4, .Y = 5, .Multiplier = 1.0f },
+      // flail: damage and close-range damage branch into rarity or smash protection
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH, .MultiplierQuarters = 4 },
 
-      // Wrench: health, nanoleech mods, movement, then wrench damage.
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 4, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MaxRank = 2, .X = 3, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MaxRank = 3, .X = 2, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MaxRank = 5, .X = 1, .Y = 1, .Multiplier = 2.0f },
+      // wrench: health, nanoleech mods, movement, then wrench damage
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = 8 },
 
-      // Ammo: drops, capacity, then branch into Magma Cannon or pickup efficiency.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MaxRank = 3, .X = 5, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // ammo: drops, capacity, then branch into Magma Cannon or pickup efficiency
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -176,21 +201,21 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 2,
     .UnlockRules = { { RAIDS_CLASS_GUNNER, 5 }, { RAIDS_CLASS_BRAWLER, 5 } },
     .Skills = {
-      // Flail: movement and chargeboots branch into rarity or concealment.
-      { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 1.5f },
-      { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MaxRank = 3, .X = 4, .Y = 1, .Multiplier = 1.0f },
+      // flail: movement and chargeboots branch into rarity or concealment
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = 6 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MultiplierQuarters = 4 },
 
-      // Vipers: extra jumps, airborne damage, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MaxRank = 3, .X = 3, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
+      // vipers: extra jumps, airborne damage, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Ammo: drops, capacity, then pickup efficiency.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // ammo: drops, capacity, then pickup efficiency
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -202,22 +227,22 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 2,
     .UnlockRules = { { RAIDS_CLASS_BOMBER, 5 }, { RAIDS_CLASS_GUNNER, 5 } },
     .Skills = {
-      // Mines: impact mods, area mods, blast reach, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MaxRank = 3, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // mines: impact mods, area mods, blast reach, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Shields: health, damage immunity, then Holoshield rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 1, .Multiplier = 1.0f },
+      // shields: health, damage immunity, then Holoshield rarity
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Ammo: drops and capacity branch into pickup efficiency or team resupply.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MaxRank = 3, .X = 5, .Y = 4, .Multiplier = 1.0f },
+      // ammo: drops and capacity branch into pickup efficiency or team resupply
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -229,27 +254,27 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_MARKSMAN, 10 } },
     .Skills = {
-      // Vipers: speed mods, area mods, projectile speed, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // vipers: speed mods, area mods, projectile speed, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Fusion: damage, range, critical chance, rarity, then Deadeye.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MaxRank = 3, .X = 2, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_DEADEYE, .MaxRank = 3, .X = 1, .Y = 2, .Multiplier = 1.0f },
+      // fusion: damage, range, critical chance, rarity, then Deadeye
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DEADEYE, .MultiplierQuarters = 4 },
 
-      // Ammo: drops and capacity branch into pickup efficiency or Arbiter rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 4, .Multiplier = 1.0f },
+      // ammo: drops and capacity branch into pickup efficiency or Arbiter rarity
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Survival.
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 3, .X = 2, .Y = 3, .Multiplier = 2.0f },
+      // survival
+      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 8 },
     },
   },
   {
@@ -261,27 +286,27 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_GRENADIER, 10 } },
     .Skills = {
-      // B6: impact mods, area mods, projectile speed, rarity, then two cluster bombs.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MaxRank = 2, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MaxRank = 1, .X = 4, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS, .MaxRank = 2, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // b6: impact mods, area mods, projectile speed, rarity, then two cluster bombs
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS, .MultiplierQuarters = 4 },
 
-      // Arbiter: damage and blast reach branch into rocket guidance or vehicles.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 2, .Y = 3, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MaxRank = 2, .X = 1, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VISIBOMB, .MaxRank = 1, .X = 1, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MaxRank = 3, .X = 1, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MaxRank = 3, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // arbiter: damage and blast reach branch into rocket guidance or vehicles
+      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VISIBOMB, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = 4 },
 
-      // Ammo: capacity branches into Magma rarity or efficient supplies leading to health.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 4, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 4, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 3, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 4, .Multiplier = 1.0f },
+      // ammo: capacity branches into Magma rarity or efficient supplies leading to health
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -293,26 +318,26 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_MELEE, 10 } },
     .Skills = {
-      // Flail: damage and close-range damage branch into rarity or flinch immunity.
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MaxRank = 3, .X = 3, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MaxRank = 3, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY, .MaxRank = 4, .X = 4, .Y = 5, .Multiplier = 1.0f },
+      // flail: damage and close-range damage branch into rarity or flinch immunity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY, .MultiplierQuarters = 4 },
 
-      // Wrench: health, nanoleech, movement, wrench damage, then low-health kill healing.
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 4, .X = 3, .Y = 2, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MaxRank = 2, .X = 3, .Y = 1, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MaxRank = 3, .X = 2, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MaxRank = 5, .X = 1, .Y = 1, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND, .MaxRank = 3, .X = 1, .Y = 2, .Multiplier = 1.0f },
+      // wrench: health, nanoleech, movement, wrench damage, then low-health kill healing
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -2)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND, .MultiplierQuarters = 4 },
 
-      // Ammo: drops and capacity branch into Magma rarity or pickup efficiency.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MaxRank = 3, .X = 5, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD, .MaxRank = 3, .X = 2, .Y = 2, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // ammo: drops and capacity branch into Magma rarity or pickup efficiency
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -324,28 +349,28 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_SCOUT, 10 } },
     .Skills = {
-      // Flail: movement, chargeboot length, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MaxRank = 3, .X = 5, .Y = 3, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 2, .Multiplier = 1.0f },
+      // flail: movement, chargeboot length, then rarity
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Vipers: jumps and hovering branch into wall walking and rarity or airborne damage.
-      { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS, .MaxRank = 3, .X = 3, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING, .MaxRank = 3, .X = 4, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MaxRank = 1, .X = 5, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MaxRank = 3, .X = 2, .Y = 5, .Multiplier = 2.0f },
+      // vipers: jumps and hovering branch into wall walking and rarity or airborne damage
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = 8 },
 
-      // Ammo: drops and capacity branch into pickup efficiency or Arbiter rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 2, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 1, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 1, .Y = 4, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 2, .Multiplier = 1.0f },
+      // ammo: drops and capacity branch into pickup efficiency or Arbiter rarity
+      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Recon: health, concealment, then gold bolt detection.
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR, .MaxRank = 1, .X = 2, .Y = 1, .Multiplier = 1.0f },
+      // recon: health, concealment, then gold bolt detection
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR, .MultiplierQuarters = 4 },
     },
   },
   {
@@ -357,53 +382,136 @@ const RaidsClassDef_t classDefinitions[] = {
     .UnlockRulesCount = 1,
     .UnlockRules = { { RAIDS_CLASS_SUPPORT, 10 } },
     .Skills = {
-      // Mines: impact mods, area mods, blast reach, then rarity.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MaxRank = 2, .X = 3, .Y = 4, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MaxRank = 2, .X = 3, .Y = 5, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MaxRank = 3, .X = 2, .Y = 5, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 5, .Multiplier = 1.0f },
+      // mines: impact mods, area mods, blast reach, then rarity
+      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY, .MultiplierQuarters = 4 },
 
-      // Defense: health and immunity branch into Holoshield rarity or team healing.
-      { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MaxRank = 3, .X = 3, .Y = 2, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MaxRank = 3, .X = 3, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MaxRank = 1, .X = 2, .Y = 1, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD, .MaxRank = 3, .X = 4, .Y = 1, .Multiplier = 3.0f },
+      // defense: health and immunity branch into Holoshield rarity or team healing
+      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD, .MultiplierQuarters = 12 },
 
-      // Fusion: nanoleech, rarity, then direct-hit teammate healing.
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MaxRank = 2, .X = 2, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MaxRank = 1, .X = 1, .Y = 3, .Multiplier = 1.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC, .MaxRank = 3, .X = 1, .Y = 2, .Multiplier = 1.0f },
+      // fusion: nanoleech, rarity, then direct-hit teammate healing
+      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = 4 },
+      [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC, .MultiplierQuarters = 4 },
 
-      // Ammo: drops and capacity branch into pickup efficiency or team resupply.
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MaxRank = 3, .X = 4, .Y = 3, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MaxRank = 2, .X = 5, .Y = 3, .Multiplier = 2.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MaxRank = 3, .X = 5, .Y = 4, .Multiplier = 3.0f },
-      { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MaxRank = 3, .X = 5, .Y = 2, .Multiplier = 2.0f },
+      // ammo: drops and capacity branch into pickup efficiency or team resupply
+      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = 8 },
+      [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = 12 },
+      [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MultiplierQuarters = 8 },
     },
   },
 };
 
-int classesDefinitionsValid = 0;
+//--------------------------------------------------------------------------
+// grid access
+//--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
-int classesGetSkillMaxRank(const RaidsClassDef_t* def, int skillIdx)
+float classesGetSkillMultiplier(const RaidsClassSkillDef_t* skill)
 {
-  if (!def || def->Tier < 1 || def->Tier > 3 || skillIdx < 0 || skillIdx >= RAIDS_MAX_CLASS_SKILLS) return 0;
-  const RaidsClassSkillDef_t* skill = &def->Skills[skillIdx];
-  if (!skillsIsValid(skill->SkillId) || !skill->MaxRank) return 0;
-  if (skillsIsUnlock(skill->SkillId)) return 1;
-  int maxRank = skill->MaxRank;
-  if (skill->SkillId == RAIDS_CLASS_SKILL_STEALTH && maxRank > 3) maxRank = 3;
-  return maxRank;
+  return skill ? skill->MultiplierQuarters * 0.25f : 0;
 }
 
 //--------------------------------------------------------------------------
-int classesGridIsAdjacent(int x, int y, int otherX, int otherY)
+int classesGridIsAdjacent(int cellIndex, int otherIndex)
 {
-  int dx = x - otherX;
-  int dy = y - otherY;
-  return dx*dx + dy*dy == 1;
+  if (cellIndex < 0 || cellIndex >= RAIDS_MAX_CLASS_SKILLS) return 0;
+  if (otherIndex < 0 || otherIndex >= RAIDS_MAX_CLASS_SKILLS) return 0;
+  int dx = cellIndex % RAIDS_CLASS_GRID_SIZE - otherIndex % RAIDS_CLASS_GRID_SIZE;
+  int dy = cellIndex / RAIDS_CLASS_GRID_SIZE - otherIndex / RAIDS_CLASS_GRID_SIZE;
+  return dx * dx + dy * dy == 1;
 }
+
+//--------------------------------------------------------------------------
+int classesGridGetNeighbors(int cellIndex, u16* neighbors)
+{
+  if (!neighbors) return 0;
+  if (cellIndex < 0 || cellIndex >= RAIDS_MAX_CLASS_SKILLS) return 0;
+  int count = 0;
+  if (cellIndex % RAIDS_CLASS_GRID_SIZE > 0) neighbors[count++] = cellIndex - 1;
+  if (cellIndex % RAIDS_CLASS_GRID_SIZE < RAIDS_CLASS_GRID_SIZE - 1) neighbors[count++] = cellIndex + 1;
+  if (cellIndex >= RAIDS_CLASS_GRID_SIZE) neighbors[count++] = cellIndex - RAIDS_CLASS_GRID_SIZE;
+  if (cellIndex < RAIDS_MAX_CLASS_SKILLS - RAIDS_CLASS_GRID_SIZE) neighbors[count++] = cellIndex + RAIDS_CLASS_GRID_SIZE;
+  return count;
+}
+
+//--------------------------------------------------------------------------
+int classesGridIsPurchased(const u8* purchased, int cellIndex)
+{
+  if (!purchased) return 0;
+  if (cellIndex < 0 || cellIndex >= RAIDS_MAX_CLASS_SKILLS) return 0;
+  if (cellIndex == RAIDS_CLASS_GRID_CENTER_INDEX) return 0;
+  return (purchased[cellIndex / 8] >> (cellIndex % 8)) & 1;
+}
+
+//--------------------------------------------------------------------------
+void classesGridSetPurchased(u8* purchased, int cellIndex)
+{
+  if (!purchased) return;
+  if (cellIndex < 0 || cellIndex >= RAIDS_MAX_CLASS_SKILLS) return;
+  if (cellIndex == RAIDS_CLASS_GRID_CENTER_INDEX) return;
+  purchased[cellIndex / 8] |= 1 << (cellIndex % 8);
+}
+
+//--------------------------------------------------------------------------
+int classesGridCountPurchased(const u8* purchased)
+{
+  int count = 0;
+  int i;
+  for (i = 0; i < RAIDS_MAX_CLASS_SKILLS; ++i) count += classesGridIsPurchased(purchased, i);
+  return count;
+}
+
+//--------------------------------------------------------------------------
+void classesGridGetConnected(const RaidsClassDef_t* def, const u8* purchased, u8* connected)
+{
+  if (!connected) return;
+  memset(connected, 0, RAIDS_CLASS_GRID_BYTES);
+  if (!def || !purchased) return;
+
+  // seed only from the free center so disconnected islands cannot activate themselves
+  u16 queue[RAIDS_MAX_CLASS_SKILLS];
+  int first = 0;
+  int last = 0;
+  queue[last++] = RAIDS_CLASS_GRID_CENTER_INDEX;
+  while (first < last) {
+    u16 neighbors[4];
+    int count = classesGridGetNeighbors(queue[first++], neighbors);
+    int i;
+    for (i = 0; i < count; ++i) {
+      int cellIndex = neighbors[i];
+      if (!def->Skills[cellIndex].SkillId || !classesGridIsPurchased(purchased, cellIndex)) continue;
+      if (classesGridIsPurchased(connected, cellIndex)) continue;
+      classesGridSetPurchased(connected, cellIndex);
+      queue[last++] = cellIndex;
+    }
+  }
+}
+
+//--------------------------------------------------------------------------
+int classesGridHasAccess(const RaidsClassDef_t* def, const u8* connected, int cellIndex)
+{
+  if (!def) return 0;
+  if (cellIndex < 0 || cellIndex >= RAIDS_MAX_CLASS_SKILLS) return 0;
+  if (!def->Skills[cellIndex].SkillId || cellIndex == RAIDS_CLASS_GRID_CENTER_INDEX) return 0;
+  u16 neighbors[4];
+  int count = classesGridGetNeighbors(cellIndex, neighbors);
+  int i;
+  for (i = 0; i < count; ++i) {
+    if (neighbors[i] == RAIDS_CLASS_GRID_CENTER_INDEX || classesGridIsPurchased(connected, neighbors[i])) return 1;
+  }
+  return 0;
+}
+
+//--------------------------------------------------------------------------
+// definition validation
+//--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
 int classesValidateDefinitions(void)
@@ -414,9 +522,12 @@ int classesValidateDefinitions(void)
   int hasDefault = 0;
   for (i = 0; i < count; ++i) {
     const RaidsClassDef_t* def = &classDefinitions[i];
-    if (def->ClassType < 0 || def->ClassType >= RAIDS_MAX_CLASSES || def->Tier < 1 || def->Tier > 3 || !def->Name || !def->Name[0]
-        || strlen(def->Name) > 31 || !(def->ExperienceCurveMultiplier > 0)
-        || def->UnlockRulesCount < 0 || def->UnlockRulesCount > RAIDS_MAX_CLASS_UNLOCK_RULES) return 0;
+    if (def->ClassType < 0 || def->ClassType >= RAIDS_MAX_CLASSES) return 0;
+    if (def->Tier < 1 || def->Tier > 3) return 0;
+    if (!def->Name || !def->Name[0]) return 0;
+    if (strlen(def->Name) > 31) return 0;
+    if (!(def->ExperienceCurveMultiplier > 0)) return 0;
+    if (def->UnlockRulesCount < 0 || def->UnlockRulesCount > RAIDS_MAX_CLASS_UNLOCK_RULES) return 0;
     for (j = 0; j < i; ++j) {
       if (classDefinitions[j].ClassType == def->ClassType || !strcmp(classDefinitions[j].Name, def->Name)) return 0;
     }
@@ -435,42 +546,37 @@ int classesValidateDefinitions(void)
       for (k = 0; k < j; ++k) if (def->UnlockRules[k].ClassType == rule->ClassType) return 0;
     }
 
-    int distances[RAIDS_MAX_CLASS_SKILLS];
     for (j = 0; j < RAIDS_MAX_CLASS_SKILLS; ++j) {
       const RaidsClassSkillDef_t* skill = &def->Skills[j];
-      distances[j] = RAIDS_MAX_CLASS_SKILLS + 1;
       if (!skill->SkillId) {
-        if (skill->MaxRank || skill->X || skill->Y || skill->MinClassLevel || skill->Multiplier) return 0;
+        if (skill->MultiplierQuarters) return 0;
         continue;
       }
-      if (!skillsIsValid(skill->SkillId) || !skill->MaxRank || !(skill->Multiplier > 0 && skill->Multiplier <= FLT_MAX)
-          || skill->MinClassLevel > RAIDS_CLASS_MAX_LEVEL
-          || skill->X >= RAIDS_CLASS_GRID_SIZE || skill->Y >= RAIDS_CLASS_GRID_SIZE
-          || (skill->X == RAIDS_CLASS_GRID_CENTER && skill->Y == RAIDS_CLASS_GRID_CENTER)) return 0;
-      if (skillsIsUnlock(skill->SkillId) && (skill->MaxRank != 1 || skill->Multiplier != 1)) return 0;
-      if (skill->SkillId == RAIDS_CLASS_SKILL_STEALTH && skill->MaxRank > 3) return 0;
-      for (k = 0; k < j; ++k) {
-        if (def->Skills[k].SkillId == skill->SkillId
-            || (def->Skills[k].SkillId && def->Skills[k].X == skill->X && def->Skills[k].Y == skill->Y)) return 0;
-      }
-      if (classesGridIsAdjacent(skill->X, skill->Y, RAIDS_CLASS_GRID_CENTER, RAIDS_CLASS_GRID_CENTER)) distances[j] = 1;
+      if (!skillsIsValid(skill->SkillId) || !skill->MultiplierQuarters || j == RAIDS_CLASS_GRID_CENTER_INDEX) return 0;
+      if (skillsIsUnlock(skill->SkillId) && skill->MultiplierQuarters != 4) return 0;
     }
 
-    // Grid loops are allowed. Find each node's shortest route from the free center.
-    for (pass = 0; pass < RAIDS_MAX_CLASS_SKILLS; ++pass) {
-      for (j = 0; j < RAIDS_MAX_CLASS_SKILLS; ++j) {
-        if (!def->Skills[j].SkillId) continue;
-        for (k = 0; k < RAIDS_MAX_CLASS_SKILLS; ++k) {
-          if (def->Skills[k].SkillId && distances[k] + 1 < distances[j]
-              && classesGridIsAdjacent(def->Skills[j].X, def->Skills[j].Y, def->Skills[k].X, def->Skills[k].Y))
-            distances[j] = distances[k] + 1;
-        }
+    // validate the shortest cardinal route to every occupied cell
+    u16 distances[RAIDS_MAX_CLASS_SKILLS];
+    u16 queue[RAIDS_MAX_CLASS_SKILLS];
+    memset(distances, 0xFF, sizeof(distances));
+    distances[RAIDS_CLASS_GRID_CENTER_INDEX] = 0;
+    int first = 0;
+    int last = 0;
+    queue[last++] = RAIDS_CLASS_GRID_CENTER_INDEX;
+    while (first < last) {
+      int cellIndex = queue[first++];
+      u16 neighbors[4];
+      int neighborsCount = classesGridGetNeighbors(cellIndex, neighbors);
+      for (j = 0; j < neighborsCount; ++j) {
+        int next = neighbors[j];
+        if (!def->Skills[next].SkillId || distances[next] != 0xFFFF) continue;
+        distances[next] = distances[cellIndex] + 1;
+        queue[last++] = next;
       }
     }
     for (j = 0; j < RAIDS_MAX_CLASS_SKILLS; ++j) {
-      if (!def->Skills[j].SkillId) continue;
-      // One point per preceding tile plus this cap must fit the ten points earned by level X.
-      if (distances[j] > RAIDS_MAX_CLASS_SKILLS || distances[j] - 1 + classesGetSkillMaxRank(def, j) > RAIDS_CLASS_MAX_LEVEL) return 0;
+      if (def->Skills[j].SkillId && distances[j] > RAIDS_CLASS_MAX_LEVEL) return 0;
     }
   }
 
@@ -491,16 +597,14 @@ int classesValidateDefinitions(void)
 }
 
 //--------------------------------------------------------------------------
-void classesInit(void)
-{
-  classesDefinitionsValid = classesValidateDefinitions();
-  if (!classesDefinitionsValid) DPRINTF("Invalid class definitions\n");
-}
+// definition lookup
+//--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
 const RaidsClassDef_t* classesGetDefinitionByIdx(int idx)
 {
-  if (!classesDefinitionsValid || idx < 0 || idx >= COUNT_OF(classDefinitions)) return NULL;
+  if (!classesDefinitionsValid) return NULL;
+  if (idx < 0 || idx >= COUNT_OF(classDefinitions)) return NULL;
   return &classDefinitions[idx];
 }
 
@@ -513,4 +617,15 @@ const RaidsClassDef_t* classesGetDefinition(int classType)
     if (classDefinitions[i].ClassType == classType) return &classDefinitions[i];
   }
   return NULL;
+}
+
+//--------------------------------------------------------------------------
+// lifecycle
+//--------------------------------------------------------------------------
+
+//--------------------------------------------------------------------------
+void classesInit(void)
+{
+  classesDefinitionsValid = classesValidateDefinitions();
+  if (!classesDefinitionsValid) DPRINTF("Invalid class definitions\n");
 }
