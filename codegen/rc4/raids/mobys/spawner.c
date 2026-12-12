@@ -17,6 +17,7 @@
 #include <libdl/game.h>
 #include <libdl/guber.h>
 #include <libdl/string.h>
+#include <libdl/stdlib.h>
 #include <libdl/math.h>
 #include <libdl/math3d.h>
 #include <libdl/stdio.h>
@@ -61,10 +62,19 @@ u32 spawnerSaveStateListUidCounter = 0;
 int spawnerSaveStateFreeHead = SPAWNER_SAVESTATE_NONE;
 int spawnerSaveStateOldest = SPAWNER_SAVESTATE_NONE;
 int spawnerSaveStateNewest = SPAWNER_SAVESTATE_NONE;
-struct SpawnerSavedStateItem spawnerSaveStateList[SPAWNER_SAVESTATE_CAPACITY];
+// loaded data initializes the pointer even before Init; raw maps do not clear bss
+struct SpawnerSavedStateItem* spawnerSaveStateList __attribute__((section(".data"))) = NULL;
 
 int spawnerIsPointNearPlayer(VECTOR position, float radius);
 float spawnerGetDespawnRadius(Moby* moby);
+
+//--------------------------------------------------------------------------
+struct SpawnerSavedStateItem* spawnerSaveStateGet(int idx)
+{
+  if (!spawnerSaveStateList) return NULL;
+  if (idx < 0 || idx >= SPAWNER_SAVESTATE_CAPACITY) return NULL;
+  return &spawnerSaveStateList[idx];
+}
 
 //--------------------------------------------------------------------------
 void spawnerSaveStateApplyMob(struct SpawnerSavedStateItem* item, Moby* spawner, Moby* mob)
@@ -84,13 +94,15 @@ void spawnerSaveStateApplyMob(struct SpawnerSavedStateItem* item, Moby* spawner,
 //--------------------------------------------------------------------------
 void spawnerSaveStateLink(int idx)
 {
-  struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+  struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
+  if (!item) return;
 
   item->PrevIdx = spawnerSaveStateNewest;
   item->NextIdx = SPAWNER_SAVESTATE_NONE;
 
-  if (spawnerSaveStateNewest >= 0)
-    spawnerSaveStateList[spawnerSaveStateNewest].NextIdx = idx;
+  struct SpawnerSavedStateItem* newest = spawnerSaveStateGet(spawnerSaveStateNewest);
+  if (newest)
+    newest->NextIdx = idx;
   else
     spawnerSaveStateOldest = idx;
 
@@ -100,16 +112,19 @@ void spawnerSaveStateLink(int idx)
 //--------------------------------------------------------------------------
 void spawnerSaveStateUnlink(int idx)
 {
-  struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+  struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
+  if (!item) return;
 
-  if (item->NextIdx != SPAWNER_SAVESTATE_NONE) {
-    spawnerSaveStateList[item->NextIdx].PrevIdx = item->PrevIdx;
+  struct SpawnerSavedStateItem* next = spawnerSaveStateGet(item->NextIdx);
+  struct SpawnerSavedStateItem* previous = spawnerSaveStateGet(item->PrevIdx);
+  if (next) {
+    next->PrevIdx = item->PrevIdx;
   } else {
     spawnerSaveStateNewest = item->PrevIdx;
   }
 
-  if (item->PrevIdx != SPAWNER_SAVESTATE_NONE) {
-    spawnerSaveStateList[item->PrevIdx].NextIdx = item->NextIdx;
+  if (previous) {
+    previous->NextIdx = item->NextIdx;
   } else {
     spawnerSaveStateOldest = item->NextIdx;
   }
@@ -122,28 +137,32 @@ void spawnerSaveStateUnlink(int idx)
 //--------------------------------------------------------------------------
 void spawnerSaveStateAddMob(Moby* moby, Moby* mobMoby)
 {
+  if (!spawnerSaveStateList) return;
   if (!gameAmIHost()) return;
   if (moby->State == SPAWNER_STATE_COMPLETED || moby->State == SPAWNER_STATE_DEACTIVATED || moby->State == SPAWNER_STATE_RESETTING) return;
 
   int idx = spawnerSaveStateFreeHead;
+  struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
 
-  if (idx != SPAWNER_SAVESTATE_NONE) {
-    spawnerSaveStateFreeHead = spawnerSaveStateList[idx].NextIdx;
+  if (item) {
+    spawnerSaveStateFreeHead = item->NextIdx;
   } else {
     idx = spawnerSaveStateOldest;
-    if (idx == SPAWNER_SAVESTATE_NONE) return;
+    item = spawnerSaveStateGet(idx);
+    if (!item) return;
 
     spawnerSaveStateUnlink(idx);
   }
 
-  spawnerSaveStateList[idx].Uid = ++spawnerSaveStateListUidCounter;
-  spawnerSaveStateApplyMob(&spawnerSaveStateList[idx], moby, mobMoby);
+  item->Uid = ++spawnerSaveStateListUidCounter;
+  spawnerSaveStateApplyMob(item, moby, mobMoby);
   spawnerSaveStateLink(idx);
 }
 
 //--------------------------------------------------------------------------
 int spawnerSaveStateFind(Moby* moby, int mobParamIdx)
 {
+  if (!spawnerSaveStateList) return SPAWNER_SAVESTATE_NONE;
   // find despawn item registered to this spawner with mobParamIdx
   // make sure that it fits the required spawner player distance rules for respawn
   // give some extra distance so that mob doesn't immediately despawn if player is passing by radius
@@ -153,7 +172,8 @@ int spawnerSaveStateFind(Moby* moby, int mobParamIdx)
   for (idx = spawnerSaveStateOldest;
        idx != SPAWNER_SAVESTATE_NONE;
        idx = spawnerSaveStateList[idx].NextIdx) {
-    struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
+    struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
+    if (!item) break;
 
     if (item->Spawner != moby) continue;
     if (item->MobParamIdx != mobParamIdx) continue;
@@ -170,21 +190,33 @@ int spawnerSaveStateFind(Moby* moby, int mobParamIdx)
 //--------------------------------------------------------------------------
 void spawnerSaveStateConsume(int idx)
 {
+  struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
+  if (!item) return;
   spawnerSaveStateUnlink(idx);
 
-  struct SpawnerSavedStateItem* item = &spawnerSaveStateList[idx];
   item->Spawner = NULL;
   item->NextIdx = spawnerSaveStateFreeHead;
   spawnerSaveStateFreeHead = idx;
 }
 
 //--------------------------------------------------------------------------
+// spawning callbacks can replace a saved state before its request finishes
+void spawnerSaveStateConsumeIfMatches(int idx, u32 uid)
+{
+  struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
+  if (item && item->Spawner && item->Uid == uid) spawnerSaveStateConsume(idx);
+}
+
+//--------------------------------------------------------------------------
 void spawnerSaveStateClear(Moby* moby)
 {
+  if (!spawnerSaveStateList) return;
   int idx = spawnerSaveStateOldest;
   while (idx != SPAWNER_SAVESTATE_NONE) {
-    int nextIdx = spawnerSaveStateList[idx].NextIdx;
-    if (spawnerSaveStateList[idx].Spawner == moby)
+    struct SpawnerSavedStateItem* item = spawnerSaveStateGet(idx);
+    if (!item) break;
+    int nextIdx = item->NextIdx;
+    if (item->Spawner == moby)
       spawnerSaveStateConsume(idx);
     idx = nextIdx;
   }
@@ -1252,13 +1284,14 @@ void spawnerStart(void)
     // check for existing despawned save state that can be resurrected
     u32 saveStateUid = 0;
     int saveStateIdx = spawnerSaveStateFind(moby, mobCreateArgs.Userdata);
-    if (saveStateIdx != SPAWNER_SAVESTATE_NONE) {
-      saveStateUid = spawnerSaveStateList[saveStateIdx].Uid;
+    struct SpawnerSavedStateItem* savedState = spawnerSaveStateGet(saveStateIdx);
+    if (savedState) {
+      saveStateUid = savedState->Uid;
 
-      vector_copy(mobCreateArgs.Position, spawnerSaveStateList[saveStateIdx].Position);
-      mobCreateArgs.Yaw = spawnerSaveStateList[saveStateIdx].Yaw;
-      mobCreateArgs.StartHealth = spawnerSaveStateList[saveStateIdx].Health;
-      mobCreateArgs.StartAction = spawnerSaveStateList[saveStateIdx].Action;
+      vector_copy(mobCreateArgs.Position, savedState->Position);
+      mobCreateArgs.Yaw = savedState->Yaw;
+      mobCreateArgs.StartHealth = savedState->Health;
+      mobCreateArgs.StartAction = savedState->Action;
     }
 
     // only admit nearby spawns while the mob budget is under pressure
@@ -1315,9 +1348,7 @@ void spawnerStart(void)
         , mobCreateArgs.Position[2]);
 
       // if savestate is not above walkable ground, discard it
-      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
-        spawnerSaveStateConsume(saveStateIdx);
-      }
+      spawnerSaveStateConsumeIfMatches(saveStateIdx, saveStateUid);
       continue;
     }
 
@@ -1330,9 +1361,7 @@ void spawnerStart(void)
         , CollLine_Fix_GetHitCollisionId());
 
       // if savestate is not above walkable ground, discard it
-      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
-        spawnerSaveStateConsume(saveStateIdx);
-      }
+      spawnerSaveStateConsumeIfMatches(saveStateIdx, saveStateUid);
       continue;
     }
 
@@ -1350,9 +1379,7 @@ void spawnerStart(void)
         , maxSlope);
 
       // if savestate is not above walkable ground, discard it
-      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
-        spawnerSaveStateConsume(saveStateIdx);
-      }
+      spawnerSaveStateConsumeIfMatches(saveStateIdx, saveStateUid);
       continue;
     }
 
@@ -1373,9 +1400,7 @@ void spawnerStart(void)
       }
 
       // consume savestate after successful spawn
-      if (saveStateIdx != SPAWNER_SAVESTATE_NONE && spawnerSaveStateList[saveStateIdx].Uid == saveStateUid) {
-        spawnerSaveStateConsume(saveStateIdx);
-      }
+      spawnerSaveStateConsumeIfMatches(saveStateIdx, saveStateUid);
     }
   }
 
@@ -1389,6 +1414,9 @@ void spawnerStart(void)
 void spawnerInit(void)
 {
   int i;
+  spawnerCleanup();
+  spawnerInitialized = 0;
+  spawnerInitializedTicks = 0;
 
   memset(spawnerSpawnRequests, 0, sizeof(spawnerSpawnRequests));
   spawnerSpawnRequestsCount = 0;
@@ -1397,12 +1425,18 @@ void spawnerInit(void)
   spawnerSuspendPendingMoby = NULL;
 
   // init despawn list
-  spawnerSaveStateFreeHead = 0;
-  memset(spawnerSaveStateList, 0, sizeof(spawnerSaveStateList));
-  for (i = 0; i < SPAWNER_SAVESTATE_CAPACITY; ++i)
-  {
-    spawnerSaveStateList[i].PrevIdx = -1;
-    spawnerSaveStateList[i].NextIdx = (i < (SPAWNER_SAVESTATE_CAPACITY - 1)) ? i + 1 : -1;
+  spawnerSaveStateListUidCounter = 0;
+  int saveStateBytes = sizeof(*spawnerSaveStateList) * SPAWNER_SAVESTATE_CAPACITY;
+  spawnerSaveStateList = malloc(saveStateBytes);
+  if (spawnerSaveStateList) {
+    memset(spawnerSaveStateList, 0, saveStateBytes);
+    spawnerSaveStateFreeHead = 0;
+    for (i = 0; i < SPAWNER_SAVESTATE_CAPACITY; ++i) {
+      spawnerSaveStateList[i].PrevIdx = SPAWNER_SAVESTATE_NONE;
+      spawnerSaveStateList[i].NextIdx = (i < (SPAWNER_SAVESTATE_CAPACITY - 1)) ? i + 1 : SPAWNER_SAVESTATE_NONE;
+    }
+  } else {
+    printf("Unable to allocate spawner saved states (%d bytes)\n", saveStateBytes);
   }
 
 
@@ -1435,4 +1469,14 @@ void spawnerInit(void)
 
   spawnerInitializedTicks = TPS;
   DPRINTF("spawner pvar size %d\n", sizeof(struct SpawnerPVar));
+}
+
+//--------------------------------------------------------------------------
+void spawnerCleanup(void)
+{
+  if (spawnerSaveStateList) free(spawnerSaveStateList);
+  spawnerSaveStateList = NULL;
+  spawnerSaveStateFreeHead = SPAWNER_SAVESTATE_NONE;
+  spawnerSaveStateOldest = SPAWNER_SAVESTATE_NONE;
+  spawnerSaveStateNewest = SPAWNER_SAVESTATE_NONE;
 }

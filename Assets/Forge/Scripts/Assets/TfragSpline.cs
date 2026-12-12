@@ -163,6 +163,9 @@ public class TfragSpline : BaseAssetGenerator
 
     public bool Validate()
     {
+        if (!this || !this.gameObject)
+            return false;
+
         if (m_SliceMode == TfragSplineWidthMode.Spline)
         {
             // make sure all vertices have a spline

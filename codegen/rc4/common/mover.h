@@ -114,5 +114,6 @@ struct Guber* moverGetGuber(Moby* moby);
 int moverHandleEvent(Moby* moby, GuberEvent* event);
 void moverStart(void);
 void moverInit(void);
+void moverCleanup(void);
 
 #endif // COMMON_MOVER_H

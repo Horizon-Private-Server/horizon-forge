@@ -149,5 +149,6 @@ struct Guber* spawnerGetGuber(Moby* moby);
 int spawnerHandleEvent(Moby* moby, GuberEvent* event);
 void spawnerStart(void);
 void spawnerInit(void);
+void spawnerCleanup(void);
 
 #endif // RAIDS_SPAWNER_H

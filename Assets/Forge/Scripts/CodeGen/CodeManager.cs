@@ -19,24 +19,29 @@ public class CodeManager : MonoBehaviour
 #if DOCKER
         var folder = FolderNames.GetMapCodeBuildFolder(map, racVersion);
         var res = await DockerManager.RunCommandWithContainer("/bin/sh", "-c", $"cd \"/{folder}\" && make");
-        if (res.ExitCode != 0)
+        var succeeded = res.ExitCode == 0;
+        var logPath = Path.GetFullPath(Path.Combine(folder, "build.log"));
+        File.WriteAllText(logPath, $"Exit code: {res.ExitCode}\n\nSTDOUT:\n{res.Stdout}\n\nSTDERR:\n{res.Stderr}");
+        Dispatcher.RunOnMainThread(() =>
         {
-            Dispatcher.RunOnMainThread(() =>
+            if (succeeded)
             {
-                if (!string.IsNullOrEmpty(res.Stderr))
-                {
-                    var compilerErrors = res.Stderr
-                        .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
-                        .Select(x => x?.Trim())
-                        .Where(x => !string.IsNullOrWhiteSpace(x));
+                Debug.Log($"Custom code build succeeded. Full build log: {logPath}");
+                return;
+            }
 
-                    foreach (var compilerError in compilerErrors)
-                        Debug.LogError(compilerError);
-                }
-            });
-        }
+            var compilerErrors = (res.Stderr ?? string.Empty)
+                .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                .Select(line => line.Trim())
+                .Where(line => !string.IsNullOrWhiteSpace(line));
 
-        return res.ExitCode == 0;
+            foreach (var compilerError in compilerErrors)
+                Debug.LogError(compilerError);
+
+            Debug.LogError($"Custom code build failed (exit code {res.ExitCode}). Full build log: {logPath}");
+        });
+
+        return succeeded;
 #else
         Debug.LogError("Custom code rebuild detected but docker is not installed & activated. Please configure the Code Manager inside your Map GameObject.", this.gameObject);
         return false;

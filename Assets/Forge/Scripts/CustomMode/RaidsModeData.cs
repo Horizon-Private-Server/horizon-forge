@@ -392,6 +392,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.CleanupBody.Add("announcersCleanup();");
             if (hasPartyOverlay) state.CleanupBody.Add("partyCleanup();");
             state.CleanupBody.Add("skillsCleanup();");
+            state.CleanupBody.Add("spawnerCleanup();");
             state.CleanupBody.Add("settingsCleanup();");
             state.CleanupBody.Add("interopCleanup();");
             state.CleanupBody.Add("contractsCleanup();");

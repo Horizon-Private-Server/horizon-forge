@@ -78,6 +78,7 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/mover.o");
             state.Includes.Add("#include \"mover.h\"");
             state.InitBody.Add($"moverInit();");
+            state.CleanupBody.Add("moverCleanup();");
             state.GetGuberCase.Add("case MOVER_OCLASS: return moverGetGuber(moby);");
             state.HandleGuberEventCase.Add("case MOVER_OCLASS: moverHandleEvent(moby, event); break;");
             state.MainBodyReady.Add("moverStart();");

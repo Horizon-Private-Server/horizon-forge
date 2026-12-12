@@ -7,6 +7,7 @@
  * AUTHOR :			Daniel "Dnawrkshp" Gerendasy
  */
 
+#include <stddef.h>
 #include <tamtypes.h>
 
 #include <libdl/dl.h>
@@ -17,6 +18,7 @@
 #include <libdl/game.h>
 #include <libdl/spline.h>
 #include <libdl/string.h>
+#include <libdl/stdlib.h>
 #include <libdl/math.h>
 #include <libdl/math3d.h>
 #include <libdl/stdio.h>
@@ -95,8 +97,9 @@ struct MoverTarget
 };
 
 int moverInitialized = 0;
-struct MoverRuntime moverRuntimes[MOVER_MAX_TRACKED_MOVERS];
-struct MoverTarget moverTargets[MOVER_MAX_TRACKED_TARGETS];
+// loaded data initializes the pointers even before Init; raw maps do not clear bss
+struct MoverRuntime* moverRuntimes __attribute__((section(".data"))) = NULL;
+struct MoverTarget* moverTargets __attribute__((section(".data"))) = NULL;
 
 //--------------------------------------------------------------------------
 void moverCopyVector(float* out, const float* in)
@@ -117,7 +120,9 @@ void moverReadVector(VECTOR out, const float* in)
 //--------------------------------------------------------------------------
 struct MoverRuntime* moverRuntimeFromIndex(int idx)
 {
-  return idx ? &moverRuntimes[idx - 1] : NULL;
+  if (!moverRuntimes) return NULL;
+  if (idx <= 0 || idx > MOVER_MAX_TRACKED_MOVERS) return NULL;
+  return &moverRuntimes[idx - 1];
 }
 
 //--------------------------------------------------------------------------
@@ -374,6 +379,7 @@ int moverIsMobyOrbit(Moby* moby)
 //--------------------------------------------------------------------------
 struct MoverRuntime* moverGetRuntime(Moby* moby)
 {
+  if (!moverTargets || !moverRuntimes) return NULL;
   int i;
   struct MoverRuntime* empty = NULL;
 
@@ -403,6 +409,7 @@ struct MoverRuntime* moverGetRuntime(Moby* moby)
 //--------------------------------------------------------------------------
 struct MoverTarget* moverFindTarget(Moby* moby, SpawnPoint* cuboid)
 {
+  if (!moverTargets || !moverRuntimes) return NULL;
   int i;
   for (i = 0; i < MOVER_MAX_TRACKED_TARGETS; ++i) {
     struct MoverTarget* target = &moverTargets[i];
@@ -496,7 +503,7 @@ void moverRemoveTargetMover(struct MoverTarget* target, int idx)
 void moverDetachRuntime(struct MoverRuntime* runtime)
 {
   int i, j;
-  if (!runtime) return;
+  if (!moverTargets || !moverRuntimes || !runtime) return;
 
   // detach from every target before clearing cached motion
   int idx = (runtime - moverRuntimes) + 1;
@@ -515,6 +522,7 @@ void moverDetachRuntime(struct MoverRuntime* runtime)
 //--------------------------------------------------------------------------
 void moverRegisterTarget(struct MoverRuntime* runtime, Moby* moby, SpawnPoint* cuboid)
 {
+  if (!moverTargets || !moverRuntimes || !runtime) return;
   int i;
   int slot = -1;
   int idx = (runtime - moverRuntimes) + 1;
@@ -614,6 +622,7 @@ int moverHasTarget(struct MoverRuntime* runtime, struct MoverTarget* target)
 //--------------------------------------------------------------------------
 void moverPruneTargets(void)
 {
+  if (!moverTargets || !moverRuntimes) return;
   int i, j;
   for (i = 0; i < MOVER_MAX_TRACKED_TARGETS; ++i) {
     struct MoverTarget* target = &moverTargets[i];
@@ -1092,6 +1101,7 @@ int moverHandleEvent(Moby* moby, GuberEvent* event)
 //--------------------------------------------------------------------------
 void moverStart(void)
 {
+  if (!moverTargets || !moverRuntimes) return;
   int i, j;
   moverInitialized = 1;
   moverPruneTargets();
@@ -1128,8 +1138,19 @@ void moverStart(void)
 //--------------------------------------------------------------------------
 void moverInit(void)
 {
-  memset(moverRuntimes, 0, sizeof(moverRuntimes));
-  memset(moverTargets, 0, sizeof(moverTargets));
+  moverCleanup();
+  moverInitialized = 0;
+  int runtimeBytes = sizeof(*moverRuntimes) * MOVER_MAX_TRACKED_MOVERS;
+  int targetBytes = sizeof(*moverTargets) * MOVER_MAX_TRACKED_TARGETS;
+  moverRuntimes = malloc(runtimeBytes);
+  if (moverRuntimes) moverTargets = malloc(targetBytes);
+  if (moverRuntimes && moverTargets) {
+    memset(moverRuntimes, 0, runtimeBytes);
+    memset(moverTargets, 0, targetBytes);
+  } else {
+    printf("Unable to allocate mover state (%d bytes)\n", runtimeBytes + targetBytes);
+    moverCleanup();
+  }
 
   Moby* temp = mobySpawn(MOVER_OCLASS, 0);
   if (!temp)
@@ -1158,4 +1179,13 @@ void moverInit(void)
   }
 
   DPRINTF("mover pvar size %d\n", sizeof(struct MoverPVar));
+}
+
+//--------------------------------------------------------------------------
+void moverCleanup(void)
+{
+  if (moverTargets) free(moverTargets);
+  if (moverRuntimes) free(moverRuntimes);
+  moverTargets = NULL;
+  moverRuntimes = NULL;
 }
