@@ -85,14 +85,14 @@ float ammodropGetAmmoFraction(int weaponId)
   switch (weaponId)
   {
     case WEAPON_ID_VIPERS: return 0.15f;
-    case WEAPON_ID_MAGMA_CANNON: return 0.25f;
-    case WEAPON_ID_ARBITER: return 0.25f;
+    case WEAPON_ID_MAGMA_CANNON: return 0.15f;
+    case WEAPON_ID_ARBITER: return 0.2f;
     case WEAPON_ID_FUSION_RIFLE: return 0.25f;
     case WEAPON_ID_MINE_LAUNCHER: return 0.25f;
     case WEAPON_ID_B6: return 0.25f;
     case WEAPON_ID_OMNI_SHIELD: return 0.25f;
-    case WEAPON_ID_FLAIL: return 0.25f;
-    default: return 0.25f;
+    case WEAPON_ID_FLAIL: return 0.2f;
+    default: return 0.15f;
   }
 }
 
