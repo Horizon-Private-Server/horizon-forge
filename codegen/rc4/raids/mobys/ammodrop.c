@@ -38,6 +38,28 @@
 #include "classes/skills.h"
 #include "mobs/mob.h"
 
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
+#define AMMODROP_BASE_PVAR_SIZE (0x100)
+#define AMMODROP_HELD_WEAPON_PRIORITY_ROLL (4)
+#define AMMODROP_MIN_AWARD_FRACTION (0.5f)
+#define AMMODROP_SMALL_REFILL_WAIT (2 * TIME_SECOND)
+
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+// stored after the engine's ammo-drop pvars
+struct AmmoDropState
+{
+  u32 SmallRefillWaitStart;
+  u8 WaitingForSmallRefill;
+  u8 PreferHeldWeapon;
+};
+
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
 Moby* ammoDropMobyList[MAX_MOB_AMMO_DROPS];
 int ammoDropMobyListRollingIndex = 0;
 Moby* ammodropCurrentMobyInUpdate = NULL;
@@ -58,7 +80,31 @@ int ammodropTargetGetGadgetMaxAmmo(GadgetBox* gbox, int gadgetId)
 }
 
 //--------------------------------------------------------------------------
-int ammodropGetTargetWeapon(Player* player)
+float ammodropGetAmmoFraction(int weaponId)
+{
+  switch (weaponId)
+  {
+    case WEAPON_ID_VIPERS: return 0.15f;
+    case WEAPON_ID_MAGMA_CANNON: return 0.25f;
+    case WEAPON_ID_ARBITER: return 0.25f;
+    case WEAPON_ID_FUSION_RIFLE: return 0.25f;
+    case WEAPON_ID_MINE_LAUNCHER: return 0.25f;
+    case WEAPON_ID_B6: return 0.25f;
+    case WEAPON_ID_OMNI_SHIELD: return 0.25f;
+    case WEAPON_ID_FLAIL: return 0.25f;
+    default: return 0.25f;
+  }
+}
+
+//--------------------------------------------------------------------------
+float ammodropGetAmmoAmount(Player* player, int weaponId, int maxAmmo)
+{
+  float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES);
+  return maxf(1, maxAmmo * ammodropGetAmmoFraction(weaponId) * factor);
+}
+
+//--------------------------------------------------------------------------
+int ammodropGetTargetWeapon(Player* player, int preferHeldWeapon, int allowSmallRefill)
 {
   int i;
   int bestWeaponId = 0;
@@ -67,8 +113,7 @@ int ammodropGetTargetWeapon(Player* player)
   if (!skillsPlayerIsReady(player) || !player->IsLocal || playerIsDead(player)
       || player->Health <= 0 || !player->GadgetBox) return 0;
 
-  // iterate player gadgets
-  // prefer held weapon, otherwise find weapon with least ammo percentage
+  // prefer the held weapon on winning drops, otherwise use least ammo percentage
   for (i = 1; i < WEAPON_SLOT_COUNT; ++i) {
     int weaponId = weaponSlotToId(i);
     if (player->GadgetBox->Gadgets[weaponId].Level < 0) continue;
@@ -76,7 +121,11 @@ int ammodropGetTargetWeapon(Player* player)
     int maxAmmo = playerGetWeaponMaxAmmo(player->GadgetBox, weaponId);
     int ammo = player->GadgetBox->Gadgets[weaponId].Ammo;
     if (maxAmmo <= 0 || ammo >= maxAmmo) continue;
-    if (weaponId == player->WeaponHeldId) return weaponId;
+    if (!allowSmallRefill) {
+      float award = ammodropGetAmmoAmount(player, weaponId, maxAmmo);
+      if (maxAmmo - ammo < award * AMMODROP_MIN_AWARD_FRACTION) continue;
+    }
+    if (preferHeldWeapon && weaponId == player->WeaponHeldId) return weaponId;
 
     if (!bestWeaponId || ammo * bestMaxAmmo < bestAmmo * maxAmmo) {
       bestWeaponId = weaponId;
@@ -95,44 +144,45 @@ int ammodropSelectWeapon(int arg, int* weaponId)
   if (!ammodropCurrentMobyInUpdate)
     return ((int (*)(int, int*))0x00500b20)(arg, weaponId);
 
-  // set weapon id to 0 if no weapon needs ammo
-  // game ignores the return value
-  *weaponId = ammodropGetTargetWeapon(playerGetFromSlot(0));
+  // keep the selection made by our pickup check throughout the engine check
+  *weaponId = *(int*)(ammodropCurrentMobyInUpdate->PVar + 0x70);
   return *weaponId != 0;
 }
 
 //--------------------------------------------------------------------------
 int ammodropCheckPickup(Moby* moby, int arg)
 {
-  if (ammodropCurrentMobyInUpdate) {
+  if (!ammodropCurrentMobyInUpdate)
+    return ((int (*)(Moby*, int))0x003ac938)(moby, arg);
+  if (!moby->PVar) return 0;
 
-    // check ammo again so full players can pick this up after shooting
-    int weaponId = ammodropGetTargetWeapon(playerGetFromSlot(0));
-    if (!weaponId || !moby->PVar) return 0;
+  struct AmmoDropState* state = (struct AmmoDropState*)(moby->PVar + AMMODROP_BASE_PVAR_SIZE);
+  Player* player = playerGetFromSlot(0);
+  int weaponId = ammodropGetTargetWeapon(player, state->PreferHeldWeapon, 0);
+  int needsWait = !weaponId;
 
-    // set weapon id before pickup check
-    // game can skip weapon selection when the drop is below ground
-    *(int*)(moby->PVar + 0x70) = weaponId;
+  // still check proximity when only small refills are available
+  if (needsWait) weaponId = ammodropGetTargetWeapon(player, state->PreferHeldWeapon, 1);
+  if (!weaponId) {
+    state->WaitingForSmallRefill = 0;
+    return 0;
   }
 
-  return ((int (*)(Moby*, int))0x003ac938)(moby, arg);
-}
-
-//--------------------------------------------------------------------------
-float ammodropGetAmmoFraction(int weaponId)
-{
-  switch (weaponId)
-  {
-    case WEAPON_ID_VIPERS: return 0.15f;
-    case WEAPON_ID_MAGMA_CANNON: return 0.25f;
-    case WEAPON_ID_ARBITER: return 0.25f;
-    case WEAPON_ID_FUSION_RIFLE: return 0.25f;
-    case WEAPON_ID_MINE_LAUNCHER: return 0.25f;
-    case WEAPON_ID_B6: return 0.25f;
-    case WEAPON_ID_OMNI_SHIELD: return 0.25f;
-    case WEAPON_ID_FLAIL: return 0.25f;
-    default: return 0.25f;
+  // game can skip weapon selection when the drop is below ground
+  *(int*)(moby->PVar + 0x70) = weaponId;
+  int canPickup = ((int (*)(Moby*, int))0x003ac938)(moby, arg);
+  if (!canPickup || !needsWait) {
+    state->WaitingForSmallRefill = 0;
+    return canPickup;
   }
+
+  // require continuous pickup-range proximity before accepting a small refill
+  u32 now = (u32)gameGetTime();
+  if (!state->WaitingForSmallRefill) {
+    state->SmallRefillWaitStart = now;
+    state->WaitingForSmallRefill = 1;
+  }
+  return (u32)(now - state->SmallRefillWaitStart) >= AMMODROP_SMALL_REFILL_WAIT;
 }
 
 //--------------------------------------------------------------------------
@@ -148,9 +198,7 @@ int ammodropGiveAmmo(GadgetBox* gbox, int weaponId, int amount)
   int maxAmmo = playerGetWeaponMaxAmmo(gbox, weaponId);
   if (maxAmmo <= 0) return 0;
 
-  float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES);
-  float fraction = ammodropGetAmmoFraction(weaponId);
-  skillsGiveAmmo(player, weaponId, maxf(1, maxAmmo * fraction * factor));
+  skillsGiveAmmo(player, weaponId, ammodropGetAmmoAmount(player, weaponId, maxAmmo));
   return 0;
 }
 
@@ -193,12 +241,17 @@ Moby* ammodropTryCreateAt(Moby* moby)
 
   // spawn new drop before destroying old one
   // keep old drop if spawn fails
-  Moby* ammoMoby = mobySpawn(MOBY_ID_AMMO, 0x100);
+  Moby* ammoMoby = mobySpawn(MOBY_ID_AMMO, AMMODROP_BASE_PVAR_SIZE + sizeof(struct AmmoDropState));
   if (!ammoMoby) return NULL;
   if (!ammoMoby->PVar) {
     mobyDestroy(ammoMoby);
     return NULL;
   }
+
+  // roll once per drop so repeated pickup checks keep the same preference
+  struct AmmoDropState* state = (struct AmmoDropState*)(ammoMoby->PVar + AMMODROP_BASE_PVAR_SIZE);
+  memset(state, 0, sizeof(*state));
+  state->PreferHeldWeapon = rand(AMMODROP_HELD_WEAPON_PRIORITY_ROLL) == 0;
 
   // destroy old ammo drop
   if (previous)
