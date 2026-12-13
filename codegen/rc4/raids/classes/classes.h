@@ -26,7 +26,7 @@ enum RaidsClassType
 typedef struct RaidsClassSkillDef
 {
   u8 SkillId;
-  u8 MultiplierQuarters; // four units represent a 1x multiplier
+  u8 MultiplierQuarters; // resolved in classesInit; four units represent a 1x multiplier
 } RaidsClassSkillDef_t;
 
 typedef char RaidsClassSkillDefSizeCheck[sizeof(RaidsClassSkillDef_t) == 2 ? 1 : -1];
@@ -45,6 +45,8 @@ const RaidsClassDef_t* classesGetDefinition(int classType);
 const RaidsClassDef_t* classesGetDefinitionByIdx(int idx);
 char* classesGetName(int classType, int level);
 float classesGetSkillMultiplier(const RaidsClassSkillDef_t* skill);
+// earliest class level for the tier ring; zero means no tier restriction, -1 means invalid
+int classesGridGetRequiredLevel(int cellIndex);
 int classesGridIsAdjacent(int cellIndex, int otherIndex);
 int classesGridGetNeighbors(int cellIndex, u16* neighbors);
 int classesGridIsPurchased(const u8* purchased, int cellIndex);
@@ -52,6 +54,8 @@ void classesGridSetPurchased(u8* purchased, int cellIndex);
 int classesGridCountPurchased(const u8* purchased);
 // connected must be a separate RAIDS_CLASS_GRID_BYTES buffer
 void classesGridGetConnected(const RaidsClassDef_t* def, const u8* purchased, u8* connected);
+// tier-locked purchases and paths through them contribute no effects
+void classesGridGetConnectedAtLevel(const RaidsClassDef_t* def, const u8* purchased, u8* connected, int level);
 int classesGridHasAccess(const RaidsClassDef_t* def, const u8* connected, int cellIndex);
 int classesValidateDefinitions(void);
 void classesInit(void);

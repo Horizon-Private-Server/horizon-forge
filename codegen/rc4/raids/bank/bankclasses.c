@@ -627,7 +627,7 @@ int bankResolveClassSkills(RaidsPlayerClassProgress_t* playerClass, int level)
   // over-budget purchases contribute no effects
   if (classesGridCountPurchased(playerClass->PurchasedCellsMask) > level) return cacheIdx;
 
-  classesGridGetConnected(def, playerClass->PurchasedCellsMask, bankClassSkillCache[cacheIdx].ConnectedCellsMask);
+  classesGridGetConnectedAtLevel(def, playerClass->PurchasedCellsMask, bankClassSkillCache[cacheIdx].ConnectedCellsMask, level);
   for (i = 0; i < BANK_MAX_CLASS_SKILLS; ++i) {
     if (!classesGridIsPurchased(bankClassSkillCache[cacheIdx].ConnectedCellsMask, i)) continue;
     const RaidsClassSkillDef_t* skill = &def->Skills[i];
@@ -717,7 +717,10 @@ int bankClassSkillIsUnlocked(RaidsPlayerClassProgress_t* playerClass, int cellIn
 {
   if (!bankHasAccount || !playerClass) return 0;
   const RaidsClassDef_t* def = classesGetDefinition(playerClass->ClassType);
+  int requiredLevel = classesGridGetRequiredLevel(cellIndex);
+  if (requiredLevel < 0) return 0;
   int level = bankGetClassLevel(playerClass, bankGetClassXP(playerClass->ClassType));
+  if (level < requiredLevel) return 0;
   int cacheIdx = bankResolveClassSkills(playerClass, level);
   return cacheIdx >= 0 && classesGridHasAccess(def, bankClassSkillCache[cacheIdx].ConnectedCellsMask, cellIndex);
 }

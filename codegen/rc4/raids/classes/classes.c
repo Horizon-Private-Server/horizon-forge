@@ -2,7 +2,7 @@
  * FILENAME :    classes.c
  *
  * DESCRIPTION :
- *      Class definitions, compact grid access and definition validation.
+ *      Class definitions, distance-based skill profiles and grid validation.
  */
 
 //--------------------------------------------------------------------------
@@ -25,10 +25,99 @@
 // store multipliers in quarter increments (0.25x)
 #define CLASS_DEF_MULT(multiplier) ((u8)((multiplier) * 4))
 
+// radii count cardinal steps from the center; 20 covers the full 21x21 grid
+// disable the limits or set the first radius to 20 to open every tier immediately
+#define CLASS_GRID_TIER_LIMITS_ENABLED (1)
+#define CLASS_GRID_TIER_1_RADIUS (3)
+#define CLASS_GRID_TIER_2_RADIUS (8)
+
+#define CLASS_PROFILE(near, middle, far, middleDistance, farDistance, minimumDistance) \
+  { { CLASS_DEF_MULT(near), CLASS_DEF_MULT(middle), CLASS_DEF_MULT(far) }, middleDistance, farDistance, minimumDistance }
+#define CLASS_PROFILE_EARLY(near, middle, far) CLASS_PROFILE(near, middle, far, 3, 7, 0)
+#define CLASS_PROFILE_STANDARD(near, middle, far) CLASS_PROFILE(near, middle, far, 4, 9, 0)
+#define CLASS_PROFILE_LATE(near, middle, far) CLASS_PROFILE(near, middle, far, 6, 11, 0)
+#define CLASS_PROFILE_SPECIAL CLASS_PROFILE(1, 1, 1, 0, 0, 9)
+#define CLASS_PROFILE_RARITY CLASS_PROFILE(1, 1, 1, 0, 0, 0)
+
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+struct ClassSkillProfile
+{
+  u8 Multipliers[3];
+  u8 MiddleDistance;
+  u8 MaximumDistance;
+  u8 MinimumDistance;
+};
+
 //--------------------------------------------------------------------------
 // locals
 //--------------------------------------------------------------------------
 int classesDefinitionsValid = 0;
+
+//--------------------------------------------------------------------------
+// skill profiles
+//--------------------------------------------------------------------------
+static const struct ClassSkillProfile classSkillProfiles[RAIDS_CLASS_SKILL_COUNT] = {
+  [RAIDS_CLASS_SKILL_DAMAGE] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_MOVEMENT_SPEED] = CLASS_PROFILE_LATE(0.5, 1, 1.5),
+  [RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE] = CLASS_PROFILE_LATE(1, 2, 3),
+  [RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE] = CLASS_PROFILE_STANDARD(0.5, 1, 1.5),
+  [RAIDS_CLASS_SKILL_EXTRA_JUMPS] = CLASS_PROFILE(1, 1, 1, 0, 0, 1),
+  [RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH] = CLASS_PROFILE_LATE(1, 1.5, 2),
+  [RAIDS_CLASS_SKILL_WRENCH_DAMAGE] = CLASS_PROFILE_LATE(1, 2, 3),
+  [RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE] = CLASS_PROFILE_LATE(1, 1.5, 2),
+  [RAIDS_CLASS_SKILL_HEALING_FIELD] = CLASS_PROFILE(1, 1, 1, 0, 0, 1),
+  [RAIDS_CLASS_SKILL_AMMO_FIELD] = CLASS_PROFILE(1, 1, 1, 0, 0, 1),
+  [RAIDS_CLASS_SKILL_CRITICAL_CHANCE] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY] = CLASS_PROFILE_LATE(1, 1.25, 1.5),
+  [RAIDS_CLASS_SKILL_ALPHA_AREA] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_ALPHA_SPEED] = CLASS_PROFILE_STANDARD(1, 2, 2),
+  [RAIDS_CLASS_SKILL_ALPHA_NANOLEECH] = CLASS_PROFILE_LATE(1, 2, 3),
+  [RAIDS_CLASS_SKILL_FLINCH_IMMUNITY] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_HOVERBOOTS] = CLASS_PROFILE(1, 1, 1, 0, 0, 4),
+  [RAIDS_CLASS_SKILL_VISIBOMB] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_WALL_WALKING] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR] = CLASS_PROFILE(1, 1, 1, 0, 0, 1),
+  [RAIDS_CLASS_SKILL_VEHICLE_DAMAGE] = CLASS_PROFILE_LATE(1, 2, 3),
+  [RAIDS_CLASS_SKILL_VEHICLE_HEALTH] = CLASS_PROFILE_LATE(1, 2, 3),
+  [RAIDS_CLASS_SKILL_MAX_HEALTH] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_ALPHA_AMMO] = CLASS_PROFILE_EARLY(1, 2, 3),
+  [RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED] = CLASS_PROFILE_LATE(1, 1, 2),
+  [RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED] = CLASS_PROFILE_LATE(0.25, 0.5, 1),
+  [RAIDS_CLASS_SKILL_BLAST_REACH] = CLASS_PROFILE_LATE(0.5, 1, 2),
+  [RAIDS_CLASS_SKILL_SECOND_WIND] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_AIR_SUPERIORITY] = CLASS_PROFILE_LATE(0.5, 1, 1.5),
+  [RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES] = CLASS_PROFILE_LATE(1, 1.5, 2),
+  [RAIDS_CLASS_SKILL_STEALTH] = CLASS_PROFILE(1, 1, 1, 0, 0, 4),
+  [RAIDS_CLASS_SKILL_DEADEYE] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_COMBAT_MEDIC] = CLASS_PROFILE(1, 1, 1, 0, 0, 4),
+  [RAIDS_CLASS_SKILL_CLUSTER_BOMBS] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_VIPER_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_FUSION_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_B6_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY] = CLASS_PROFILE_RARITY,
+  [RAIDS_CLASS_SKILL_ALPHA_IMPACT] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_BLOOD_FRENZY] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_IRONCLAD] = CLASS_PROFILE_SPECIAL,
+};
+
+// smaller damage increments allow more supporting purchases within sharpshooter's 6.25x budget
+static const struct ClassSkillProfile sharpshooterDamageProfile = CLASS_PROFILE_STANDARD(0.5, 1, 1.5);
+
+// distribute regular damage between juggernaut's weapon routes within its melee damage budget
+static const struct ClassSkillProfile juggernautDamageProfile = CLASS_PROFILE_STANDARD(1, 1.5, 3);
+
+// balance infiltrator's regular damage purchases with its airborne damage path
+static const struct ClassSkillProfile infiltratorDamageProfile = CLASS_PROFILE_STANDARD(0.5, 1, 1.5);
+
+// distribute field medic's regular damage across its weapon and support routes
+static const struct ClassSkillProfile fieldMedicDamageProfile = CLASS_PROFILE_STANDARD(0.75, 1.5, 2.25);
 
 //--------------------------------------------------------------------------
 // class catalog
@@ -41,1180 +130,1211 @@ static char* const classDisplayNames[RAIDS_MAX_CLASSES][RAIDS_CLASS_DISPLAY_TIER
   [RAIDS_CLASS_FIELD_MEDIC] = { "Support", "Combat Medic", "Field Medic" },
 };
 
-// starter lattice: crossings every five cells allow cardinal routes and loops
-// repeat stat cells farther out; weapon rarity and binary unlock cells remain 1x
-static const RaidsClassDef_t classDefinitions[RAIDS_MAX_CLASSES] = {
-  [RAIDS_CLASS_SHARPSHOOTER] = {
-    .ClassType = RAIDS_CLASS_SHARPSHOOTER,
-    .Name = "Sharpshooter",
-    .WeaponMaxRarities = { RAIDS_ITEM_RARITY_UNCOMMON, -1, RAIDS_ITEM_RARITY_RARE, RAIDS_ITEM_RARITY_UNCOMMON, -1, -1, -1, -1 },
-    .RequiredHeroLevel = 0,
-    .Skills = {
-      // row -10
-      [CLASS_DEF_IDX(-10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DEADEYE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DEADEYE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DEADEYE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+//--------------------------------------------------------------------------
+// keep one initialized table; the map loader restores its authored values
+RaidsClassDef_t* classesGetResolvedDefinitions(void)
+{
+  // shared grid authoring constraints; class-specific themes, caps and budgets are documented below
+  //
+  // layout and purchases
+  // - use the fixed 21x21 array and CLASS_DEF_IDX offsets from the free center
+  // - the occupied footprint may be smaller; keep it compact with only isolated empty cells
+  // - empty cells must not share a cardinal edge inside the occupied footprint
+  // - each cell costs one point and is purchased once; repeated ranks use separate cells
+  // - purchases connect through the four cardinal neighbors; diagonals do not grant access
+  // - do not place identical skills on cardinal neighbors; diagonal repeats are allowed
+  // - every cell must have a connected purchase path costing at most the 30-point class budget
+  //
+  // tier access and rarity progression
+  // - use the same Manhattan-distance rings for every class, controlled by CLASS_GRID_TIER_* above
+  // - default access: levels 0-10 use radius 3, levels 11-20 use radius 8, levels 21-30 use the full grid
+  // - the base weapon must reach rare within tier 1
+  // - supported weapons must reach legendary within tier 2, except those with a documented lower cap
+  // - mythic requires tier 3; supply enough +1 rarity cells for every supported weapon unless explicitly capped
+  // - check complete connecting paths and point costs within each tier, not just the rarity cell's radius
+  // - space rarity milestones so each upgrade requires meaningful investment; avoid cheap consecutive upgrades
+  // - direct mythic routes should consume a substantial share of 30 points, trading better detours for faster access
+  //
+  // specializations and supporting cells
+  // - give each corner/direction a purpose; place weapon rarities beside that weapon's perks and useful mods
+  // - area, impact and blast reach belong near weapons that benefit from them; vehicle skills stay in their region
+  // - mix useful generic filler such as health, damage, nanoleech and ammo mods between specialization rewards
+  // - keep ammo drop rate and efficient supplies in an optional ammo region; field medic may use them throughout
+  // - crit cells should be optional detours because mythic weapons already guarantee critical hits
+  // - provide useful damage and survivability choices early, then stronger specialization rewards in later tiers
+  //
+  // strengths and budgets
+  // - classesInit resolves multipliers from skill-specific distance profiles, including their minimum/maximum bands
+  // - stronger bonuses belong farther out; rarity routes delay higher multiplier bands by one cardinal step
+  // - specialty cells stay at 1x on the outer fringe, except documented earlier class utility access
+  // - rarity cells always grant one step
+  // - speed has one +1 cell in tier 1, one +2 cell in tier 2 and no tier 3 cells, for +3 total
+  // - area has at most 1/2/4 cells in tiers 1/2/3; class-specific exceptions and impact budgets are listed below
+  // - tune damage cells to the class's stated ceiling instead of adding runtime caps
+  // - verify the strongest legal 30-point combination of applicable damage bonuses, honoring class-specific exclusions
+  // - damage budgets cover held-weapon class bonuses before weapon stats, hero scaling and critical multipliers
+  // - after moving rarity cells, recheck resolved strengths, mod budgets and optimized builds because routes change
+  static RaidsClassDef_t definitions[RAIDS_MAX_CLASSES] = {
+    [RAIDS_CLASS_SHARPSHOOTER] = {
+      .ClassType = RAIDS_CLASS_SHARPSHOOTER,
+      .Name = "Sharpshooter",
+      .WeaponMaxRarities = { RAIDS_ITEM_RARITY_UNCOMMON, -1, -1, -1, -1, -1, -1, -1 },
+      .RequiredHeroLevel = 0,
+      .Skills = {
+        // northwest: vipers, projectile speed, area and ranged fire; southeast: fusion, range and deadeye
+        // northeast: holoshield access to uncommon, immunity and sustain; southwest: ammo drops and supplies
+        // crit cells are optional detours; ammo alpha mods, health and nanoleech support every region
+        // rarity access: rare vipers in tier 1; legendary weapons in tier 2; mythics in tier 3
+        // vipers: 3/9/15 points; fusion: 3/6/9/12/15; both mythics require all 30 points
+        // projectile speed: three cells at 1/1/2 strength, up to 3x with +50% per strength
+        // damage budget: +175% damage and +350% long range, up to 6.25x
 
-      // row -9
-      [CLASS_DEF_IDX(-10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -9)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row -7
+        [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY },
+        [CLASS_DEF_IDX(-3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row -8
-      [CLASS_DEF_IDX(-10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -6
+        [CLASS_DEF_IDX(-6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED },
+        [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row -7
-      [CLASS_DEF_IDX(-10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -5
+        [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row -6
-      [CLASS_DEF_IDX(-10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -4
+        [CLASS_DEF_IDX(-6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(-2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row -5
-      [CLASS_DEF_IDX(-10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -3
+        [CLASS_DEF_IDX(-6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
 
-      // row -4
-      [CLASS_DEF_IDX(-10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -2
+        [CLASS_DEF_IDX(-6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY },
+        [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED },
+        [CLASS_DEF_IDX(-3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY },
+        [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row -3
-      [CLASS_DEF_IDX(-10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -1
+        [CLASS_DEF_IDX(-6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED },
+        [CLASS_DEF_IDX(-1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row -2
-      [CLASS_DEF_IDX(-10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +0
+        [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row -1
-      [CLASS_DEF_IDX(-10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +1
+        [CLASS_DEF_IDX(-6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row +0
-      [CLASS_DEF_IDX(-10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +2
+        [CLASS_DEF_IDX(-6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
 
-      // row +1
-      [CLASS_DEF_IDX(-10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row +3
+        [CLASS_DEF_IDX(-6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +2
-      [CLASS_DEF_IDX(-10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +4
+        [CLASS_DEF_IDX(-6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DEADEYE },
 
-      // row +3
-      [CLASS_DEF_IDX(-10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +5
+        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE },
 
-      // row +4
-      [CLASS_DEF_IDX(-10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +6
+        [CLASS_DEF_IDX(-6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row +5
-      [CLASS_DEF_IDX(-10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +6
-      [CLASS_DEF_IDX(-10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +7
-      [CLASS_DEF_IDX(-10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +8
-      [CLASS_DEF_IDX(-10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 8)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +9
-      [CLASS_DEF_IDX(-10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 9)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +10
-      [CLASS_DEF_IDX(-10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
+        // row +7
+        [CLASS_DEF_IDX(-6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DEADEYE },
+        [CLASS_DEF_IDX(4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+      },
     },
-  },
-  [RAIDS_CLASS_DEMOLITIONIST] = {
-    .ClassType = RAIDS_CLASS_DEMOLITIONIST,
-    .Name = "Demolitionist",
-    .WeaponMaxRarities = { -1, RAIDS_ITEM_RARITY_RARE, RAIDS_ITEM_RARITY_UNCOMMON, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1, -1 },
-    .RequiredHeroLevel = 0,
-    .Skills = {
-      // row -10
-      [CLASS_DEF_IDX(-10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_VISIBOMB, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+    [RAIDS_CLASS_DEMOLITIONIST] = {
+      .ClassType = RAIDS_CLASS_DEMOLITIONIST,
+      .Name = "Demolitionist",
+      .WeaponMaxRarities = { -1, -1, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1, -1 },
+      .RequiredHeroLevel = 0,
+      .Skills = {
+        // northwest: b6, projectile speed and clusters; southeast: arbiter and visibomb
+        // northeast: magma cannon, impact and an optional vehicle branch on the outer edge
+        // southwest: ammo drops and supplies; ammo alpha mods, health and nanoleech support every region
+        // area and blast reach follow b6 and arbiter; impact supports all three weapon regions
+        // area and impact each have 2/4/6 cells in tiers 1/2/3, for +28 mods across the full grid
+        // crit and vehicle cells are optional detours from the rarity routes
+        // rarity access: rare b6 in tier 1; legendary weapons in tier 2; mythics in tier 3
+        // b6 rarity milestones: 3/9/15 points; locked weapons: 3/6/9/13/16 with tier limits
+        // damage budget: twelve cells grant +525% regular damage, up to 6.25x
 
-      // row -9
-      [CLASS_DEF_IDX(-10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -7
+        [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED },
+        [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY },
+        [CLASS_DEF_IDX(-3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(-2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE },
 
-      // row -8
-      [CLASS_DEF_IDX(-10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -6
+        [CLASS_DEF_IDX(-6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS },
+        [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH },
 
-      // row -7
-      [CLASS_DEF_IDX(-10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -5
+        [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CLUSTER_BOMBS },
+        [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH },
+        [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
 
-      // row -6
-      [CLASS_DEF_IDX(-10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row -4
+        [CLASS_DEF_IDX(-6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE },
 
-      // row -5
-      [CLASS_DEF_IDX(-10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -3
+        [CLASS_DEF_IDX(-6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED },
+        [CLASS_DEF_IDX(-3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row -4
-      [CLASS_DEF_IDX(-10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -2
+        [CLASS_DEF_IDX(-6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY },
+        [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY },
+        [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
 
-      // row -3
-      [CLASS_DEF_IDX(-10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -1
+        [CLASS_DEF_IDX(-6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH },
+        [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
 
-      // row -2
-      [CLASS_DEF_IDX(-10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +0
+        [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED },
+        [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE },
+        [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row -1
-      [CLASS_DEF_IDX(-10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +1
+        [CLASS_DEF_IDX(-6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row +0
-      [CLASS_DEF_IDX(-10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_B6_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +2
+        [CLASS_DEF_IDX(-6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
 
-      // row +1
-      [CLASS_DEF_IDX(-10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +3
+        [CLASS_DEF_IDX(-6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
 
-      // row +2
-      [CLASS_DEF_IDX(-10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +4
+        [CLASS_DEF_IDX(-6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
 
-      // row +3
-      [CLASS_DEF_IDX(-10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +5
+        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VISIBOMB },
+        [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +4
-      [CLASS_DEF_IDX(-10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +6
+        [CLASS_DEF_IDX(-6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
 
-      // row +5
-      [CLASS_DEF_IDX(-10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-
-      // row +6
-      [CLASS_DEF_IDX(-10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +7
-      [CLASS_DEF_IDX(-10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +8
-      [CLASS_DEF_IDX(-10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 8)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +9
-      [CLASS_DEF_IDX(-10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +10
-      [CLASS_DEF_IDX(-10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_VEHICLE_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_B6_PROJECTILE_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
+        // row +7
+        [CLASS_DEF_IDX(-6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+      },
     },
-  },
-  [RAIDS_CLASS_JUGGERNAUT] = {
-    .ClassType = RAIDS_CLASS_JUGGERNAUT,
-    .Name = "Juggernaut",
-    .WeaponMaxRarities = { -1, RAIDS_ITEM_RARITY_UNCOMMON, -1, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1 },
-    .RequiredHeroLevel = 0,
-    .Skills = {
-      // row -10
-      [CLASS_DEF_IDX(-10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+    [RAIDS_CLASS_JUGGERNAUT] = {
+      .ClassType = RAIDS_CLASS_JUGGERNAUT,
+      .Name = "Juggernaut",
+      .WeaponMaxRarities = { -1, -1, -1, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1 },
+      .RequiredHeroLevel = 0,
+      .Skills = {
+        // northwest: flail, wrench, smash and area; northeast: magma cannon, close damage and kill sustain
+        // southeast: holoshield, ironclad and flinch immunity; southwest: ammo drops and supplies
+        // health, nanoleech and ammo alpha mods support every region; mobility helps approach both weapon routes
+        // crit and ammo sustain are optional detours from the rarity routes
+        // rarity access: rare flail in tier 1; legendary weapons in tier 2; mythics in tier 3
+        // flail rarity milestones: 3/9/15 points; locked weapons: 3/6/9/13/16 with tier limits
+        // area has 1/2/4 cells in tiers 1/2/3, for +17 mods along the flail route
+        // eight regular damage cells grant +300%; close range adds +300%, wrench adds a separate +60%
+        // damage budget: up to 7x from regular and close-range bonuses; wrench is excluded and reaches 7.6x
 
-      // row -9
-      [CLASS_DEF_IDX(-10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row -7
+        [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY },
+        [CLASS_DEF_IDX(-3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY },
+        [CLASS_DEF_IDX(-1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND },
 
-      // row -8
-      [CLASS_DEF_IDX(-10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -6
+        [CLASS_DEF_IDX(-6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE },
+        [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH },
+        [CLASS_DEF_IDX(-2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY },
+        [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row -7
-      [CLASS_DEF_IDX(-10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -5
+        [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH },
+        [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY },
+        [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH },
+        [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE },
+        [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND },
+        [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row -6
-      [CLASS_DEF_IDX(-10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_BLOOD_FRENZY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -4
+        [CLASS_DEF_IDX(-6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_UNSTOPPABLE_SMASH },
+        [CLASS_DEF_IDX(-3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND },
 
-      // row -5
-      [CLASS_DEF_IDX(-10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_SECOND_WIND, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -3
+        [CLASS_DEF_IDX(-6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
 
-      // row -4
-      [CLASS_DEF_IDX(-10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -2
+        [CLASS_DEF_IDX(-6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY },
+        [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY },
+        [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY },
 
-      // row -3
-      [CLASS_DEF_IDX(-10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -1
+        [CLASS_DEF_IDX(-6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE },
+        [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row -2
-      [CLASS_DEF_IDX(-10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +0
+        [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE },
+        [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row -1
-      [CLASS_DEF_IDX(-10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +1
+        [CLASS_DEF_IDX(-6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +0
-      [CLASS_DEF_IDX(-10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +2
+        [CLASS_DEF_IDX(-6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
 
-      // row +1
-      [CLASS_DEF_IDX(-10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +3
+        [CLASS_DEF_IDX(-6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY },
 
-      // row +2
-      [CLASS_DEF_IDX(-10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row +4
+        [CLASS_DEF_IDX(-6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD },
 
-      // row +3
-      [CLASS_DEF_IDX(-10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +5
+        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY },
+        [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +4
-      [CLASS_DEF_IDX(-10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +6
+        [CLASS_DEF_IDX(-6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD },
+        [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY },
 
-      // row +5
-      [CLASS_DEF_IDX(-10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +6
-      [CLASS_DEF_IDX(-10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +7
-      [CLASS_DEF_IDX(-10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +8
-      [CLASS_DEF_IDX(-10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 8)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +9
-      [CLASS_DEF_IDX(-10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 9)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +10
-      [CLASS_DEF_IDX(-10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_WRENCH_DAMAGE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
+        // row +7
+        [CLASS_DEF_IDX(-6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_FLINCH_IMMUNITY },
+        [CLASS_DEF_IDX(4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_IRONCLAD },
+      },
     },
-  },
-  [RAIDS_CLASS_INFILTRATOR] = {
-    .ClassType = RAIDS_CLASS_INFILTRATOR,
-    .Name = "Infiltrator",
-    .WeaponMaxRarities = { RAIDS_ITEM_RARITY_RARE, -1, RAIDS_ITEM_RARITY_RARE, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1 },
-    .RequiredHeroLevel = 80,
-    .Skills = {
-      // row -10
-      [CLASS_DEF_IDX(-10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -10)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+    [RAIDS_CLASS_INFILTRATOR] = {
+      .ClassType = RAIDS_CLASS_INFILTRATOR,
+      .Name = "Infiltrator",
+      .WeaponMaxRarities = { RAIDS_ITEM_RARITY_RARE, -1, -1, -1, -1, -1, RAIDS_ITEM_RARITY_UNCOMMON, -1 },
+      .RequiredHeroLevel = 80,
+      .Skills = {
+        // northwest: vipers, stealth and mobile shooting; northeast: arbiter, blast reach and airborne explosions
+        // southeast: flail, aerial melee and parkour; southwest: ammo drops and supplies
+        // health, nanoleech and ammo alpha mods support every region; movement and chargeboots support each weapon route
+        // crit and ammo sustain are optional detours from the rarity routes
+        // rarity access: starting rare vipers and tier 1 rare flail; legendary weapons in tier 2; mythics in tier 3
+        // vipers: 8/14 points; flail: 3/9/15; arbiter: 3/6/9/13/16 with tier limits
+        // area has 1/2/4 cells in tiers 1/2/3, for +17 mods shared between the three weapon regions
+        // arbiter's four blast reach cells allow full explosion edge-damage retention
+        // utility budgets: 2 stealth, 2 jumps, 3 hoverboots, 3 wall walking and 1 gold bolt indicator
+        // tier 1: two +10% movement cells, one extra jump and an optional gold bolt indicator
+        // tier 2: first hoverboots and stealth; tier 3: wall walking and remaining utility upgrades
+        // six regular damage cells grant +150%; airborne damage adds +150%, up to 4x airborne or 2.5x grounded
 
-      // row -9
-      [CLASS_DEF_IDX(-10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -9)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -7
+        [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY },
+        [CLASS_DEF_IDX(-1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH },
+        [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row -8
-      [CLASS_DEF_IDX(-10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -8)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -6
+        [CLASS_DEF_IDX(-6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING },
+        [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_STEALTH },
+        [CLASS_DEF_IDX(-3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY },
 
-      // row -7
-      [CLASS_DEF_IDX(-10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -5
+        [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS },
+        [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
 
-      // row -6
-      [CLASS_DEF_IDX(-10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -4
+        [CLASS_DEF_IDX(-6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS },
+        [CLASS_DEF_IDX(-2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
 
-      // row -5
-      [CLASS_DEF_IDX(-10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -3
+        [CLASS_DEF_IDX(-6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(-3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
 
-      // row -4
-      [CLASS_DEF_IDX(-10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -2
+        [CLASS_DEF_IDX(-6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY },
+        [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
+        [CLASS_DEF_IDX(3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY },
 
-      // row -3
-      [CLASS_DEF_IDX(-10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_VIPER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row -1
+        [CLASS_DEF_IDX(-6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
 
-      // row -2
-      [CLASS_DEF_IDX(-10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +0
+        [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY },
+        [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS },
+        [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row -1
-      [CLASS_DEF_IDX(-10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +1
+        [CLASS_DEF_IDX(-6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
 
-      // row +0
-      [CLASS_DEF_IDX(-10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +2
+        [CLASS_DEF_IDX(-6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY },
 
-      // row +1
-      [CLASS_DEF_IDX(-10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +3
+        [CLASS_DEF_IDX(-6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR },
+        [CLASS_DEF_IDX(1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY },
+        [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +2
-      [CLASS_DEF_IDX(-10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +4
+        [CLASS_DEF_IDX(-6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
 
-      // row +3
-      [CLASS_DEF_IDX(-10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +5
+        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+        [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED },
+        [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_HOVERBOOTS },
+        [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EXTRA_JUMPS },
 
-      // row +4
-      [CLASS_DEF_IDX(-10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row +6
+        [CLASS_DEF_IDX(-6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING },
 
-      // row +5
-      [CLASS_DEF_IDX(-10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +6
-      [CLASS_DEF_IDX(-10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +7
-      [CLASS_DEF_IDX(-10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +8
-      [CLASS_DEF_IDX(-10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 8)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +9
-      [CLASS_DEF_IDX(-10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, 9)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +10
-      [CLASS_DEF_IDX(-10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MOVEMENT_SPEED, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AIR_SUPERIORITY, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
+        // row +7
+        [CLASS_DEF_IDX(-6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_WALL_WALKING },
+        [CLASS_DEF_IDX(4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_FLAIL_MAX_RARITY },
+        [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH },
+      },
     },
-  },
-  [RAIDS_CLASS_FIELD_MEDIC] = {
-    .ClassType = RAIDS_CLASS_FIELD_MEDIC,
-    .Name = "Field Medic",
-    .WeaponMaxRarities = { -1, -1, -1, RAIDS_ITEM_RARITY_RARE, RAIDS_ITEM_RARITY_RARE, -1, -1, RAIDS_ITEM_RARITY_RARE },
-    .RequiredHeroLevel = 40,
-    .Skills = {
-      // row -10
-      [CLASS_DEF_IDX(-10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(2, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, -10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, -10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, -10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(9, -10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+    [RAIDS_CLASS_FIELD_MEDIC] = {
+      .ClassType = RAIDS_CLASS_FIELD_MEDIC,
+      .Name = "Field Medic",
+      .WeaponMaxRarities = { -1, -1, -1, -1, RAIDS_ITEM_RARITY_RARE, -1, -1, RAIDS_ITEM_RARITY_RARE },
+      .RequiredHeroLevel = 40,
+      .Skills = {
+        // northwest: fusion and combat medic; northeast: healing and ammo fields
+        // southeast: holoshield and defense; southwest: mines, blast reach, area and impact
+        // ammo drops, efficient supplies and ammo alpha mods support every region
+        // fields follow separate nearby routes; crit is an optional detour from weapon rarity paths
+        // rarity access: starting rare mines and holoshield; legendary weapons in tier 2; mythics in tier 3
+        // mines and holoshield: 8/14 points; fusion: 3/6/9/13/16 with tier limits
+        // area has 1/2/4 cells for +17 mods along mines; impact has 2/4/6 cells for +28 along fusion and mines
+        // one healing field and one ammo field cell per tier, all 1x: +10 hp and +5% max ammo per pulse per cell
+        // combat medic starts in tier 2, with two more upgrades in tier 3; each adds +50 hp per direct fusion hit
+        // eight regular damage cells grant +300%, up to 4x
 
-      // row -9
-      [CLASS_DEF_IDX(-10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, -9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -7
+        [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC },
+        [CLASS_DEF_IDX(-3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(2, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(3, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(4, -7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
 
-      // row -8
-      [CLASS_DEF_IDX(-10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, -8)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -8)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -6
+        [CLASS_DEF_IDX(-6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC },
+        [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(-4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(-1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, -6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(3, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, -6)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD },
+        [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(6, -6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
 
-      // row -7
-      [CLASS_DEF_IDX(-10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -7)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row -5
+        [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_CRITICAL_CHANCE },
+        [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD },
 
-      // row -6
-      [CLASS_DEF_IDX(-10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, -6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -4
+        [CLASS_DEF_IDX(-6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(2, -4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(3, -4)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD },
+        [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(6, -4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
 
-      // row -5
-      [CLASS_DEF_IDX(-10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, -5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, -5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, -5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, -5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row -3
+        [CLASS_DEF_IDX(-6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_COMBAT_MEDIC },
+        [CLASS_DEF_IDX(-3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(-2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(1, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, -3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(3, -3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(4, -3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, -3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
 
-      // row -4
-      [CLASS_DEF_IDX(-10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, -4)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -4)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row -2
+        [CLASS_DEF_IDX(-6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(-4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY },
+        [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, -2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(3, -2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(4, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(6, -2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
 
-      // row -3
-      [CLASS_DEF_IDX(-10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, -3)] = { .SkillId = RAIDS_CLASS_SKILL_FUSION_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row -1
+        [CLASS_DEF_IDX(-6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, -1)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD },
+        [CLASS_DEF_IDX(2, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(3, -1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD },
+        [CLASS_DEF_IDX(6, -1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
 
-      // row -2
-      [CLASS_DEF_IDX(-10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_HEALING_FIELD, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, -2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, -2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +0
+        [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_FIELD },
+        [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_SPEED },
+        [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
 
-      // row -1
-      [CLASS_DEF_IDX(-10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, -1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, -1)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, -1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row +1
+        [CLASS_DEF_IDX(-6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(6, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row +0
-      [CLASS_DEF_IDX(-10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 0)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(3, 0)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(4, 0)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 0)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 0)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(9, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 0)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +2
+        [CLASS_DEF_IDX(-6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY },
+        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
 
-      // row +1
-      [CLASS_DEF_IDX(-10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +3
+        [CLASS_DEF_IDX(-6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(1, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
+        [CLASS_DEF_IDX(2, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(3, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(4, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(6, 3)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +2
-      [CLASS_DEF_IDX(-10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 2)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
+        // row +4
+        [CLASS_DEF_IDX(-6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(-2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
 
-      // row +3
-      [CLASS_DEF_IDX(-10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 3)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 3)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
+        // row +5
+        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
 
-      // row +4
-      [CLASS_DEF_IDX(-10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
+        // row +6
+        [CLASS_DEF_IDX(-6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
+        [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(-1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE },
+        [CLASS_DEF_IDX(2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES },
+        [CLASS_DEF_IDX(4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
 
-      // row +5
-      [CLASS_DEF_IDX(-10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(1, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(2, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(8, 5)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(9, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 5)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-
-      // row +6
-      [CLASS_DEF_IDX(-10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +7
-      [CLASS_DEF_IDX(-10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
-      // row +8
-      [CLASS_DEF_IDX(-10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(0, 8)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 8)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(10, 8)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-
-      // row +9
-      [CLASS_DEF_IDX(-10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(5, 9)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(10, 9)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-
-      // row +10
-      [CLASS_DEF_IDX(-10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(-7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(-4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(-1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(0, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(1, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(2, 10)] = { .SkillId = RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(3, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(4, 10)] = { .SkillId = RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES, .MultiplierQuarters = CLASS_DEF_MULT(3.0) },
-      [CLASS_DEF_IDX(5, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(6, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(7, 10)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(8, 10)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-      [CLASS_DEF_IDX(9, 10)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH, .MultiplierQuarters = CLASS_DEF_MULT(2.0) },
-      [CLASS_DEF_IDX(10, 10)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY, .MultiplierQuarters = CLASS_DEF_MULT(1.0) },
-
+        // row +7
+        [CLASS_DEF_IDX(-6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
+        [CLASS_DEF_IDX(-3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
+        [CLASS_DEF_IDX(-2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY },
+        [CLASS_DEF_IDX(-1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(0, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(1, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(2, 7)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
+        [CLASS_DEF_IDX(3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
+        [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+      },
     },
-  },
-};
+  };
+  return definitions;
+}
 
 //--------------------------------------------------------------------------
 // grid access
@@ -1224,6 +1344,26 @@ static const RaidsClassDef_t classDefinitions[RAIDS_MAX_CLASSES] = {
 float classesGetSkillMultiplier(const RaidsClassSkillDef_t* skill)
 {
   return skill ? skill->MultiplierQuarters * 0.25f : 0;
+}
+
+//--------------------------------------------------------------------------
+int classesGetCellDistance(int cellIndex)
+{
+  int x = cellIndex % RAIDS_CLASS_GRID_SIZE - RAIDS_CLASS_GRID_CENTER;
+  int y = cellIndex / RAIDS_CLASS_GRID_SIZE - RAIDS_CLASS_GRID_CENTER;
+  return (x < 0 ? -x : x) + (y < 0 ? -y : y);
+}
+
+//--------------------------------------------------------------------------
+// return the earliest class level that opens this tile, independently of its path
+int classesGridGetRequiredLevel(int cellIndex)
+{
+  if (cellIndex < 0 || cellIndex >= RAIDS_MAX_CLASS_SKILLS) return -1;
+  if (!CLASS_GRID_TIER_LIMITS_ENABLED) return 0;
+  int distance = classesGetCellDistance(cellIndex);
+  if (distance <= CLASS_GRID_TIER_1_RADIUS) return 0;
+  if (distance <= CLASS_GRID_TIER_2_RADIUS) return RAIDS_CLASS_LEVELS_PER_TIER + 1;
+  return RAIDS_CLASS_LEVELS_PER_TIER * 2 + 1;
 }
 
 //--------------------------------------------------------------------------
@@ -1303,6 +1443,22 @@ void classesGridGetConnected(const RaidsClassDef_t* def, const u8* purchased, u8
 }
 
 //--------------------------------------------------------------------------
+// exclude tier-locked tiles before finding paths so they cannot bridge active skills
+void classesGridGetConnectedAtLevel(const RaidsClassDef_t* def, const u8* purchased, u8* connected, int level)
+{
+  u8 available[RAIDS_CLASS_GRID_BYTES];
+  memset(available, 0, sizeof(available));
+  int i;
+  if (purchased) {
+    for (i = 0; i < RAIDS_MAX_CLASS_SKILLS; ++i) {
+      if (classesGridGetRequiredLevel(i) <= level && classesGridIsPurchased(purchased, i))
+        classesGridSetPurchased(available, i);
+    }
+  }
+  classesGridGetConnected(def, available, connected);
+}
+
+//--------------------------------------------------------------------------
 int classesGridHasAccess(const RaidsClassDef_t* def, const u8* connected, int cellIndex)
 {
   if (!def) return 0;
@@ -1318,18 +1474,110 @@ int classesGridHasAccess(const RaidsClassDef_t* def, const u8* connected, int ce
 }
 
 //--------------------------------------------------------------------------
+// profile resolution
+//--------------------------------------------------------------------------
+
+//--------------------------------------------------------------------------
+// join each nearest rarity cell to the growing route using cardinal steps
+void classesGridGetRarityRoutes(const RaidsClassDef_t* def, u8* routes)
+{
+  u16 queue[RAIDS_MAX_CLASS_SKILLS];
+  u16 previous[RAIDS_MAX_CLASS_SKILLS];
+  memset(routes, 0, RAIDS_CLASS_GRID_BYTES);
+  routes[RAIDS_CLASS_GRID_CENTER_INDEX / 8] |= 1 << (RAIDS_CLASS_GRID_CENTER_INDEX % 8);
+
+  while (1) {
+    memset(previous, 0xFF, sizeof(previous));
+    int first = 0;
+    int last = 0;
+    int i;
+    for (i = 0; i < RAIDS_MAX_CLASS_SKILLS; ++i) {
+      if (!(routes[i / 8] & (1 << (i % 8)))) continue;
+      previous[i] = i;
+      queue[last++] = i;
+    }
+
+    int target = -1;
+    while (first < last) {
+      int cellIndex = queue[first++];
+      int skillId = def->Skills[cellIndex].SkillId;
+      if (skillId >= RAIDS_CLASS_SKILL_VIPER_MAX_RARITY && skillId <= RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY
+          && !(routes[cellIndex / 8] & (1 << (cellIndex % 8)))) {
+        target = cellIndex;
+        break;
+      }
+
+      u16 neighbors[4];
+      int count = classesGridGetNeighbors(cellIndex, neighbors);
+      for (i = 0; i < count; ++i) {
+        int next = neighbors[i];
+        if (!def->Skills[next].SkillId || previous[next] != 0xFFFF) continue;
+        previous[next] = cellIndex;
+        queue[last++] = next;
+      }
+    }
+    if (target < 0) return;
+
+    while (!(routes[target / 8] & (1 << (target % 8)))) {
+      routes[target / 8] |= 1 << (target % 8);
+      target = previous[target];
+    }
+  }
+}
+
+//--------------------------------------------------------------------------
+const struct ClassSkillProfile* classesGetSkillProfile(int classType, int skillId)
+{
+  if (skillId != RAIDS_CLASS_SKILL_DAMAGE) return &classSkillProfiles[skillId];
+
+  switch (classType) {
+    case RAIDS_CLASS_SHARPSHOOTER: return &sharpshooterDamageProfile;
+    case RAIDS_CLASS_JUGGERNAUT: return &juggernautDamageProfile;
+    case RAIDS_CLASS_INFILTRATOR: return &infiltratorDamageProfile;
+    case RAIDS_CLASS_FIELD_MEDIC: return &fieldMedicDamageProfile;
+    default: return &classSkillProfiles[skillId];
+  }
+}
+
+//--------------------------------------------------------------------------
+u8 classesGetProfileMultiplier(int classType, int skillId, int cellIndex, int onRarityRoute)
+{
+  if (!skillsIsValid(skillId)) return 0;
+  const struct ClassSkillProfile* profile = classesGetSkillProfile(classType, skillId);
+  int distance = classesGetCellDistance(cellIndex);
+  // speed upgrades follow the tier rings without the rarity-route discount
+  if (onRarityRoute && skillId != RAIDS_CLASS_SKILL_ALPHA_SPEED) --distance;
+  int tier = distance >= profile->MaximumDistance ? 2 : distance >= profile->MiddleDistance ? 1 : 0;
+  return profile->Multipliers[tier];
+}
+
+//--------------------------------------------------------------------------
+void classesApplySkillProfiles(RaidsClassDef_t* definitions)
+{
+  int i, j;
+  for (i = 0; i < RAIDS_MAX_CLASSES; ++i) {
+    u8 routes[RAIDS_CLASS_GRID_BYTES];
+    classesGridGetRarityRoutes(&definitions[i], routes);
+    for (j = 0; j < RAIDS_MAX_CLASS_SKILLS; ++j) {
+      RaidsClassSkillDef_t* skill = &definitions[i].Skills[j];
+      int onRoute = (routes[j / 8] & (1 << (j % 8))) != 0;
+      skill->MultiplierQuarters = classesGetProfileMultiplier(definitions[i].ClassType, skill->SkillId, j, onRoute);
+    }
+  }
+}
+
+//--------------------------------------------------------------------------
 // definition validation
 //--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
 int classesValidateDefinitions(void)
 {
-  int count = COUNT_OF(classDefinitions);
-  if (count != RAIDS_MAX_CLASSES) return 0;
+  const RaidsClassDef_t* definitions = classesGetResolvedDefinitions();
   int i, j;
   int hasDefault = 0;
-  for (i = 0; i < count; ++i) {
-    const RaidsClassDef_t* def = &classDefinitions[i];
+  for (i = 0; i < RAIDS_MAX_CLASSES; ++i) {
+    const RaidsClassDef_t* def = &definitions[i];
     if (def->ClassType < 0 || def->ClassType >= RAIDS_MAX_CLASSES) return 0;
     if (!def->Name || !def->Name[0]) return 0;
     if (strlen(def->Name) > 31) return 0;
@@ -1341,7 +1589,7 @@ int classesValidateDefinitions(void)
     if (def->ClassType != i) return 0;
     if (def->RequiredHeroLevel > LEVELUP_MAX_PLAYER_LEVEL + 1) return 0;
     for (j = 0; j < i; ++j) {
-      if (classDefinitions[j].ClassType == def->ClassType || !strcmp(classDefinitions[j].Name, def->Name)) return 0;
+      if (definitions[j].ClassType == def->ClassType || !strcmp(definitions[j].Name, def->Name)) return 0;
     }
     for (j = 0; j < 8; ++j) {
       if (def->WeaponMaxRarities[j] < -1 || def->WeaponMaxRarities[j] >= RAIDS_ITEM_RARITY_COUNT) return 0;
@@ -1359,6 +1607,14 @@ int classesValidateDefinitions(void)
       }
       if (!skillsIsValid(skill->SkillId) || !skill->MultiplierQuarters || j == RAIDS_CLASS_GRID_CENTER_INDEX) return 0;
       if (skillsIsUnlock(skill->SkillId) && skill->MultiplierQuarters != 4) return 0;
+      if (classesGetCellDistance(j) < classesGetSkillProfile(def->ClassType, skill->SkillId)->MinimumDistance) return 0;
+
+      u16 neighbors[4];
+      int neighborsCount = classesGridGetNeighbors(j, neighbors);
+      int k;
+      for (k = 0; k < neighborsCount; ++k) {
+        if (def->Skills[neighbors[k]].SkillId == skill->SkillId) return 0;
+      }
     }
 
     // validate the shortest cardinal route to every occupied cell
@@ -1396,17 +1652,18 @@ int classesValidateDefinitions(void)
 const RaidsClassDef_t* classesGetDefinitionByIdx(int idx)
 {
   if (!classesDefinitionsValid) return NULL;
-  if (idx < 0 || idx >= COUNT_OF(classDefinitions)) return NULL;
-  return &classDefinitions[idx];
+  if (idx < 0 || idx >= RAIDS_MAX_CLASSES) return NULL;
+  return &classesGetResolvedDefinitions()[idx];
 }
 
 //--------------------------------------------------------------------------
 const RaidsClassDef_t* classesGetDefinition(int classType)
 {
   if (!classesDefinitionsValid) return NULL;
+  const RaidsClassDef_t* definitions = classesGetResolvedDefinitions();
   int i;
-  for (i = 0; i < COUNT_OF(classDefinitions); ++i) {
-    if (classDefinitions[i].ClassType == classType) return &classDefinitions[i];
+  for (i = 0; i < RAIDS_MAX_CLASSES; ++i) {
+    if (definitions[i].ClassType == classType) return &definitions[i];
   }
   return NULL;
 }
@@ -1427,6 +1684,9 @@ char* classesGetName(int classType, int level)
 //--------------------------------------------------------------------------
 void classesInit(void)
 {
+  classesDefinitionsValid = 0;
+  RaidsClassDef_t* definitions = classesGetResolvedDefinitions();
+  classesApplySkillProfiles(definitions);
   classesDefinitionsValid = classesValidateDefinitions();
   if (!classesDefinitionsValid) DPRINTF("Invalid class definitions\n");
 }

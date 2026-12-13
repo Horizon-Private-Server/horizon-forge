@@ -175,11 +175,11 @@ float skillsGetFactor(enum RaidsClassSkillId skillId, int skillPoints, float mul
     case RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES:
       return 1.0f + 0.25f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_VIPER_PROJECTILE_SPEED:
-      return 1.0f + 2.0f * skillPoints * multiplier;
+      return 1.0f + 0.5f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CHARGEBOOT_LENGTH:
       return 1.0f + 0.25f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_WRENCH_DAMAGE:
-      return 1.0f + 0.20f * skillPoints * multiplier;
+      return 1.0f + 0.10f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_BLAST_REACH:
       return maxf(0.0f, 1.0f - 0.25f * skillPoints * multiplier);
     case RAIDS_CLASS_SKILL_STEALTH:
@@ -223,7 +223,7 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
       return 10.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_AMMO_FIELD:
       // fraction of maximum ammo restored per pulse
-      return 0.075f * skillPoints * multiplier;
+      return 0.05f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE:
       return 2.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CRITICAL_CHANCE:
@@ -238,7 +238,7 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
     case RAIDS_CLASS_SKILL_WALL_WALKING:
       return 1.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_SECOND_WIND:
-      return 5.0f * skillPoints * multiplier;
+      return 15.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_BLOOD_FRENZY:
       return 3.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_IRONCLAD:
@@ -332,7 +332,7 @@ void skillsFormatRank(enum RaidsClassSkillId skillId, int skillPoints, float mul
     case RAIDS_CLASS_SKILL_EFFICIENT_SUPPLIES:
     {
       float factor = skillsGetFactor(skillId, skillPoints, multiplier);
-      snprintf(buf, bufSize, "%.1f%% HP / +%.0f%% ammo", skillsGetHealthPickupFraction(factor) * 100, (factor - 1) * 100);
+      snprintf(buf, bufSize, "%.1f%% HP / +%.4g%% ammo", skillsGetHealthPickupFraction(factor) * 100, (factor - 1) * 100);
       break;
     }
     case RAIDS_CLASS_SKILL_CRITICAL_CHANCE:
@@ -372,14 +372,14 @@ void skillsFormatRank(enum RaidsClassSkillId skillId, int skillPoints, float mul
       snprintf(buf, bufSize, "%s", skillPoints > 0 ? "Unlocked" : "Not learned");
       break;
     case RAIDS_CLASS_SKILL_BLAST_REACH:
-      snprintf(buf, bufSize, "%.0f%% less falloff", (1 - skillsGetFactor(skillId, skillPoints, multiplier)) * 100);
+      snprintf(buf, bufSize, "%.4g%% less falloff", (1 - skillsGetFactor(skillId, skillPoints, multiplier)) * 100);
       break;
     case RAIDS_CLASS_SKILL_STEALTH:
       snprintf(buf, bufSize, "%.0f%% less detection", (1 - skillsGetFactor(skillId, skillPoints, multiplier)) * 100);
       break;
     default:
       if (skillsIsValid(skillId))
-        snprintf(buf, bufSize, "+%.0f%%", (skillsGetFactor(skillId, skillPoints, multiplier) - 1) * 100);
+        snprintf(buf, bufSize, "+%.4g%%", (skillsGetFactor(skillId, skillPoints, multiplier) - 1) * 100);
       else
         snprintf(buf, bufSize, "--");
       break;
