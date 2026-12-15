@@ -296,6 +296,7 @@ int skillfieldHandleEvent_Spawn(Moby* moby, GuberEvent* event)
 
   memset(pvars, 0, sizeof(*pvars));
   memcpy(&pvars->Config, &args, sizeof(args));
+  pvars->Radius = args.Radius;
   pvars->Initialized = 1;
   pvars->LastPulse = -1;
   pvars->CreatorClientId = event->NetEvent.OriginClientIdx;
