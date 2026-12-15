@@ -27,7 +27,6 @@
 #include <libdl/weapon.h>
 
 #include "mobys/skillfield.h"
-#include "classes/powerups.h"
 #include "classes/skills.h"
 #include "common.h"
 #include "game.h"
@@ -199,7 +198,7 @@ void skillfieldUpdateIcons(struct SkillFieldPVar* pvars, int age)
   } icons[] = {
     { SKILLFIELD_TYPE_HEALING, SKILLFIELD_HEALING_ICON_TEX_ID, 0x80000000 | SKILLFIELD_HEALING_COLOR },
     { SKILLFIELD_TYPE_AMMO, SKILLFIELD_AMMO_ICON_TEX_ID, 0x80000000 | SKILLFIELD_AMMO_COLOR },
-    { SKILLFIELD_TYPE_SHIELD, powerupsShieldIconTexId, 0x80000000 | SKILLFIELD_SHIELD_COLOR },
+    { SKILLFIELD_TYPE_SHIELD, skillsShieldFieldIconTexId, 0x80808080 },
   };
 
   int i;

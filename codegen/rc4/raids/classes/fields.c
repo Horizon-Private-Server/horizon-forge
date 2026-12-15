@@ -19,7 +19,6 @@
 
 #include "classes/skills.h"
 #include "classes/internal.h"
-#include "classes/powerups.h"
 #include "bank/bank.h"
 #include "game.h"
 #include "mobys/skillfield.h"
@@ -30,7 +29,6 @@
 #define SKILLS_FIELD_RADIUS               (5.0)
 #define SKILLS_FIELD_DURATION_MS          (10 * TIME_SECOND)
 #define SKILLS_FIELD_COOLDOWN_MS          (30 * TIME_SECOND)
-#define SKILLS_FIELD_SHIELD_COLOR (0x80000000 | SKILLFIELD_SHIELD_COLOR)
 
 //--------------------------------------------------------------------------
 // structs
@@ -140,8 +138,8 @@ void skillsFieldsRegisterCooldowns(Player* player)
       0x80000000 | SKILLFIELD_HEALING_COLOR, caster->HealingActivatedAt },
     { RAIDS_CLASS_SKILL_AMMO_FIELD, SKILLFIELD_TYPE_AMMO, SKILLFIELD_AMMO_ICON_TEX_ID,
       0x80000000 | SKILLFIELD_AMMO_COLOR, caster->AmmoActivatedAt },
-    { RAIDS_CLASS_SKILL_SHIELD_FIELD, SKILLFIELD_TYPE_SHIELD, powerupsShieldIconTexId,
-      SKILLS_FIELD_SHIELD_COLOR, caster->ShieldActivatedAt },
+    { RAIDS_CLASS_SKILL_SHIELD_FIELD, SKILLFIELD_TYPE_SHIELD, skillsShieldFieldIconTexId,
+      0x80808080, caster->ShieldActivatedAt },
   };
 
   int now = gameGetTime();
