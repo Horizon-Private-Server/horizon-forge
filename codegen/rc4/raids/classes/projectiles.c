@@ -9,6 +9,7 @@
 // includes
 //--------------------------------------------------------------------------
 #include <libdl/game.h>
+#include <libdl/guber.h>
 #include <libdl/math.h>
 #include <libdl/math3d.h>
 #include <libdl/moby.h>
@@ -25,6 +26,13 @@
 //--------------------------------------------------------------------------
 // structs
 //--------------------------------------------------------------------------
+// native viper shot damage includes the firing player's damage multiplier
+struct SkillsViperProjectileVars
+{
+  u8 Native00[0x24];
+  float Damage;
+};
+
 // native fusion shooter pointer
 struct SkillsFusionProjectileVars
 {
@@ -54,7 +62,8 @@ struct SkillsB6ProjectileVars
 //--------------------------------------------------------------------------
 float skillsGetExplosionMinDamage(Player* player, int weaponId, float fullDamage, float minDamage)
 {
-  if (weaponId != WEAPON_ID_ARBITER && weaponId != WEAPON_ID_MINE_LAUNCHER && weaponId != WEAPON_ID_B6)
+  if (weaponId != WEAPON_ID_VIPERS && weaponId != WEAPON_ID_ARBITER
+      && weaponId != WEAPON_ID_MINE_LAUNCHER && weaponId != WEAPON_ID_B6)
     return minDamage;
 
   float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_BLAST_REACH);
@@ -62,6 +71,21 @@ float skillsGetExplosionMinDamage(Player* player, int weaponId, float fullDamage
 
   // raise the shooter's minimum explosion damage without changing the blast radius
   return minDamage + (fullDamage - minDamage) * (1.0f - factor);
+}
+
+//--------------------------------------------------------------------------
+void skillsViperAreaExplosion(float radius, float damage, VECTOR position, int damageFlags,
+  Moby* shot, Moby* hitMoby)
+{
+  if (shot && shot->PVar) {
+    const struct SkillsViperProjectileVars* pvars = (const struct SkillsViperProjectileVars*)shot->PVar;
+    Player* player = guberMobyGetPlayerDamager(shot);
+    damage = skillsGetExplosionMinDamage(player, WEAPON_ID_VIPERS, pvars->Damage, damage);
+  }
+
+  // preserve native radius, direct-hit exclusion and damage attribution
+  ((void (*)(float, float, VECTOR, int, Moby*, Moby*))0x003C3A48)(
+    radius, damage, position, damageFlags, shot, hitMoby);
 }
 
 //--------------------------------------------------------------------------
@@ -197,6 +221,7 @@ void skillsB6OnExplode(Moby* moby)
 void skillsProjectilesInit(void)
 {
   HOOK_JAL(0x003B6B88, &skillsViperShotSpawn);
+  HOOK_JAL(0x003C2BB4, &skillsViperAreaExplosion);
   HOOK_JAL(0x003FC434, &skillsFusionGetHits);
   HOOK_JAL(0x003F6310, &skillsB6ProjectileMove);
   HOOK_JAL(0x003F7138, &skillsB6OnExplode);
