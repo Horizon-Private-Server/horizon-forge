@@ -657,6 +657,34 @@ void gfxHelperDrawSprite_WS(VECTOR worldPosition, float w, float h, int texWidth
 void gfxHelperDrawQuad_WS(MATRIX worldMatrix, u32 color, int texId, enum COMMON_QUAD_TEXTURE textureSource, enum COMMON_QUAD_BLEND blend, enum COMMON_QUAD_FLAGS flags);
 
 /*
+ * NAME :    gfxHelperDrawFxLine_WS
+ *
+ * DESCRIPTION :
+ *       Draws a world-space line with an additive core and glow natively and on DZO.
+ *
+ * NOTES :
+ *       Connects consecutive points with straight, untextured, camera-facing ribbons.
+ *       Depth testing is enabled and depth writes are disabled.
+ *       Glow uses the core RGB with its alpha byte integer-divided by four.
+ *       Draw destinations are selected by gfxHelperSetDrawTarget and preserved.
+ *       Native draws require caller-owned gfxSetupGifPaging(0)/gfxDoGifPaging.
+ *       Reuse the engine's active paging block inside FX draw callbacks.
+ *       DZO receives one 112-byte DRAW_WS_FX_LINE payload, valid for this tick only.
+ *       Call every frame; invalid inputs and fully degenerate lines are ignored.
+ *
+ * ARGS :
+ *      positions:      Array of VECTORs in absolute PS2 world XYZ; W is ignored.
+ *      pointCount:     Number of active points, from 2 to 8.
+ *      color:          PS2 RGBA. 0x80 alpha is opaque; 0x80 RGB is neutral modulation.
+ *      coreWidth:      Positive, finite full core width in world units.
+ *      glowWidth:      Positive, finite full glow width in world units.
+ *
+ * RETURN :
+ *
+ */
+void gfxHelperDrawFxLine_WS(const VECTOR *positions, int pointCount, u32 color, float coreWidth, float glowWidth);
+
+/*
  * NAME :    gfxHelperDrawQuadFromEuler_WS
  *
  * DESCRIPTION :

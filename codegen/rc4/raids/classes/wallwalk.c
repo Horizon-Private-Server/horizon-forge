@@ -1,3 +1,13 @@
+/***************************************************
+ * FILENAME :    wallwalk.c
+ *
+ * DESCRIPTION :
+ *      Wall attachment, movement budgets and owner synchronization.
+ */
+
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
 #include <libdl/collision.h>
 #include <libdl/game.h>
 #include <libdl/gamesettings.h>
@@ -15,6 +25,9 @@
 #include "utils.h"
 #include "common.h"
 
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
 #define WALLWALK_JUMP_BUFFER_TICKS       (8)
 #define WALLWALK_REFRESH_MS              (TIME_SECOND / 10)
 #define WALLWALK_TIMEOUT_MS              (TIME_SECOND / 2)
@@ -28,6 +41,9 @@
 #define WALLWALK_NOWALK_FLAG(p)          (*(u8*)((u8*)(p) + 0x438))
 #define WALLWALK_GRAVITY_MODE(p)         (*(u8*)((u8*)(p) + 0x2659))
 
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
 struct WallwalkState
 {
   Player* Player;
@@ -54,7 +70,7 @@ struct WallwalkState
   VECTOR Normal;
   VECTOR Point;
   VECTOR LastPosition;
-} wallwalkStates[GAME_MAX_PLAYERS];
+};
 
 // Map-owned protocol; native player messages continue to own position updates.
 struct WallwalkMessage
@@ -70,8 +86,15 @@ struct WallwalkMessage
   float Normal[3];
 };
 
+//--------------------------------------------------------------------------
+// layout checks
+//--------------------------------------------------------------------------
 typedef char WallwalkMessageSizeCheck[sizeof(struct WallwalkMessage) == 44 ? 1 : -1];
 
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+struct WallwalkState wallwalkStates[GAME_MAX_PLAYERS];
 u32 wallwalkSequence;
 
 //--------------------------------------------------------------------------

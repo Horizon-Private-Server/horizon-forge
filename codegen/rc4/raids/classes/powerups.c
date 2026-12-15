@@ -1,3 +1,13 @@
+/***************************************************
+ * FILENAME :    powerups.c
+ *
+ * DESCRIPTION :
+ *      Blood Frenzy and Ironclad powerup charging and synchronization.
+ */
+
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
 #include <float.h>
 
 #include <libdl/game.h>
@@ -20,6 +30,9 @@
 #include "utils.h"
 #include "mobs/mob.h"
 
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
 #define POWERUP_FRENZY_WINDOW_MS           (6 * TIME_SECOND)
 #define POWERUP_IRONCLAD_WINDOW_MS         (3 * TIME_SECOND)
 #define POWERUP_WINDOW_CAPACITY            (6 * TPS + 1)
@@ -30,6 +43,9 @@
 #define POWERUP_REFRESH_MS                 (250)
 #define POWERUP_CLOSE_RANGE_SQR            (15.0f * 15.0f)
 
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
 enum SkillPowerupType
 {
   SKILL_POWERUP_QUAD,
@@ -37,6 +53,9 @@ enum SkillPowerupType
   SKILL_POWERUP_COUNT
 };
 
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
 struct PowerupWindowEntry
 {
   int Time;
@@ -51,7 +70,7 @@ struct PowerupWindow
   int Head;
   int Count;
   float Total;
-} powerupWindows[SKILL_POWERUP_COUNT];
+};
 
 struct SkillPowerupEffect
 {
@@ -72,7 +91,7 @@ struct SkillPowerupState
   u32 Sequence;
   int LastSendTime;
   struct SkillPowerupEffect Effects[SKILL_POWERUP_COUNT];
-} powerupStates[GAME_MAX_PLAYERS];
+};
 
 // Absolute deadlines prevent repeated snapshots from extending a powerup.
 struct SkillPowerupMessage
@@ -88,8 +107,16 @@ struct SkillPowerupMessage
   int DurationTicks[SKILL_POWERUP_COUNT];
 };
 
+//--------------------------------------------------------------------------
+// layout checks
+//--------------------------------------------------------------------------
 typedef char SkillPowerupMessageSizeCheck[sizeof(struct SkillPowerupMessage) == 44 ? 1 : -1];
 
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+struct PowerupWindow powerupWindows[SKILL_POWERUP_COUNT];
+struct SkillPowerupState powerupStates[GAME_MAX_PLAYERS];
 u32 powerupSequence;
 
 //--------------------------------------------------------------------------

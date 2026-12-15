@@ -1,3 +1,13 @@
+/***************************************************
+ * FILENAME :    visibomb.c
+ *
+ * DESCRIPTION :
+ *      Guided Arbiter rockets and player camera control.
+ */
+
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
 #include <libdl/camera.h>
 #include <libdl/game.h>
 #include <libdl/math3d.h>
@@ -12,11 +22,17 @@
 #include "game.h"
 #include "utils.h"
 
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
 #define VISIBOMB_STATIONARY_SPEED_SQ (0.0001f)
 #define VISIBOMB_CAMERA_DISTANCE (1.5f)
 #define VISIBOMB_CAMERA_HEIGHT (0.5f)
 #define VISIBOMB_LIFETIME_TICKS (5 * TPS)
 
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
 // Ghidra: Arbiter constructor 0x003F28B8 and flight update 0x003F3798.
 // Keep native speed, collision, damage and explosion handling.
 struct VisibombRocketVars
@@ -40,7 +56,12 @@ struct VisibombState
   int ClassType;
   int LastSpawnTime;
   int Active;
-} visibombStates[GAME_MAX_PLAYERS];
+};
+
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+struct VisibombState visibombStates[GAME_MAX_PLAYERS];
 
 //--------------------------------------------------------------------------
 int visibombCanControl(Player* player)

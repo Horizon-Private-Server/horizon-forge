@@ -1,3 +1,6 @@
+#include <float.h>
+#include <stddef.h>
+
 #include <libdl/string.h>
 #include <libdl/stdio.h>
 #include <libdl/game.h>
@@ -12,6 +15,7 @@
 
 #define OFFSET_TO_DZO_X(x) (x * (1080.0 / SCREEN_HEIGHT));
 #define OFFSET_TO_DZO_Y(y) (y * (1080.0 / SCREEN_HEIGHT));
+#define GFX_FX_LINE_MIN_LENGTH_SQR (0.000001f)
 
 //------------------------------------------------------------------------------
 enum INTERNAL_QUAD_FLAGS
@@ -577,6 +581,120 @@ void gfxHelperDrawQuad_WS(MATRIX worldMatrix, u32 color, int texId, enum COMMON_
     return;
 
   gfxHelperDrawRectQuad_WS(worldMatrix, 1, 1, color, texId, textureSource, blend, internalFlags, 0, 0);
+}
+
+//------------------------------------------------------------------------------
+int gfxHelperDrawFxLineSegment_WS(GameCamera *camera, const VECTOR from, const VECTOR to, u32 color, float coreWidth, float glowWidth)
+{
+  // face the ribbon toward the camera
+  VECTOR delta, view, side;
+  int i;
+  for (i = 0; i < 3; ++i) {
+    delta[i] = to[i] - from[i];
+    view[i] = camera->pos[i] - (from[i] + to[i]) * 0.5f;
+  }
+  delta[3] = 0;
+  view[3] = 0;
+  if (vector_sqrmag(delta) < GFX_FX_LINE_MIN_LENGTH_SQR)
+    return 0;
+
+  vector_outerproduct(side, delta, view);
+  float lengthSquared = vector_sqrmag(side);
+  if (lengthSquared < GFX_FX_LINE_MIN_LENGTH_SQR) {
+    // an end-on segment still needs a stable width axis
+    vector_outerproduct(side, delta, camera->uMtx[2]);
+    lengthSquared = vector_sqrmag(side);
+    if (lengthSquared < GFX_FX_LINE_MIN_LENGTH_SQR)
+      return 0;
+  }
+  float scale = 1.0f / sqrtf(lengthSquared);
+
+  // transform the centered x/z rectangle into world space
+  MATRIX transform = { 0 };
+  transform[15] = 1;
+  for (i = 0; i < 3; ++i) {
+    side[i] *= scale;
+    transform[i] = side[i] * glowWidth;
+    transform[8 + i] = delta[i];
+    transform[12 + i] = (from[i] + to[i]) * 0.5f;
+  }
+
+  // the caller selects native drawing to avoid sending individual quads to dzo
+  u32 glow = (color & 0xFFFFFF) | ((color >> 24) / 4 << 24);
+  gfxHelperDrawQuad_WS(transform, glow, -1, COMMON_QUAD_TEXTURE_FX, COMMON_QUAD_BLEND_ADDITIVE, 0);
+  for (i = 0; i < 3; ++i)
+    transform[i] = side[i] * coreWidth;
+  gfxHelperDrawQuad_WS(transform, color, -1, COMMON_QUAD_TEXTURE_FX, COMMON_QUAD_BLEND_ADDITIVE, 0);
+  return 1;
+}
+
+//------------------------------------------------------------------------------
+void gfxHelperDrawFxLine_WS(const VECTOR *positions, int pointCount, u32 color, float coreWidth, float glowWidth)
+{
+  if (!isInGame())
+    return;
+  if (!positions)
+    return;
+  if (pointCount < 2 || pointCount > DZO_FX_LINE_MAX_POINTS)
+    return;
+  if (!(coreWidth > 0 && coreWidth <= FLT_MAX))
+    return;
+  if (!(glowWidth > 0 && glowWidth <= FLT_MAX))
+    return;
+
+  // validate the complete line before submitting either draw path
+  int i, j;
+  int hasLength = 0;
+  for (i = 0; i < pointCount; ++i) {
+    for (j = 0; j < 3; ++j) {
+      float value = positions[i][j];
+      if (!(value >= -FLT_MAX && value <= FLT_MAX))
+        return;
+    }
+    if (i > 0) {
+      float lengthSquared = 0;
+      for (j = 0; j < 3; ++j) {
+        float delta = positions[i][j] - positions[i - 1][j];
+        lengthSquared += delta * delta;
+      }
+      if (!(lengthSquared <= FLT_MAX))
+        return;
+      if (lengthSquared >= GFX_FX_LINE_MIN_LENGTH_SQR)
+        hasLength = 1;
+    }
+  }
+  if (!hasLength)
+    return;
+
+  // pass both layers to dzo in one compact command
+  if (gfxHelperDrawTarget != COMMON_DRAW_TARGET_NATIVE && PATCH_DZO_INTEROP_FUNCS
+      && PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient) {
+    CustomDzoCommandDrawWSFxLine_t cmd = {
+      .Color = color,
+      .CoreWidth = coreWidth,
+      .GlowWidth = glowWidth,
+      .PointCount = pointCount,
+      .Blend = COMMON_QUAD_BLEND_ADDITIVE,
+    };
+    for (i = 0; i < pointCount; ++i)
+      memcpy(cmd.Positions[i], positions[i], sizeof(cmd.Positions[i]));
+    PATCH_DZO_INTEROP_FUNCS->SendCustomCommandToClient(CUSTOM_DZO_CMD_ID_DRAW_WS_FX_LINE, sizeof(cmd), &cmd);
+  }
+
+  if (gfxHelperDrawTarget == COMMON_DRAW_TARGET_DZO)
+    return;
+
+  GameCamera *camera = cameraGetGameCamera(0);
+  if (!camera)
+    return;
+
+  // restore the caller's target after drawing native-only glow and core ribbons
+  enum COMMON_DRAW_TARGET target = gfxHelperDrawTarget;
+  gfxHelperDrawTarget = COMMON_DRAW_TARGET_NATIVE;
+  for (i = 1; i < pointCount; ++i)
+    gfxHelperDrawFxLineSegment_WS(camera, positions[i - 1], positions[i], color, coreWidth, glowWidth);
+
+  gfxHelperDrawTarget = target;
 }
 
 //------------------------------------------------------------------------------

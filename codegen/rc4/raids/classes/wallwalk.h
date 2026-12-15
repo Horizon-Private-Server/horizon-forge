@@ -1,8 +1,21 @@
+/***************************************************
+ * FILENAME :    wallwalk.h
+ *
+ * DESCRIPTION :
+ *      Wall attachment, movement budgets and owner synchronization.
+ */
+
 #ifndef RAIDS_WALLWALK_H
 #define RAIDS_WALLWALK_H
 
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
 #include <libdl/player.h>
 
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
 int wallwalkIsActive(Player* player);
 float wallwalkGetCooldown(Player* player);
 void wallwalkResetPlayer(Player* player);

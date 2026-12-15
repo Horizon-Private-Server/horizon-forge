@@ -17,6 +17,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     [NonSerialized] private SpriteContainer _buildSprites;
     private const string QUAD_ICON_PATH = "Assets/Forge/Textures/Raids/quad.png";
     private const string SHIELD_ICON_PATH = "Assets/Forge/Textures/Raids/shield.png";
+    private const string ENERGY_SHIELD_ICON_PATH = "Assets/Forge/Textures/Raids/energy-shield.png";
 
     public static readonly int MOB_SPAWNER_OCLASS = 0x4001;
     public static readonly int NPC_OCLASS = 0x4006;
@@ -252,6 +253,14 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankmaps.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/bank/bankcontracts.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/skills.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/combat.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/fields.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/hud.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/movement.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/projectiles.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/shield.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/supplies.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/vehicles.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/powerups.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/wallwalk.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/visibomb.o");
@@ -528,6 +537,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var sprites = mapConfig.GetSpriteDefs(RCVER.DL).ToList();
         Add(AssetDatabase.LoadAssetAtPath<Texture2D>(QUAD_ICON_PATH), Color.white);
         Add(AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_ICON_PATH), Color.white);
+        Add(AssetDatabase.LoadAssetAtPath<Texture2D>(ENERGY_SHIELD_ICON_PATH), Color.white);
         
         foreach (var mob in GetMobs().Where(x => x.isActiveAndEnabled))
         {
@@ -568,6 +578,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var zones = GetZones();
         var quadTex = AssetDatabase.LoadAssetAtPath<Texture2D>(QUAD_ICON_PATH);
         var shieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_ICON_PATH);
+        var energyShieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(ENERGY_SHIELD_ICON_PATH);
         var sb = new StringBuilder();
 
         sb.AppendLine("#include <libdl/utils.h>");
@@ -607,6 +618,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("");
         sb.AppendLine($"int powerupsQuadIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == quadTex)};");
         sb.AppendLine($"int powerupsShieldIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == shieldTex)};");
+        sb.AppendLine($"int skillsEnergyShieldIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == energyShieldTex)};");
         sb.AppendLine("");
 
         sb.AppendLine($"struct MobActionConfig mobActionConfigs[][RAIDS_DIFFICULTY_COUNT][MOB_MAX_ACTIONS_PER_MOB] = {{");

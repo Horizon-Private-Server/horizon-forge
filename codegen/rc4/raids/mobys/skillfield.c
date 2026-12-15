@@ -1,29 +1,50 @@
+/***************************************************
+ * FILENAME :    skillfield.c
+ *
+ * DESCRIPTION :
+ *      Networked support field pulses, rendering and lifecycle.
+ */
+
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
 #include <float.h>
+
+#include <libdl/camera.h>
+#include <libdl/color.h>
 #include <libdl/game.h>
 #include <libdl/gamesettings.h>
-#include <libdl/string.h>
+#include <libdl/graphics.h>
+#include <libdl/guber.h>
 #include <libdl/math.h>
 #include <libdl/math3d.h>
-#include <libdl/time.h>
-#include <libdl/graphics.h>
-#include <libdl/camera.h>
-#include <libdl/utils.h>
+#include <libdl/moby.h>
+#include <libdl/player.h>
 #include <libdl/stdio.h>
+#include <libdl/string.h>
+#include <libdl/time.h>
+#include <libdl/utils.h>
 #include <libdl/weapon.h>
 
 #include "mobys/skillfield.h"
+#include "classes/powerups.h"
 #include "classes/skills.h"
-#include "game.h"
-#include "utils.h"
-#include "maputils.h"
 #include "common.h"
+#include "game.h"
+#include "maputils.h"
+#include "utils.h"
 
+//--------------------------------------------------------------------------
+// defines
+//--------------------------------------------------------------------------
 #define SKILLFIELD_HILL_OPACITY_MULTIPLIER (0.5)
 #define SKILLFIELD_HILL_HEIGHT (1.5)
-#define SKILLFIELD_HILL_COLOR_HEALING (0x0000E080)
-#define SKILLFIELD_HILL_COLOR_AMMO (0x0000FFFF)
 #define SKILLFIELD_HILL_COLOR_ALL (0x00E0E080)
 #define SKILLFIELD_ICON_SIZE (0.5f)
+
+//--------------------------------------------------------------------------
+// field effects
+//--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
 int skillfieldArgsAreValid(struct SkillFieldSpawnArgs* args)
@@ -38,11 +59,14 @@ int skillfieldArgsAreValid(struct SkillFieldSpawnArgs* args)
     return 0;
   if ((args->Type & SKILLFIELD_TYPE_AMMO) && !(args->AmmoFraction > 0 && args->AmmoFraction <= FLT_MAX))
     return 0;
+  if ((args->Type & SKILLFIELD_TYPE_SHIELD) && !(args->ShieldFraction > 0 && args->ShieldFraction <= FLT_MAX))
+    return 0;
 
-  return args->CasterPlayerId < GAME_MAX_PLAYERS
-    && args->CasterClassType < BANK_MAX_CLASSES && args->Radius > 0 && args->Radius <= FLT_MAX
-    && args->DurationMs > 0 && args->PulseIntervalMs > 0
-    && args->PulseIntervalMs <= args->DurationMs;
+  if (args->CasterPlayerId >= GAME_MAX_PLAYERS) return 0;
+  if (args->CasterClassType >= BANK_MAX_CLASSES) return 0;
+  if (!(args->Radius > 0 && args->Radius <= FLT_MAX)) return 0;
+  if (args->DurationMs <= 0 || args->PulseIntervalMs <= 0) return 0;
+  return args->PulseIntervalMs <= args->DurationMs;
 }
 
 //--------------------------------------------------------------------------
@@ -54,12 +78,15 @@ void skillfieldPulse(Moby* moby)
   Player** players = playerGetAll();
   for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
     Player* player = players[i];
-    if (!playerIsValid(player) || !player->IsLocal || playerIsDead(player) || player->Health <= 0
-        || !(vector_sqrdistance(player->PlayerPosition, moby->Position) <= config->Radius * config->Radius))
-      continue;
+    if (!playerIsValid(player)) continue;
+    if (!player->IsLocal || playerIsDead(player) || player->Health <= 0) continue;
+    if (!(vector_sqrdistance(player->PlayerPosition, moby->Position) <= config->Radius * config->Radius)) continue;
 
     if (config->Type & SKILLFIELD_TYPE_HEALING)
       playerSetHealth(player, minf(player->MaxHealth, player->Health + config->HealingAmount));
+
+    if (config->Type & SKILLFIELD_TYPE_SHIELD)
+      skillsRechargeShield(player, config->ShieldFraction);
 
     if ((config->Type & SKILLFIELD_TYPE_AMMO) && player->GadgetBox) {
       int weaponId = player->WeaponHeldId;
@@ -74,18 +101,24 @@ void skillfieldPulse(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+// drawing
+//--------------------------------------------------------------------------
+
+//--------------------------------------------------------------------------
 u32 skillfieldGetHillColor(Moby* moby, int age)
 {
   struct SkillFieldPVar* pvars = (struct SkillFieldPVar*)moby->PVar;
   struct SkillFieldSpawnArgs* config = &pvars->Config;
   if (pvars->Expired || age < 0 || age >= config->DurationMs) return 0;
 
-  u32 color = config->Type == SKILLFIELD_TYPE_HEALING ? SKILLFIELD_HILL_COLOR_HEALING : SKILLFIELD_HILL_COLOR_AMMO;
-  if (config->Type == SKILLFIELD_TYPE_ALL)
+  int supportType = config->Type & (SKILLFIELD_TYPE_HEALING | SKILLFIELD_TYPE_AMMO);
+  u32 color = supportType == SKILLFIELD_TYPE_HEALING ? SKILLFIELD_HEALING_COLOR : SKILLFIELD_AMMO_COLOR;
+  if (supportType == (SKILLFIELD_TYPE_HEALING | SKILLFIELD_TYPE_AMMO))
     color = SKILLFIELD_HILL_COLOR_ALL;
+  if (config->Type & SKILLFIELD_TYPE_SHIELD)
+    color = supportType ? colorLerp(color, SKILLFIELD_SHIELD_COLOR, 0.5f) : SKILLFIELD_SHIELD_COLOR;
 
-  // Restart at maximum opacity on each scheduled pulse. Shorten the last fade
-  // if expiration falls before the next pulse so it still reaches zero.
+  // restart opacity on each pulse; shorten the last fade to end at expiration
   int pulseAge = age % config->PulseIntervalMs;
   int pulseDuration = config->DurationMs - (age - pulseAge);
   if (pulseDuration > config->PulseIntervalMs)
@@ -95,8 +128,7 @@ u32 skillfieldGetHillColor(Moby* moby, int age)
   GameCamera* camera = cameraGetGameCamera(0);
   if (!camera) return 0;
 
-  // Match the hill's distance fade: fully visible within 52 units of the
-  // bounding sphere, then fade out over the next 12 units.
+  // match the native hill fade: 52 units from the bounding sphere, then fade over 12
   float bound = sqrtf(radius * radius + SKILLFIELD_HILL_HEIGHT * SKILLFIELD_HILL_HEIGHT);
   float distance = vector_distance(camera->pos, moby->Position) - bound;
   float opacity = 1 - clamp((distance - 52) / 12, 0, 1);
@@ -107,17 +139,15 @@ u32 skillfieldGetHillColor(Moby* moby, int age)
 //--------------------------------------------------------------------------
 void skillfieldDrawHillRing(Moby* moby)
 {
-  // Hill (0x2604) post-draw at 0x00444F20 uses effect texture 0x20 and
-  // two vertical triangle strips, fading out above and below the boundary.
-  // Supply our own vertices to the engine's DrawStrip overload rather than
-  // calling hill post-draw, which indexes the level's active hill cuboid.
+  // match hill (0x2604) post-draw at 0x00444F20 using two vertical strips
+  // supply vertices directly; native hill post-draw requires an active hill cuboid
   struct SkillFieldPVar* pvars = (struct SkillFieldPVar*)moby->PVar;
   u32 color = pvars->HillColor;
   if (!(color >> 24)) return;
 
   enum { SEGMENTS = 32, VERTEX_COUNT = (SEGMENTS + 1) * 2 };
   VECTOR positions[VERTEX_COUNT];
-  // The packet writer copies colors in 16-byte blocks.
+  // the packet writer copies colors in 16-byte blocks
   u32 colors[(VERTEX_COUNT + 3) & ~3] __attribute__((aligned(16))) = {0};
   struct UV uvs[VERTEX_COUNT] __attribute__((aligned(16)));
   float radius = pvars->Config.Radius;
@@ -138,7 +168,7 @@ void skillfieldDrawHillRing(Moby* moby)
     uvs[vertex + 1].U = uvs[vertex].U;
   }
 
-  // The native hill's SetTexture and SetBlendMode calls (wrapping UVs).
+  // use the native hill's texture and blend mode with wrapping uvs
   ((void (*)(void*, int))0x004C9A58)((void*)0x00222590, 0x20);
   ((void (*)(void*, int, int, int))0x004C97D8)((void*)0x00222590, 0, 1, 1);
   for (pass = 0; pass < 2; ++pass) {
@@ -149,8 +179,7 @@ void skillfieldDrawHillRing(Moby* moby)
       uvs[vertex + 1].V = scroll + (pass == 0 ? -0.4f : 0.4f);
     }
 
-    // This overload copies the arrays into the draw packet before returning,
-    // so the stack buffers can be reused for the second strip/next field.
+    // DrawStrip copies the arrays, allowing stack buffers to be reused for each pass
     ((void (*)(void*, int, VECTOR*, u32*, struct UV*, int, int))0x004C9F08)
       ((void*)0x00222590, VERTEX_COUNT, positions, colors, uvs, 1, 1);
   }
@@ -168,8 +197,9 @@ void skillfieldUpdateIcons(struct SkillFieldPVar* pvars, int age)
     int TexId;
     u32 Color;
   } icons[] = {
-    { SKILLFIELD_TYPE_HEALING, 94, 0x80000000 | SKILLFIELD_HILL_COLOR_HEALING },
-    { SKILLFIELD_TYPE_AMMO, 90, 0x80000000 | SKILLFIELD_HILL_COLOR_AMMO }
+    { SKILLFIELD_TYPE_HEALING, SKILLFIELD_HEALING_ICON_TEX_ID, 0x80000000 | SKILLFIELD_HEALING_COLOR },
+    { SKILLFIELD_TYPE_AMMO, SKILLFIELD_AMMO_ICON_TEX_ID, 0x80000000 | SKILLFIELD_AMMO_COLOR },
+    { SKILLFIELD_TYPE_SHIELD, powerupsShieldIconTexId, 0x80000000 | SKILLFIELD_SHIELD_COLOR },
   };
 
   int i;
@@ -203,8 +233,7 @@ void skillfieldPostDraw(Moby* moby)
     struct SkillFieldIcon* icon = &pvars->Icons[i];
     float offset = (i - (iconCount - 1) * 0.5f) * SKILLFIELD_ICON_SIZE;
 
-    // dzo has its own skillfield moby
-    // so just draw native only
+    // dzo renders its own field moby; draw these billboards only on ps2
     gfxHelperSetDrawTarget(COMMON_DRAW_TARGET_NATIVE);
     gfxHelperDrawBillboard_WS(position, offset, 0, SKILLFIELD_ICON_SIZE, SKILLFIELD_ICON_SIZE, 0,
       icon->Color, icon->TexId, COMMON_QUAD_TEXTURE_FRAME, COMMON_QUAD_BLEND_SEMITRANSPARENT,
@@ -214,6 +243,10 @@ void skillfieldPostDraw(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+// field updates
+//--------------------------------------------------------------------------
+
+//--------------------------------------------------------------------------
 void skillfieldUpdate(Moby* moby)
 {
   struct SkillFieldPVar* pvars = (struct SkillFieldPVar*)moby->PVar;
@@ -221,11 +254,10 @@ void skillfieldUpdate(Moby* moby)
 
   struct SkillFieldSpawnArgs* config = &pvars->Config;
   int age = (int)((u32)gameGetTime() - (u32)config->StartTime);
-  // Publish even without a PS2 draw callback so DZO can read the current fade.
+  // publish fade and icons for dzo even without a ps2 draw callback
   pvars->HillColor = skillfieldGetHillColor(moby, age);
   if (age >= config->DurationMs)
     pvars->Expired = 1;
-  // Publish icons independently of PS2 draw callbacks for DZO.
   skillfieldUpdateIcons(pvars, age);
 
   if (pvars->Expired) {
@@ -238,9 +270,14 @@ void skillfieldUpdate(Moby* moby)
   int pulse = age / config->PulseIntervalMs;
   if (pulse <= pvars->LastPulse) return;
 
-  pvars->LastPulse = pulse; // Late updates skip elapsed pulses rather than applying a burst.
+  // skip missed pulses instead of applying a burst after a late update
+  pvars->LastPulse = pulse;
   skillfieldPulse(moby);
 }
+
+//--------------------------------------------------------------------------
+// network events
+//--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
 int skillfieldHandleEvent_Spawn(Moby* moby, GuberEvent* event)
@@ -311,6 +348,10 @@ int skillfieldCreate(struct SkillFieldSpawnArgs* args)
 
   return event != NULL;
 }
+
+//--------------------------------------------------------------------------
+// map lifecycle
+//--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
 void skillfieldInit(void)

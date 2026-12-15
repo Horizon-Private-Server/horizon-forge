@@ -15,6 +15,7 @@
 
 
 #define PATCH_GAME_STATS_VERSION              (1)
+#define DZO_FX_LINE_MAX_POINTS               (8)
 
 /*
  * NAME :		CustomMessageId
@@ -477,6 +478,7 @@ enum CustomDzoCommandId
   CUSTOM_DZO_CMD_ID_DRAW_WS_QUAD = 17,
   CUSTOM_DZO_CMD_ID_RAIDS_STATS = 18,
   CUSTOM_DZO_CMD_ID_CUSTOM_STAT = 19,
+  CUSTOM_DZO_CMD_ID_DRAW_WS_FX_LINE = 20,
 };
 
 typedef struct SetMapOverrideResponse
@@ -791,6 +793,19 @@ typedef struct CustomDzoCommandDrawWSQuad
   u16 Flags;
   float BillboardOffset[2]; // camera right/up in world units
 } CustomDzoCommandDrawWSQuad_t;
+
+typedef struct CustomDzoCommandDrawWSFxLine
+{
+  float Positions[DZO_FX_LINE_MAX_POINTS][3]; // absolute ps2 world xyz
+  u32 Color; // ps2 0xAABBGGRR; alpha 0x80 is opaque
+  float CoreWidth; // full world-unit width
+  float GlowWidth; // same rgb, one quarter of the core alpha
+  u8 PointCount; // 2-8 active points
+  u8 Blend; // 2: additive
+  u16 Flags; // reserved; must be zero
+} CustomDzoCommandDrawWSFxLine_t;
+
+typedef char CustomDzoCommandDrawWSFxLineSizeCheck[sizeof(CustomDzoCommandDrawWSFxLine_t) == 112 ? 1 : -1];
 
 typedef struct CustomDzoCommandDrawWSText
 {

@@ -1,12 +1,23 @@
+/***************************************************
+ * FILENAME :    skills.h
+ *
+ * DESCRIPTION :
+ *      Class skill definitions and gameplay interfaces.
+ */
+
 #ifndef RAIDS_SKILLS_H
 #define RAIDS_SKILLS_H
 
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
+#include <tamtypes.h>
+#include <libdl/moby.h>
 #include <libdl/player.h>
 
-struct RaidsPlayerStats;
-struct RaidsPlayerDamageContext;
-struct VehicleBase;
-
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
 enum RaidsClassSkillId
 {
   RAIDS_CLASS_SKILL_NONE = 0,
@@ -56,13 +67,37 @@ enum RaidsClassSkillId
   RAIDS_CLASS_SKILL_ALPHA_IMPACT = 44,
   RAIDS_CLASS_SKILL_BLOOD_FRENZY = 45,
   RAIDS_CLASS_SKILL_IRONCLAD = 46,
-  RAIDS_CLASS_SKILL_COUNT
+  RAIDS_CLASS_SKILL_ALPHA_JACKPOT = 47,
+  RAIDS_CLASS_SKILL_ENERGY_SHIELD = 48,
+  RAIDS_CLASS_SKILL_SHIELD_RECHARGE = 49,
+  RAIDS_CLASS_SKILL_SHIELD_RECOVERY = 50,
+  RAIDS_CLASS_SKILL_SHIELD_FIELD = 51,
+  RAIDS_CLASS_SKILL_FIELD_RADIUS = 52,
+  RAIDS_CLASS_SKILL_FIELD_RECHARGE = 53,
+  RAIDS_CLASS_SKILL_FIELD_DURATION = 54,
+  RAIDS_CLASS_SKILL_COUNT,
 };
 
-// Factors are multipliers; unlearned and unknown skills return 1.
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+struct RaidsPlayerStats;
+struct RaidsPlayerDamageContext;
+struct VehicleBase;
+
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
+// resolved by RaidsModeData from the final build sprite list
+extern int skillsEnergyShieldIconTexId;
+
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
+// factors are multipliers; unlearned and unknown skills return 1
 float skillsGetFactor(enum RaidsClassSkillId skillId, int skillPoints, float multiplier);
 
-// Flat bonuses use the skill's units (counts, seconds, ticks, HP, ammo fractions, or percentage points).
+// flat bonuses use counts, seconds, ticks, hp, ammo/shield fractions or percentage points
 float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float multiplier);
 int skillsIsValid(enum RaidsClassSkillId skillId);
 int skillsIsUnlock(enum RaidsClassSkillId skillId);
@@ -81,6 +116,8 @@ int skillsGetAlphaModBonus(Player* player, int alphaModId);
 float skillsGetDetectionFactor(Player* player);
 void skillsOnHealthboxHeal(Player* player, float amount);
 void skillsGiveAmmo(Player* player, int weaponId, float amount);
+// restore a fraction of maximum shield without changing the passive recharge delay
+void skillsRechargeShield(Player* player, float fraction);
 void skillsOnAmmoPickup(Player* player, int weaponId, int amount);
 void skillsOnVehicleInitialized(struct VehicleBase* vehicle);
 void skillsModifyPlayerStats(Player* player, struct RaidsPlayerStats* stats);
