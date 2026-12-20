@@ -49,6 +49,7 @@ void skillsHudBeginTick(void);
 void skillsGoldIndicatorTick(Player* player);
 void skillsRegisterFieldCooldown(float cooldown);
 void skillsDamageFieldBoostRegisterHud(Player* player);
+void skillsHackingFieldBoostRegisterHud(Player* player);
 void skillsRegisterProgressCooldown(enum RaidsClassSkillId skillId, int iconTexId, u32 iconColor, u32 barColor, float cooldown, float progress);
 
 #endif // RAIDS_SKILLS_INTERNAL_H

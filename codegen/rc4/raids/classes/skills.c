@@ -446,7 +446,7 @@ char* skillsGetDescription(enum RaidsClassSkillId skillId)
     case RAIDS_CLASS_SKILL_SHIELD_RECOVERY: return "Shorten the damage-free wait before Energy Shield recharges.";
     case RAIDS_CLASS_SKILL_SHIELD_FIELD: return "Hyperstrike creates a field restoring a percentage of nearby players' maximum shield per pulse, even during the recharge delay. Learned cells stack.";
     case RAIDS_CLASS_SKILL_DAMAGE_FIELD: return "Hyperstrike creates a damage-boosting field for you and teammates. Enter for 0.5s of carryover; each pulse adds 1s, up to 3s. Time pauses in matching fields. Stronger fields replace your boost and restart stored time.";
-    case RAIDS_CLASS_SKILL_HACKING_FIELD: return "Hyperstrike creates a field that speeds up orb hacking and boltcranks for you and teammates while inside. Overlapping fields use the strongest bonus.";
+    case RAIDS_CLASS_SKILL_HACKING_FIELD: return "Hyperstrike creates a field that speeds up orb hacking and boltcranks for you and teammates. The bonus lasts 1s after leaving. Overlapping fields use the strongest bonus.";
     case RAIDS_CLASS_SKILL_FIELD_RADIUS: return "Increase healing, ammo, shield, damage and hacking field radius.";
     case RAIDS_CLASS_SKILL_FIELD_RECHARGE: return "Shorten healing, ammo, shield, damage and hacking field cooldowns, to a minimum of 1 second.";
     case RAIDS_CLASS_SKILL_FIELD_DURATION: return "Extend healing, ammo, shield, damage and hacking field duration.";
@@ -564,6 +564,7 @@ void skillsTick(void)
     skillsFieldsActivate(localPlayer);
     skillsFieldsRegisterCooldowns(localPlayer);
     skillsDamageFieldBoostRegisterHud(localPlayer);
+    skillsHackingFieldBoostRegisterHud(localPlayer);
     skillsShieldRegisterHud(localPlayer);
     skillsGoldIndicatorTick(localPlayer);
   }

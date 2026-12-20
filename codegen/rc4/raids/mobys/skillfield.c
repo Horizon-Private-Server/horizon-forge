@@ -47,6 +47,7 @@
 #define SKILLFIELD_DAMAGE_ENTRY_MS (TIME_SECOND / 2)
 #define SKILLFIELD_DAMAGE_PULSE_MS (TIME_SECOND)
 #define SKILLFIELD_DAMAGE_MAX_MS (3 * TIME_SECOND)
+#define SKILLFIELD_HACKING_CARRYOVER_MS (TIME_SECOND)
 
 //--------------------------------------------------------------------------
 // structs
@@ -63,11 +64,20 @@ struct SkillFieldDamageBoost
   u8 HasPulsed;
 };
 
+struct SkillFieldHackingBoost
+{
+  Player* Player;
+  float Bonus;
+  float PendingBonus;
+  int RemainingMs;
+};
+
 //--------------------------------------------------------------------------
 // locals
 //--------------------------------------------------------------------------
 struct SkillFieldDamageBoost skillfieldDamageBoosts[GAME_MAX_PLAYERS];
-int skillfieldDamageLastTickTime;
+struct SkillFieldHackingBoost skillfieldHackingBoosts[GAME_MAX_PLAYERS];
+int skillfieldLastTickTime;
 
 //--------------------------------------------------------------------------
 // field effects
@@ -166,29 +176,48 @@ float skillfieldGetDamageBoostProgress(Player* player)
 }
 
 //--------------------------------------------------------------------------
+void skillfieldUpdateHackingBoosts(Moby* moby)
+{
+  struct SkillFieldPVar* pvars = (struct SkillFieldPVar*)moby->PVar;
+  struct SkillFieldSpawnArgs* config = &pvars->Config;
+  if (!(config->Type & SKILLFIELD_TYPE_HACKING)) return;
+
+  Player** players = playerGetAll();
+  float radiusSquared = config->Radius * config->Radius;
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = players[i];
+    if (!skillfieldPlayerIsReady(player)) continue;
+    if (!(vector_sqrdistance(player->PlayerPosition, moby->Position) <= radiusSquared)) continue;
+
+    struct SkillFieldHackingBoost* boost = &skillfieldHackingBoosts[player->PlayerId];
+    if (boost->Player != player) {
+      memset(boost, 0, sizeof(*boost));
+      boost->Player = player;
+    }
+
+    // merge overlaps before publishing the boost in skillfieldTick
+    boost->PendingBonus = maxf(boost->PendingBonus, config->HackingBonus);
+  }
+}
+
+//--------------------------------------------------------------------------
 float skillfieldGetHackingBonus(Player* player)
 {
   if (!skillfieldPlayerIsReady(player)) return 0;
 
-  float bonus = 0;
-  int now = gameGetTime();
-  Moby* field;
-  for (field = mobyListGetStart(); (field = mobyFindNextByOClass(field, SKILLFIELD_OCLASS)); ++field) {
-    if (mobyIsDestroyed(field) || !field->PVar) continue;
-    struct SkillFieldPVar* pvars = field->PVar;
-    if (!pvars->Initialized || pvars->Expired) continue;
+  struct SkillFieldHackingBoost* boost = &skillfieldHackingBoosts[player->PlayerId];
+  return boost->Player == player ? boost->Bonus : 0;
+}
 
-    struct SkillFieldSpawnArgs* config = &pvars->Config;
-    if (!(config->Type & SKILLFIELD_TYPE_HACKING)) continue;
-    int age = (int)((u32)now - (u32)config->StartTime);
-    if (age < 0 || age >= config->DurationMs) continue;
-    if (!(vector_sqrdistance(player->PlayerPosition, field->Position) <= config->Radius * config->Radius)) continue;
+//--------------------------------------------------------------------------
+float skillfieldGetHackingBoostProgress(Player* player)
+{
+  if (!skillfieldPlayerIsReady(player)) return 0;
 
-    // learned cells are combined at spawn; overlapping fields use the strongest caster
-    bonus = maxf(bonus, config->HackingBonus);
-  }
-
-  return bonus;
+  struct SkillFieldHackingBoost* boost = &skillfieldHackingBoosts[player->PlayerId];
+  if (boost->Player != player || boost->Bonus <= 0) return 0;
+  return clamp(boost->RemainingMs / (float)SKILLFIELD_HACKING_CARRYOVER_MS, 0, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -414,6 +443,7 @@ void skillfieldUpdate(Moby* moby)
   int pulse = age / config->PulseIntervalMs;
   // the spawn pulse restores resources immediately; damage carryover starts with the entry grace
   skillfieldUpdateDamageBoosts(moby, pulse);
+  skillfieldUpdateHackingBoosts(moby);
   gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef*)&skillfieldPostDraw, moby);
   if (pulse <= pvars->LastPulse) return;
 
@@ -502,11 +532,39 @@ int skillfieldCreate(struct SkillFieldSpawnArgs* args)
 //--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
+void skillfieldTickHackingBoosts(u32 elapsed)
+{
+  Player** players = playerGetAll();
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    struct SkillFieldHackingBoost* boost = &skillfieldHackingBoosts[i];
+    Player* player = players[i];
+    if (!skillfieldPlayerIsReady(player) || boost->Player != player || player->PlayerId != i) {
+      memset(boost, 0, sizeof(*boost));
+      continue;
+    }
+
+    // only matching or stronger fields refresh the fixed carryover
+    if (boost->PendingBonus < boost->Bonus) {
+      boost->RemainingMs = elapsed >= (u32)boost->RemainingMs ? 0 : boost->RemainingMs - (int)elapsed;
+      if (!boost->RemainingMs)
+        boost->Bonus = 0;
+    }
+    if (boost->PendingBonus > 0 && boost->PendingBonus >= boost->Bonus) {
+      boost->Bonus = boost->PendingBonus;
+      boost->RemainingMs = SKILLFIELD_HACKING_CARRYOVER_MS;
+    }
+    boost->PendingBonus = 0;
+  }
+}
+
+//--------------------------------------------------------------------------
 void skillfieldTick(void)
 {
   int now = gameGetTime();
-  u32 elapsed = (u32)now - (u32)skillfieldDamageLastTickTime;
-  skillfieldDamageLastTickTime = now;
+  u32 elapsed = (u32)now - (u32)skillfieldLastTickTime;
+  skillfieldLastTickTime = now;
+  skillfieldTickHackingBoosts(elapsed);
   Player** players = playerGetAll();
   int i;
   for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
@@ -555,7 +613,8 @@ void skillfieldTick(void)
 void skillfieldInit(void)
 {
   memset(skillfieldDamageBoosts, 0, sizeof(skillfieldDamageBoosts));
-  skillfieldDamageLastTickTime = gameGetTime();
+  memset(skillfieldHackingBoosts, 0, sizeof(skillfieldHackingBoosts));
+  skillfieldLastTickTime = gameGetTime();
   Moby* temp = mobySpawn(SKILLFIELD_OCLASS, 0);
   if (!temp) return;
 

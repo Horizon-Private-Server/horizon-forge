@@ -120,6 +120,7 @@ typedef char SkillFieldPVarSizeCheck[sizeof(struct SkillFieldPVar) == 0x90 ? 1 :
 float skillfieldGetDamageFactor(Player* player);
 float skillfieldGetDamageBoostProgress(Player* player);
 float skillfieldGetHackingBonus(Player* player);
+float skillfieldGetHackingBoostProgress(Player* player);
 int skillfieldCreate(struct SkillFieldSpawnArgs* args);
 struct Guber* skillfieldGetGuber(Moby* moby);
 int skillfieldHandleEvent(Moby* moby, GuberEvent* event);

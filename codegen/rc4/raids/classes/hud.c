@@ -55,6 +55,7 @@ enum SkillsHudEntryId
 {
   SKILLS_HUD_DAMAGE_FIELD_BOOST = RAIDS_CLASS_SKILL_COUNT,
   SKILLS_HUD_FIELD_COOLDOWN,
+  SKILLS_HUD_HACKING_FIELD_BOOST,
   SKILLS_HUD_ENTRY_COUNT,
 };
 
@@ -203,6 +204,24 @@ void skillsDamageFieldBoostRegisterHud(Player* player)
   entry->Active = 1;
   entry->LabelColor = SKILLS_DAMAGE_FIELD_HUD_LABEL_COLOR;
   snprintf(entry->Label, sizeof(entry->Label), "x%.4g", factor);
+}
+
+//--------------------------------------------------------------------------
+void skillsHackingFieldBoostRegisterHud(Player* player)
+{
+  float bonus = skillfieldGetHackingBonus(player);
+  if (bonus <= 0) return;
+
+  u32 color = 0x80000000 | SKILLFIELD_HACKING_COLOR;
+  struct SkillsCooldownHudEntry* entry = skillsRegisterHudEntry(SKILLS_HUD_HACKING_FIELD_BOOST,
+    SKILLFIELD_HACKING_ICON_TEX_ID, color, 0, 0);
+  if (!entry) return;
+
+  entry->ShowProgressBar = 1;
+  entry->Progress = skillfieldGetHackingBoostProgress(player);
+  entry->Active = 1;
+  entry->LabelColor = SKILLS_DAMAGE_FIELD_HUD_LABEL_COLOR;
+  snprintf(entry->Label, sizeof(entry->Label), "x%.4g", 1.0f + bonus);
 }
 
 //--------------------------------------------------------------------------
