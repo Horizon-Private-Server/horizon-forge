@@ -35,6 +35,8 @@ void skillsShieldRegisterHud(Player* player);
 void skillsMovementInit(void);
 void skillsMovementResetPlayer(int playerId);
 void skillsMovementTick(Player* player);
+void skillsHackingInit(void);
+void skillsHackingResetPlayer(int playerId);
 void skillsProjectilesInit(void);
 void skillsVehiclesInit(void);
 void skillsVehiclesTick(void);

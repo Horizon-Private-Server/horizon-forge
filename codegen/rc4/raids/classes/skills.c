@@ -51,6 +51,8 @@ float skillsGetFactor(enum RaidsClassSkillId skillId, int skillPoints, float mul
       return 1.0f + 0.25f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_MOVEMENT_SPEED:
       return 1.0f + 0.20f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_HACKING_SPEED:
+      return 1.0f + 0.10f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE:
       return 1.0f + 0.5f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE:
@@ -330,6 +332,7 @@ char* skillsGetName(enum RaidsClassSkillId skillId)
   {
     case RAIDS_CLASS_SKILL_DAMAGE: return "Damage";
     case RAIDS_CLASS_SKILL_MOVEMENT_SPEED: return "Movement Speed";
+    case RAIDS_CLASS_SKILL_HACKING_SPEED: return "Hacking Speed";
     case RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE: return "Close-range Damage";
     case RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE: return "Long-range Damage";
     case RAIDS_CLASS_SKILL_EXTRA_JUMPS: return "Extra Jumps";
@@ -394,6 +397,7 @@ char* skillsGetDescription(enum RaidsClassSkillId skillId)
   {
     case RAIDS_CLASS_SKILL_DAMAGE: return "Increase damage.";
     case RAIDS_CLASS_SKILL_MOVEMENT_SPEED: return "Increase movement speed.";
+    case RAIDS_CLASS_SKILL_HACKING_SPEED: return "Hack security orbs and capture boltcranks faster.";
     case RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE: return "Increase damage against nearby mobs.";
     case RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE: return "Increase damage against distant mobs.";
     case RAIDS_CLASS_SKILL_EXTRA_JUMPS: return "Add extra jumps before landing.";
@@ -518,6 +522,7 @@ void skillsResetPlayer(Player* player)
   skillsSuppliesResetPlayer(player->PlayerId);
   skillsShieldResetPlayer(player->PlayerId);
   skillsMovementResetPlayer(player->PlayerId);
+  skillsHackingResetPlayer(player->PlayerId);
 }
 
 //--------------------------------------------------------------------------
@@ -539,6 +544,7 @@ void skillsTick(void)
       skillsCombatResetPlayer(i);
       skillsSuppliesResetPlayer(i);
       skillsShieldResetPlayer(i);
+      skillsHackingResetPlayer(i);
       continue;
     }
 
@@ -588,6 +594,7 @@ void skillsInit(void)
   skillsSuppliesInit();
   skillsShieldInit();
   skillsMovementInit();
+  skillsHackingInit();
   skillsProjectilesInit();
   skillsVehiclesInit();
   skillsFieldsInit();

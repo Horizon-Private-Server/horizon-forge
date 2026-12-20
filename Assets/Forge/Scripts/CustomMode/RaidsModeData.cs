@@ -257,6 +257,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/skills.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/combat.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/fields.o");
+        state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/hacking.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/hud.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/movement.o");
         state.ObjectFiles.Add($"{FolderNames.CodeBuildSrcFolder}/classes/projectiles.o");
