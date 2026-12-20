@@ -90,6 +90,8 @@ int skillfieldArgsAreValid(struct SkillFieldSpawnArgs* args)
     return 0;
   if ((args->Type & SKILLFIELD_TYPE_DAMAGE) && !(args->DamageBonus > 0 && args->DamageBonus <= FLT_MAX))
     return 0;
+  if ((args->Type & SKILLFIELD_TYPE_HACKING) && !(args->HackingBonus > 0 && args->HackingBonus <= FLT_MAX))
+    return 0;
 
   if (args->CasterPlayerId >= GAME_MAX_PLAYERS) return 0;
   if (args->CasterClassType >= BANK_MAX_CLASSES) return 0;
@@ -99,7 +101,7 @@ int skillfieldArgsAreValid(struct SkillFieldSpawnArgs* args)
 }
 
 //--------------------------------------------------------------------------
-int skillfieldDamagePlayerIsReady(Player* player)
+int skillfieldPlayerIsReady(Player* player)
 {
   if (!MapConfig.State || !playerIsValid(player)) return 0;
   if (!playerIsConnected(player)) return 0;
@@ -121,7 +123,7 @@ void skillfieldUpdateDamageBoosts(Moby* moby, int pulse)
   int i;
   for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
     Player* player = players[i];
-    if (!skillfieldDamagePlayerIsReady(player)) continue;
+    if (!skillfieldPlayerIsReady(player)) continue;
     if (!(vector_sqrdistance(player->PlayerPosition, moby->Position) <= radiusSquared)) continue;
 
     struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[player->PlayerId];
@@ -147,7 +149,7 @@ void skillfieldUpdateDamageBoosts(Moby* moby, int pulse)
 //--------------------------------------------------------------------------
 float skillfieldGetDamageFactor(Player* player)
 {
-  if (!skillfieldDamagePlayerIsReady(player)) return 1;
+  if (!skillfieldPlayerIsReady(player)) return 1;
 
   struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[player->PlayerId];
   return boost->Player == player ? 1.0f + boost->Bonus : 1.0f;
@@ -156,11 +158,37 @@ float skillfieldGetDamageFactor(Player* player)
 //--------------------------------------------------------------------------
 float skillfieldGetDamageBoostProgress(Player* player)
 {
-  if (!skillfieldDamagePlayerIsReady(player)) return 0;
+  if (!skillfieldPlayerIsReady(player)) return 0;
 
   struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[player->PlayerId];
   if (boost->Player != player || boost->Bonus <= 0) return 0;
   return clamp(boost->RemainingMs / (float)SKILLFIELD_DAMAGE_MAX_MS, 0, 1);
+}
+
+//--------------------------------------------------------------------------
+float skillfieldGetHackingBonus(Player* player)
+{
+  if (!skillfieldPlayerIsReady(player)) return 0;
+
+  float bonus = 0;
+  int now = gameGetTime();
+  Moby* field;
+  for (field = mobyListGetStart(); (field = mobyFindNextByOClass(field, SKILLFIELD_OCLASS)); ++field) {
+    if (mobyIsDestroyed(field) || !field->PVar) continue;
+    struct SkillFieldPVar* pvars = field->PVar;
+    if (!pvars->Initialized || pvars->Expired) continue;
+
+    struct SkillFieldSpawnArgs* config = &pvars->Config;
+    if (!(config->Type & SKILLFIELD_TYPE_HACKING)) continue;
+    int age = (int)((u32)now - (u32)config->StartTime);
+    if (age < 0 || age >= config->DurationMs) continue;
+    if (!(vector_sqrdistance(player->PlayerPosition, field->Position) <= config->Radius * config->Radius)) continue;
+
+    // learned cells are combined at spawn; overlapping fields use the strongest caster
+    bonus = maxf(bonus, config->HackingBonus);
+  }
+
+  return bonus;
 }
 
 //--------------------------------------------------------------------------
@@ -212,7 +240,10 @@ u32 skillfieldGetHillColor(Moby* moby, int age)
   if (config->Type & SKILLFIELD_TYPE_SHIELD)
     color = supportType ? colorLerp(color, SKILLFIELD_SHIELD_COLOR, 0.5f) : SKILLFIELD_SHIELD_COLOR;
   if (config->Type & SKILLFIELD_TYPE_DAMAGE)
-    color = (config->Type & ~SKILLFIELD_TYPE_DAMAGE) ? colorLerp(color, SKILLFIELD_DAMAGE_COLOR, 0.5f) : SKILLFIELD_DAMAGE_COLOR;
+    color = (supportType || (config->Type & SKILLFIELD_TYPE_SHIELD))
+      ? colorLerp(color, SKILLFIELD_DAMAGE_COLOR, 0.5f) : SKILLFIELD_DAMAGE_COLOR;
+  if (config->Type & SKILLFIELD_TYPE_HACKING)
+    color = (config->Type & ~SKILLFIELD_TYPE_HACKING) ? colorLerp(color, SKILLFIELD_HACKING_COLOR, 0.5f) : SKILLFIELD_HACKING_COLOR;
 
   // restart opacity on each pulse; shorten the last fade to end at expiration
   int pulseAge = age % config->PulseIntervalMs;
@@ -300,6 +331,7 @@ void skillfieldUpdateVisuals(struct SkillFieldPVar* pvars, int age)
     { SKILLFIELD_TYPE_AMMO, SKILLFIELD_AMMO_ICON_TEX_ID, 0x80000000 | SKILLFIELD_AMMO_COLOR },
     { SKILLFIELD_TYPE_SHIELD, skillsShieldFieldIconTexId, 0x80808080 },
     { SKILLFIELD_TYPE_DAMAGE, skillsDamageFieldIconTexId, 0x80808080 },
+    { SKILLFIELD_TYPE_HACKING, SKILLFIELD_HACKING_ICON_TEX_ID, 0x80000000 | SKILLFIELD_HACKING_COLOR },
   };
 
   int i;
@@ -480,7 +512,7 @@ void skillfieldTick(void)
   for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
     struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[i];
     Player* player = players[i];
-    if (!skillfieldDamagePlayerIsReady(player) || boost->Player != player || player->PlayerId != i) {
+    if (!skillfieldPlayerIsReady(player) || boost->Player != player || player->PlayerId != i) {
       memset(boost, 0, sizeof(*boost));
       continue;
     }

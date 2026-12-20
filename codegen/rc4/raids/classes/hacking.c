@@ -20,6 +20,7 @@
 #include "classes/skills.h"
 #include "classes/internal.h"
 #include "game.h"
+#include "mobys/skillfield.h"
 
 //--------------------------------------------------------------------------
 // defines
@@ -112,7 +113,8 @@ int skillsHackerOrbDecCaptureTimer(Moby* orb)
     if (!skillsPlayerIsReady(player)) continue;
     if (playerIsDead(player) || player->Health <= 0) continue;
 
-    float playerFactor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_HACKING_SPEED);
+    float playerFactor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_HACKING_SPEED)
+      + skillfieldGetHackingBonus(player);
     if (playerFactor > factor) {
       factor = playerFactor;
       hacker = state;
@@ -165,7 +167,8 @@ void skillsBoltCrankUpdate(Moby* crank)
     Player* player = playerGetFromIndex(pvars->PlayerIdx);
     if (skillsPlayerIsReady(player) && !playerIsDead(player) && player->Health > 0
         && player->PlayerState == PLAYER_STATE_BOLT_CRANK) {
-      float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_HACKING_SPEED);
+      float factor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_HACKING_SPEED)
+        + skillfieldGetHackingBonus(player);
       if (factor > 1.0f) {
         update->Player = player;
         update->Crank = crank;

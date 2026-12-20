@@ -40,6 +40,7 @@ struct SkillsFieldCasterState
   int AmmoActivatedAt;
   int ShieldActivatedAt;
   int DamageActivatedAt;
+  int HackingActivatedAt;
 };
 
 //--------------------------------------------------------------------------
@@ -120,6 +121,14 @@ void skillsFieldsActivate(Player* player)
       args.Type |= SKILLFIELD_TYPE_DAMAGE;
   }
 
+  // check for hacking
+  if (!(caster->CooldownMask & SKILLFIELD_TYPE_HACKING)
+      || (int)((u32)args.StartTime - (u32)caster->HackingActivatedAt) >= cooldownMs) {
+    args.HackingBonus = skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_HACKING_FIELD);
+    if (args.HackingBonus > 0)
+      args.Type |= SKILLFIELD_TYPE_HACKING;
+  }
+
   // try spawn skillfield
   if (args.Type != SKILLFIELD_TYPE_NONE && skillfieldCreate(&args)) {
     if (args.Type & SKILLFIELD_TYPE_HEALING)
@@ -130,6 +139,8 @@ void skillsFieldsActivate(Player* player)
       caster->ShieldActivatedAt = args.StartTime;
     if (args.Type & SKILLFIELD_TYPE_DAMAGE)
       caster->DamageActivatedAt = args.StartTime;
+    if (args.Type & SKILLFIELD_TYPE_HACKING)
+      caster->HackingActivatedAt = args.StartTime;
     caster->CooldownMask |= args.Type;
   }
 }
@@ -153,6 +164,8 @@ void skillsFieldsRegisterCooldowns(Player* player)
       0x80808080, caster->ShieldActivatedAt },
     { RAIDS_CLASS_SKILL_DAMAGE_FIELD, SKILLFIELD_TYPE_DAMAGE, skillsDamageFieldIconTexId,
       0x80808080, caster->DamageActivatedAt },
+    { RAIDS_CLASS_SKILL_HACKING_FIELD, SKILLFIELD_TYPE_HACKING, SKILLFIELD_HACKING_ICON_TEX_ID,
+      0x80000000 | SKILLFIELD_HACKING_COLOR, caster->HackingActivatedAt },
   };
 
   int now = gameGetTime();

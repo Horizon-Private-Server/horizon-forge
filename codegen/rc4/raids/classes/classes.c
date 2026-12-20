@@ -117,6 +117,7 @@ static const struct ClassSkillProfile classSkillProfiles[RAIDS_CLASS_SKILL_COUNT
   [RAIDS_CLASS_SKILL_FIELD_DURATION] = CLASS_PROFILE_SPECIAL,
   [RAIDS_CLASS_SKILL_DAMAGE_FIELD] = CLASS_PROFILE(1, 2, 3, 4, 9, 4),
   [RAIDS_CLASS_SKILL_HACKING_SPEED] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_HACKING_FIELD] = CLASS_PROFILE_STANDARD(1, 2, 3),
 };
 
 // smaller damage increments allow more supporting purchases within sharpshooter's 6.25x budget
@@ -1135,7 +1136,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
       .RequiredHeroLevel = 40,
       .Skills = {
         // northwest: fusion, healing fields and combat medic; northeast: ammo fields and field upgrades
-        // southeast: holoshield, shield fields and defense; southwest: mines, blast reach, area and impact
+        // southeast: holoshield, shield fields, hacking fields and defense; southwest: mines, blast reach, area and impact
         // ammo drops and efficient supplies stay northeast; ammo and nanoleech mods support every region
         // healing fields follow the northwest path toward combat medic; crit stays an optional rarity detour
         // rarity access: starting rare mines and holoshield; legendary weapons in tier 2; mythics in tier 3
@@ -1148,6 +1149,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         // radius starts in tier 2; the remaining new field upgrades are tier 3
         // southwest damage fields add +50% team damage in tier 2 and +75% per cell in tier 3
         // shields: three capacity and one recharge cell southeast, with one capacity option by fusion and mines
+        // right and southeast hacking fields: one cell per tier, adding +10%/+20%/+30% hacking speed
 
         // row -7
         [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_JACKPOT },
@@ -1272,7 +1274,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(-1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AREA },
         [CLASS_DEF_IDX(0, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(1, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
-        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(2, 1)] = { .SkillId = RAIDS_CLASS_SKILL_HACKING_FIELD },
         [CLASS_DEF_IDX(3, 1)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
         [CLASS_DEF_IDX(4, 1)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(5, 1)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
@@ -1288,7 +1290,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
-        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HACKING_FIELD },
         [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
 
         // row +3
@@ -1361,7 +1363,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(3, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_JACKPOT },
         [CLASS_DEF_IDX(4, 7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
         [CLASS_DEF_IDX(5, 7)] = { .SkillId = RAIDS_CLASS_SKILL_SHIELD_RECHARGE },
-        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
+        [CLASS_DEF_IDX(6, 7)] = { .SkillId = RAIDS_CLASS_SKILL_HACKING_FIELD },
       },
     },
   };
