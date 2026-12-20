@@ -93,7 +93,6 @@ struct VehicleBase;
 //--------------------------------------------------------------------------
 // resolved by RaidsModeData from the final build sprite list
 extern int skillsEnergyShieldIconTexId;
-extern int skillsShieldFieldIconTexId;
 extern int skillsDamageFieldIconTexId;
 
 //--------------------------------------------------------------------------

@@ -43,15 +43,18 @@
 #define SKILLS_COOLDOWN_HUD_LABEL_COLOR   (0x80FFFFFF)
 #define SKILLS_COOLDOWN_HUD_LABEL_SHADOW  (0x80000000)
 #define SKILLS_COOLDOWN_HUD_ICON_COLOR    (0x80808080)
+#define SKILLS_FIELD_HUD_ICON_TEX_ID      (81)
+#define SKILLS_FIELD_HUD_ICON_COLOR       (0x80FFFFFF)
 #define SKILLS_DAMAGE_FIELD_HUD_LABEL_COLOR (0x8040D0FF)
 
 //--------------------------------------------------------------------------
 // enums
 //--------------------------------------------------------------------------
-// skill slots retain their ids; effects occupy separate hud-only slots
+// skill slots retain their ids; combined abilities and effects use hud-only slots
 enum SkillsHudEntryId
 {
   SKILLS_HUD_DAMAGE_FIELD_BOOST = RAIDS_CLASS_SKILL_COUNT,
+  SKILLS_HUD_FIELD_COOLDOWN,
   SKILLS_HUD_ENTRY_COUNT,
 };
 
@@ -176,6 +179,13 @@ void skillsRegisterProgressCooldown(enum RaidsClassSkillId skillId, int iconTexI
   entry->ShowProgressBar = 1;
   entry->Progress = clamp(progress, 0, 1);
   entry->BarColor = cooldown > 0 ? SKILLS_COOLDOWN_HUD_WAITING_COLOR : barColor;
+}
+
+//--------------------------------------------------------------------------
+void skillsRegisterFieldCooldown(float cooldown)
+{
+  skillsRegisterHudEntry(SKILLS_HUD_FIELD_COOLDOWN, SKILLS_FIELD_HUD_ICON_TEX_ID,
+    SKILLS_FIELD_HUD_ICON_COLOR, cooldown, 1);
 }
 
 //--------------------------------------------------------------------------

@@ -47,6 +47,7 @@ void skillsFieldsRegisterCooldowns(Player* player);
 void skillsHudInit(void);
 void skillsHudBeginTick(void);
 void skillsGoldIndicatorTick(Player* player);
+void skillsRegisterFieldCooldown(float cooldown);
 void skillsDamageFieldBoostRegisterHud(Player* player);
 void skillsRegisterProgressCooldown(enum RaidsClassSkillId skillId, int iconTexId, u32 iconColor, u32 barColor, float cooldown, float progress);
 

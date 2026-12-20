@@ -18,7 +18,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
     private const string QUAD_ICON_PATH = "Assets/Forge/Textures/Raids/quad.png";
     private const string SHIELD_ICON_PATH = "Assets/Forge/Textures/Raids/shield.png";
     private const string ENERGY_SHIELD_ICON_PATH = "Assets/Forge/Textures/Raids/energy-shield.png";
-    private const string SHIELD_FIELD_ICON_PATH = "Assets/Forge/Textures/Raids/shield-field.png";
     private const string DAMAGE_FIELD_ICON_PATH = "Assets/Forge/Textures/Raids/damage-field.png";
 
     public static readonly int MOB_SPAWNER_OCLASS = 0x4001;
@@ -542,7 +541,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         Add(AssetDatabase.LoadAssetAtPath<Texture2D>(QUAD_ICON_PATH), Color.white);
         Add(AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_ICON_PATH), Color.white);
         Add(AssetDatabase.LoadAssetAtPath<Texture2D>(ENERGY_SHIELD_ICON_PATH), Color.white);
-        Add(AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_FIELD_ICON_PATH), Color.white);
         Add(AssetDatabase.LoadAssetAtPath<Texture2D>(DAMAGE_FIELD_ICON_PATH), Color.white);
         
         foreach (var mob in GetMobs().Where(x => x.isActiveAndEnabled))
@@ -585,7 +583,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         var quadTex = AssetDatabase.LoadAssetAtPath<Texture2D>(QUAD_ICON_PATH);
         var shieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_ICON_PATH);
         var energyShieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(ENERGY_SHIELD_ICON_PATH);
-        var shieldFieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SHIELD_FIELD_ICON_PATH);
         var damageFieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(DAMAGE_FIELD_ICON_PATH);
         var sb = new StringBuilder();
 
@@ -627,7 +624,6 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine($"int powerupsQuadIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == quadTex)};");
         sb.AppendLine($"int powerupsShieldIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == shieldTex)};");
         sb.AppendLine($"int skillsEnergyShieldIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == energyShieldTex)};");
-        sb.AppendLine($"int skillsShieldFieldIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == shieldFieldTex)};");
         sb.AppendLine($"int skillsDamageFieldIconTexId = {Array.FindIndex(spriteDefs, x => x.m_Texture == damageFieldTex)};");
         sb.AppendLine("");
 

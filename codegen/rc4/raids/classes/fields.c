@@ -152,32 +152,30 @@ void skillsFieldsRegisterCooldowns(Player* player)
   struct {
     enum RaidsClassSkillId SkillId;
     int Type;
-    int IconTexId;
-    u32 Color;
     int ActivatedAt;
   } fields[] = {
-    { RAIDS_CLASS_SKILL_HEALING_FIELD, SKILLFIELD_TYPE_HEALING, SKILLFIELD_HEALING_ICON_TEX_ID,
-      0x80000000 | SKILLFIELD_HEALING_COLOR, caster->HealingActivatedAt },
-    { RAIDS_CLASS_SKILL_AMMO_FIELD, SKILLFIELD_TYPE_AMMO, SKILLFIELD_AMMO_ICON_TEX_ID,
-      0x80000000 | SKILLFIELD_AMMO_COLOR, caster->AmmoActivatedAt },
-    { RAIDS_CLASS_SKILL_SHIELD_FIELD, SKILLFIELD_TYPE_SHIELD, skillsShieldFieldIconTexId,
-      0x80808080, caster->ShieldActivatedAt },
-    { RAIDS_CLASS_SKILL_DAMAGE_FIELD, SKILLFIELD_TYPE_DAMAGE, skillsDamageFieldIconTexId,
-      0x80808080, caster->DamageActivatedAt },
-    { RAIDS_CLASS_SKILL_HACKING_FIELD, SKILLFIELD_TYPE_HACKING, SKILLFIELD_HACKING_ICON_TEX_ID,
-      0x80000000 | SKILLFIELD_HACKING_COLOR, caster->HackingActivatedAt },
+    { RAIDS_CLASS_SKILL_HEALING_FIELD, SKILLFIELD_TYPE_HEALING, caster->HealingActivatedAt },
+    { RAIDS_CLASS_SKILL_AMMO_FIELD, SKILLFIELD_TYPE_AMMO, caster->AmmoActivatedAt },
+    { RAIDS_CLASS_SKILL_SHIELD_FIELD, SKILLFIELD_TYPE_SHIELD, caster->ShieldActivatedAt },
+    { RAIDS_CLASS_SKILL_DAMAGE_FIELD, SKILLFIELD_TYPE_DAMAGE, caster->DamageActivatedAt },
+    { RAIDS_CLASS_SKILL_HACKING_FIELD, SKILLFIELD_TYPE_HACKING, caster->HackingActivatedAt },
   };
 
   int now = gameGetTime();
+  int cooldownMs = skillsGetFieldCooldownMs(player);
+  int hasField = 0;
+  float cooldown = 0;
   int i;
   for (i = 0; i < COUNT_OF(fields); ++i) {
     if (skillsGetPlayerBonus(player, fields[i].SkillId) <= 0) continue;
 
-    float cooldown = 0;
+    hasField = 1;
+    // one hud slot shows the longest remaining cooldown among learned effects
     if (caster->CooldownMask & fields[i].Type)
-      cooldown = 1 - (int)((u32)now - (u32)fields[i].ActivatedAt) / (float)skillsGetFieldCooldownMs(player);
-    skillsRegisterCooldown(fields[i].SkillId, fields[i].IconTexId, fields[i].Color, cooldown, 1);
+      cooldown = maxf(cooldown, 1 - (int)((u32)now - (u32)fields[i].ActivatedAt) / (float)cooldownMs);
   }
+  if (hasField)
+    skillsRegisterFieldCooldown(cooldown);
 }
 
 //--------------------------------------------------------------------------
