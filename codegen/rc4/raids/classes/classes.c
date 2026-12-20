@@ -115,6 +115,7 @@ static const struct ClassSkillProfile classSkillProfiles[RAIDS_CLASS_SKILL_COUNT
   [RAIDS_CLASS_SKILL_FIELD_RADIUS] = CLASS_PROFILE(1, 1, 1, 0, 0, 4),
   [RAIDS_CLASS_SKILL_FIELD_RECHARGE] = CLASS_PROFILE_SPECIAL,
   [RAIDS_CLASS_SKILL_FIELD_DURATION] = CLASS_PROFILE_SPECIAL,
+  [RAIDS_CLASS_SKILL_DAMAGE_FIELD] = CLASS_PROFILE(1, 2, 3, 4, 9, 4),
 };
 
 // smaller damage increments allow more supporting purchases within sharpshooter's 6.25x budget
@@ -1143,6 +1144,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         // eight regular damage cells grant +300%, up to 4x
         // northeast adds three radius cells, two cooldown cells and two duration cells; southeast adds two shield fields
         // radius starts in tier 2; the remaining new field upgrades are tier 3
+        // southwest damage fields add +50% team damage in tier 2 and +75% per cell in tier 3
         // shields: three capacity and one recharge cell southeast, with one capacity option by fusion and mines
 
         // row -7
@@ -1276,7 +1278,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
 
         // row +2
         [CLASS_DEF_IDX(-6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MINE_LAUNCHER_MAX_RARITY },
-        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_FIELD },
         [CLASS_DEF_IDX(-4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
         [CLASS_DEF_IDX(-3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
         [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
@@ -1316,7 +1318,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(6, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ENERGY_SHIELD },
 
         // row +5
-        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-6, 5)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_FIELD },
         [CLASS_DEF_IDX(-5, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(-4, 5)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
         [CLASS_DEF_IDX(-3, 5)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
@@ -1333,7 +1335,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(-6, 6)] = { .SkillId = RAIDS_CLASS_SKILL_BLAST_REACH },
         [CLASS_DEF_IDX(-5, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
         [CLASS_DEF_IDX(-4, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_JACKPOT },
-        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(-3, 6)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_FIELD },
         [CLASS_DEF_IDX(-2, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
         [CLASS_DEF_IDX(-1, 6)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(0, 6)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
@@ -1573,9 +1575,10 @@ u8 classesGetProfileMultiplier(int classType, int skillId, int cellIndex, int on
   if (!skillsIsValid(skillId)) return 0;
   const struct ClassSkillProfile* profile = classesGetSkillProfile(classType, skillId);
   int distance = classesGetCellDistance(cellIndex);
-  // speed, nanoleech and jackpot upgrades follow the tier rings without the rarity-route discount
+  // speed, nanoleech, jackpot and damage fields follow the tier rings without the rarity-route discount
   if (onRarityRoute && skillId != RAIDS_CLASS_SKILL_ALPHA_SPEED
-      && skillId != RAIDS_CLASS_SKILL_ALPHA_NANOLEECH && skillId != RAIDS_CLASS_SKILL_ALPHA_JACKPOT) --distance;
+      && skillId != RAIDS_CLASS_SKILL_ALPHA_NANOLEECH && skillId != RAIDS_CLASS_SKILL_ALPHA_JACKPOT
+      && skillId != RAIDS_CLASS_SKILL_DAMAGE_FIELD) --distance;
   int tier = distance >= profile->MaximumDistance ? 2 : distance >= profile->MiddleDistance ? 1 : 0;
   return profile->Multipliers[tier];
 }

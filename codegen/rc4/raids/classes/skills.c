@@ -35,7 +35,6 @@
 //--------------------------------------------------------------------------
 // defines
 //--------------------------------------------------------------------------
-#define SKILLS_HEALTH_PICKUP_FRACTION     (0.25f)
 #define SKILLS_SUPPLIES_AMMO_BONUS        (0.05f)
 
 //--------------------------------------------------------------------------
@@ -90,7 +89,7 @@ float skillsGetHealthPickupFraction(float suppliesFactor)
   // keep health scaling independent of the ammo bonus
   float strength = (suppliesFactor - 1.0f) / SKILLS_SUPPLIES_AMMO_BONUS;
   // three ranks heal 50%, 75%, or 100% with tier 1, 2, or 3 supplies
-  return minf(1.0f, SKILLS_HEALTH_PICKUP_FRACTION + strength / 12.0f);
+  return minf(1.0f, 0.25f + strength / 12.0f);
 }
 
 //--------------------------------------------------------------------------
@@ -124,6 +123,8 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
     case RAIDS_CLASS_SKILL_SHIELD_FIELD:
       // fraction of the recipient's maximum shield restored per pulse
       return 0.05f * skillPoints * multiplier;
+    case RAIDS_CLASS_SKILL_DAMAGE_FIELD:
+      return 0.25f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE:
       return 2.0f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CRITICAL_CHANCE:
@@ -259,6 +260,9 @@ void skillsFormatRank(enum RaidsClassSkillId skillId, int skillPoints, float mul
     case RAIDS_CLASS_SKILL_SHIELD_FIELD:
       snprintf(buf, bufSize, "%.4g%% shield/pulse", 100.0f * bonus);
       break;
+    case RAIDS_CLASS_SKILL_DAMAGE_FIELD:
+      snprintf(buf, bufSize, "+%.4g%% team damage", 100.0f * bonus);
+      break;
     case RAIDS_CLASS_SKILL_AMMO_DROP_CHANCE:
       snprintf(buf, bufSize, "+%.0f%% drop rate", bonus);
       break;
@@ -375,6 +379,7 @@ char* skillsGetName(enum RaidsClassSkillId skillId)
     case RAIDS_CLASS_SKILL_SHIELD_RECHARGE: return "Shield Recharge Speed";
     case RAIDS_CLASS_SKILL_SHIELD_RECOVERY: return "Shield Recovery Delay";
     case RAIDS_CLASS_SKILL_SHIELD_FIELD: return "Shield Recharge Field";
+    case RAIDS_CLASS_SKILL_DAMAGE_FIELD: return "Damage Field";
     case RAIDS_CLASS_SKILL_FIELD_RADIUS: return "Field Radius";
     case RAIDS_CLASS_SKILL_FIELD_RECHARGE: return "Field Recharge";
     case RAIDS_CLASS_SKILL_FIELD_DURATION: return "Field Duration";
@@ -430,9 +435,10 @@ char* skillsGetDescription(enum RaidsClassSkillId skillId)
     case RAIDS_CLASS_SKILL_SHIELD_RECHARGE: return "Increase Energy Shield recharge speed.";
     case RAIDS_CLASS_SKILL_SHIELD_RECOVERY: return "Shorten the damage-free wait before Energy Shield recharges.";
     case RAIDS_CLASS_SKILL_SHIELD_FIELD: return "Hyperstrike creates a field restoring a percentage of nearby players' maximum shield per pulse, even during the recharge delay. Learned cells stack.";
-    case RAIDS_CLASS_SKILL_FIELD_RADIUS: return "Increase healing, ammo and shield field radius.";
-    case RAIDS_CLASS_SKILL_FIELD_RECHARGE: return "Shorten healing, ammo and shield field cooldowns, to a minimum of 1 second.";
-    case RAIDS_CLASS_SKILL_FIELD_DURATION: return "Extend healing, ammo and shield field duration.";
+    case RAIDS_CLASS_SKILL_DAMAGE_FIELD: return "Hyperstrike creates a damage-boosting field for you and teammates. Enter for 0.5s of carryover; each pulse adds 1s, up to 3s. Time pauses in matching fields. Stronger fields replace your boost and restart stored time.";
+    case RAIDS_CLASS_SKILL_FIELD_RADIUS: return "Increase healing, ammo, shield and damage field radius.";
+    case RAIDS_CLASS_SKILL_FIELD_RECHARGE: return "Shorten healing, ammo, shield and damage field cooldowns, to a minimum of 1 second.";
+    case RAIDS_CLASS_SKILL_FIELD_DURATION: return "Extend healing, ammo, shield and damage field duration.";
     case RAIDS_CLASS_SKILL_VIPER_MAX_RARITY:
     case RAIDS_CLASS_SKILL_MAGMA_CANNON_MAX_RARITY:
     case RAIDS_CLASS_SKILL_ARBITER_MAX_RARITY:
@@ -544,6 +550,7 @@ void skillsTick(void)
   if (skillsPlayerIsReady(localPlayer) && localPlayer->IsLocal && !playerIsDead(localPlayer) && localPlayer->Health > 0) {
     skillsFieldsActivate(localPlayer);
     skillsFieldsRegisterCooldowns(localPlayer);
+    skillsDamageFieldBoostRegisterHud(localPlayer);
     skillsShieldRegisterHud(localPlayer);
     skillsGoldIndicatorTick(localPlayer);
   }

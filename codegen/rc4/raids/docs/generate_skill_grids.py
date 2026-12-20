@@ -376,7 +376,7 @@ def export_catalog():
     ]
     for source, pattern in [
         (sources[RAIDS / "game.h"], r"LEVELUP_MAX_PLAYER_LEVEL"),
-        (skills, r"SKILLS_(?:HEALTH_PICKUP_FRACTION|SUPPLIES_AMMO_BONUS)"),
+        (skills, r"SKILLS_(?:HEALTH_PICKUP_FRACTION|SUPPLIES_AMMO_BONUS|DAMAGE_FIELD_BONUS_PER_STACK)"),
         (sources[RAIDS / "menus/menu.h"], r"RAIDS_MENU_\w+"),
         (sources[HUB], r"CLASSVENDOR_(?:SKILL|GRID)_\w+"),
     ]:

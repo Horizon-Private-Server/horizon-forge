@@ -75,6 +75,7 @@ enum RaidsClassSkillId
   RAIDS_CLASS_SKILL_FIELD_RADIUS = 52,
   RAIDS_CLASS_SKILL_FIELD_RECHARGE = 53,
   RAIDS_CLASS_SKILL_FIELD_DURATION = 54,
+  RAIDS_CLASS_SKILL_DAMAGE_FIELD = 55,
   RAIDS_CLASS_SKILL_COUNT,
 };
 
@@ -91,6 +92,7 @@ struct VehicleBase;
 // resolved by RaidsModeData from the final build sprite list
 extern int skillsEnergyShieldIconTexId;
 extern int skillsShieldFieldIconTexId;
+extern int skillsDamageFieldIconTexId;
 
 //--------------------------------------------------------------------------
 // function declarations

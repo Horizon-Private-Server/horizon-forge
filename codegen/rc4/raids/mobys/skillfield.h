@@ -2,7 +2,7 @@
  * FILENAME :    skillfield.h
  *
  * DESCRIPTION :
- *      Networked healing, ammo and shield field definitions.
+ *      Networked healing, ammo, shield and damage field definitions.
  */
 
 #ifndef RAIDS_SKILLFIELD_H
@@ -15,6 +15,7 @@
 #include <tamtypes.h>
 #include <libdl/guber.h>
 #include <libdl/moby.h>
+#include <libdl/player.h>
 
 //--------------------------------------------------------------------------
 // defines
@@ -25,6 +26,7 @@
 #define SKILLFIELD_HEALING_COLOR (0x0000E080)
 #define SKILLFIELD_AMMO_COLOR (0x0000FFFF)
 #define SKILLFIELD_SHIELD_COLOR (0x00FFD060)
+#define SKILLFIELD_DAMAGE_COLOR (0x004060FF)
 #define SKILLFIELD_HEALING_ICON_TEX_ID (94)
 #define SKILLFIELD_AMMO_ICON_TEX_ID (90)
 
@@ -37,7 +39,8 @@ enum SkillFieldType
   SKILLFIELD_TYPE_HEALING = (1 << 0),
   SKILLFIELD_TYPE_AMMO = (1 << 1),
   SKILLFIELD_TYPE_SHIELD = (1 << 2),
-  SKILLFIELD_TYPE_ALL = SKILLFIELD_TYPE_HEALING | SKILLFIELD_TYPE_AMMO | SKILLFIELD_TYPE_SHIELD,
+  SKILLFIELD_TYPE_DAMAGE = (1 << 3),
+  SKILLFIELD_TYPE_ALL = SKILLFIELD_TYPE_HEALING | SKILLFIELD_TYPE_AMMO | SKILLFIELD_TYPE_SHIELD | SKILLFIELD_TYPE_DAMAGE,
 };
 
 enum SkillFieldEventType
@@ -59,6 +62,7 @@ struct SkillFieldSpawnArgs
   int DurationMs;
   int PulseIntervalMs;
   float ShieldFraction;
+  float DamageBonus;
   u8 CasterPlayerId;
   u8 CasterClassType;
   u8 Type;
@@ -88,7 +92,9 @@ struct SkillFieldPVar
 //--------------------------------------------------------------------------
 // layout checks
 //--------------------------------------------------------------------------
-typedef char SkillFieldSpawnArgsSizeCheck[sizeof(struct SkillFieldSpawnArgs) == 44 ? 1 : -1];
+typedef char SkillFieldSpawnArgsSizeCheck[sizeof(struct SkillFieldSpawnArgs) == 48 ? 1 : -1];
+typedef char SkillFieldDamageBonusOffsetCheck[offsetof(struct SkillFieldSpawnArgs, DamageBonus) == 40 ? 1 : -1];
+typedef char SkillFieldCasterOffsetCheck[offsetof(struct SkillFieldSpawnArgs, CasterPlayerId) == 44 ? 1 : -1];
 typedef char SkillFieldRadiusOffsetCheck[offsetof(struct SkillFieldPVar, Radius) == 0x00 ? 1 : -1];
 typedef char SkillFieldHillColorOffsetCheck[offsetof(struct SkillFieldPVar, HillColor) == 0x04 ? 1 : -1];
 typedef char SkillFieldIconSizeCheck[sizeof(struct SkillFieldIcon) == 8 ? 1 : -1];
@@ -98,14 +104,17 @@ typedef char SkillFieldInitializedOffsetCheck[offsetof(struct SkillFieldPVar, In
 typedef char SkillFieldExpiredOffsetCheck[offsetof(struct SkillFieldPVar, Expired) == 0x4D ? 1 : -1];
 typedef char SkillFieldDzoPrefixSizeCheck[offsetof(struct SkillFieldPVar, LastPulse) == SKILLFIELD_DZO_PREFIX_SIZE ? 1 : -1];
 typedef char SkillFieldConfigOffsetCheck[offsetof(struct SkillFieldPVar, Config) == 0x58 ? 1 : -1];
-typedef char SkillFieldPVarSizeCheck[sizeof(struct SkillFieldPVar) == 0x84 ? 1 : -1];
+typedef char SkillFieldPVarSizeCheck[sizeof(struct SkillFieldPVar) == 0x88 ? 1 : -1];
 
 //--------------------------------------------------------------------------
 // function declarations
 //--------------------------------------------------------------------------
+float skillfieldGetDamageFactor(Player* player);
+float skillfieldGetDamageBoostProgress(Player* player);
 int skillfieldCreate(struct SkillFieldSpawnArgs* args);
 struct Guber* skillfieldGetGuber(Moby* moby);
 int skillfieldHandleEvent(Moby* moby, GuberEvent* event);
+void skillfieldTick(void);
 void skillfieldInit(void);
 
 #endif // RAIDS_SKILLFIELD_H

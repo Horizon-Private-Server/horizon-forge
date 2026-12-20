@@ -39,6 +39,7 @@ struct SkillsFieldCasterState
   int HealingActivatedAt;
   int AmmoActivatedAt;
   int ShieldActivatedAt;
+  int DamageActivatedAt;
 };
 
 //--------------------------------------------------------------------------
@@ -111,6 +112,14 @@ void skillsFieldsActivate(Player* player)
       args.Type |= SKILLFIELD_TYPE_SHIELD;
   }
 
+  // check for damage
+  if (!(caster->CooldownMask & SKILLFIELD_TYPE_DAMAGE)
+      || (int)((u32)args.StartTime - (u32)caster->DamageActivatedAt) >= cooldownMs) {
+    args.DamageBonus = skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_DAMAGE_FIELD);
+    if (args.DamageBonus > 0)
+      args.Type |= SKILLFIELD_TYPE_DAMAGE;
+  }
+
   // try spawn skillfield
   if (args.Type != SKILLFIELD_TYPE_NONE && skillfieldCreate(&args)) {
     if (args.Type & SKILLFIELD_TYPE_HEALING)
@@ -119,6 +128,8 @@ void skillsFieldsActivate(Player* player)
       caster->AmmoActivatedAt = args.StartTime;
     if (args.Type & SKILLFIELD_TYPE_SHIELD)
       caster->ShieldActivatedAt = args.StartTime;
+    if (args.Type & SKILLFIELD_TYPE_DAMAGE)
+      caster->DamageActivatedAt = args.StartTime;
     caster->CooldownMask |= args.Type;
   }
 }
@@ -140,6 +151,8 @@ void skillsFieldsRegisterCooldowns(Player* player)
       0x80000000 | SKILLFIELD_AMMO_COLOR, caster->AmmoActivatedAt },
     { RAIDS_CLASS_SKILL_SHIELD_FIELD, SKILLFIELD_TYPE_SHIELD, skillsShieldFieldIconTexId,
       0x80808080, caster->ShieldActivatedAt },
+    { RAIDS_CLASS_SKILL_DAMAGE_FIELD, SKILLFIELD_TYPE_DAMAGE, skillsDamageFieldIconTexId,
+      0x80808080, caster->DamageActivatedAt },
   };
 
   int now = gameGetTime();

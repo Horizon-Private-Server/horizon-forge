@@ -2,7 +2,7 @@
  * FILENAME :    hud.c
  *
  * DESCRIPTION :
- *      Shared skill cooldown bars and nearby gold bolt indicator.
+ *      Shared skill cooldown and effect bars, and nearby gold bolt indicator.
  */
 
 //--------------------------------------------------------------------------
@@ -16,6 +16,7 @@
 #include <libdl/math3d.h>
 #include <libdl/moby.h>
 #include <libdl/player.h>
+#include <libdl/stdio.h>
 #include <libdl/string.h>
 #include <libdl/utils.h>
 
@@ -25,6 +26,7 @@
 #include "game.h"
 #include "menus/menu.h"
 #include "mobys/collectible.h"
+#include "mobys/skillfield.h"
 #include "utils.h"
 
 //--------------------------------------------------------------------------
@@ -35,7 +37,23 @@
 #define SKILLS_COOLDOWN_HUD_SPACING       (4)
 #define SKILLS_COOLDOWN_HUD_BOTTOM        (5)
 #define SKILLS_COOLDOWN_HUD_ACTIVE_COLOR  (0x804080FF)
-#define SKILLS_COOLDOWN_HUD_BAR_COLOR     (0x80FFFFFF)
+#define SKILLS_COOLDOWN_HUD_WAITING_COLOR (0x80FFFFFF)
+#define SKILLS_COOLDOWN_HUD_LABEL_HEIGHT  (10)
+#define SKILLS_COOLDOWN_HUD_LABEL_SCALE   (0.5f)
+#define SKILLS_COOLDOWN_HUD_LABEL_COLOR   (0x80FFFFFF)
+#define SKILLS_COOLDOWN_HUD_LABEL_SHADOW  (0x80000000)
+#define SKILLS_COOLDOWN_HUD_ICON_COLOR    (0x80808080)
+#define SKILLS_DAMAGE_FIELD_HUD_LABEL_COLOR (0x8040D0FF)
+
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
+// skill slots retain their ids; effects occupy separate hud-only slots
+enum SkillsHudEntryId
+{
+  SKILLS_HUD_DAMAGE_FIELD_BOOST = RAIDS_CLASS_SKILL_COUNT,
+  SKILLS_HUD_ENTRY_COUNT,
+};
 
 //--------------------------------------------------------------------------
 // structs
@@ -51,6 +69,8 @@ struct SkillsCooldownHudEntry
   float Progress;
   u32 BarColor;
   int Active;
+  u32 LabelColor;
+  char Label[12];
 };
 
 struct SkillsGoldBoltState
@@ -63,7 +83,7 @@ struct SkillsGoldBoltState
 //--------------------------------------------------------------------------
 // locals
 //--------------------------------------------------------------------------
-struct SkillsCooldownHudEntry skillsCooldownHud[RAIDS_CLASS_SKILL_COUNT];
+struct SkillsCooldownHudEntry skillsCooldownHud[SKILLS_HUD_ENTRY_COUNT];
 struct SkillsGoldBoltState skillsGoldBoltState;
 
 // gold bolt indicator and cooldown hud
@@ -113,20 +133,26 @@ void skillsGoldIndicatorTick(Player* player)
 }
 
 //--------------------------------------------------------------------------
-void skillsRegisterCooldown(enum RaidsClassSkillId skillId, int iconTexId, u32 color, float cooldown, int showCooldownBar)
+struct SkillsCooldownHudEntry* skillsRegisterHudEntry(int entryId, int iconTexId, u32 color, float cooldown, int showCooldownBar)
 {
-  if (!skillsIsValid(skillId) || iconTexId < 0) return;
+  if (entryId < 0 || entryId >= SKILLS_HUD_ENTRY_COUNT || iconTexId < 0) return NULL;
 
-  struct SkillsCooldownHudEntry* entry = &skillsCooldownHud[skillId];
+  struct SkillsCooldownHudEntry* entry = &skillsCooldownHud[entryId];
+  memset(entry, 0, sizeof(*entry));
   entry->Registered = 1;
   entry->IconTexId = iconTexId;
   entry->Color = color;
   entry->Cooldown = clamp(cooldown, 0, 1);
   entry->ShowCooldownBar = showCooldownBar != 0;
-  entry->ShowProgressBar = 0;
-  entry->Progress = 0;
-  entry->BarColor = 0;
-  entry->Active = 0;
+  entry->LabelColor = SKILLS_COOLDOWN_HUD_LABEL_COLOR;
+  return entry;
+}
+
+//--------------------------------------------------------------------------
+void skillsRegisterCooldown(enum RaidsClassSkillId skillId, int iconTexId, u32 color, float cooldown, int showCooldownBar)
+{
+  if (!skillsIsValid(skillId)) return;
+  skillsRegisterHudEntry(skillId, iconTexId, color, cooldown, showCooldownBar);
 }
 
 //--------------------------------------------------------------------------
@@ -149,15 +175,37 @@ void skillsRegisterProgressCooldown(enum RaidsClassSkillId skillId, int iconTexI
   struct SkillsCooldownHudEntry* entry = &skillsCooldownHud[skillId];
   entry->ShowProgressBar = 1;
   entry->Progress = clamp(progress, 0, 1);
-  entry->BarColor = cooldown > 0 ? SKILLS_COOLDOWN_HUD_ACTIVE_COLOR : barColor;
+  entry->BarColor = cooldown > 0 ? SKILLS_COOLDOWN_HUD_WAITING_COLOR : barColor;
+}
+
+//--------------------------------------------------------------------------
+void skillsDamageFieldBoostRegisterHud(Player* player)
+{
+  float factor = skillfieldGetDamageFactor(player);
+  if (factor <= 1.0f) return;
+
+  struct SkillsCooldownHudEntry* entry = skillsRegisterHudEntry(SKILLS_HUD_DAMAGE_FIELD_BOOST,
+    skillsDamageFieldIconTexId, SKILLS_COOLDOWN_HUD_ICON_COLOR, 0, 0);
+  if (!entry) return;
+
+  entry->ShowProgressBar = 1;
+  entry->Progress = skillfieldGetDamageBoostProgress(player);
+  entry->Active = 1;
+  entry->LabelColor = SKILLS_DAMAGE_FIELD_HUD_LABEL_COLOR;
+  snprintf(entry->Label, sizeof(entry->Label), "x%.4g", factor);
 }
 
 //--------------------------------------------------------------------------
 void skillsDrawCooldowns(void)
 {
   int i, count = 0;
-  for (i = 0; i < COUNT_OF(skillsCooldownHud); ++i)
-    count += skillsCooldownHud[i].Registered != 0;
+  float labelHeight = 0;
+  for (i = 0; i < COUNT_OF(skillsCooldownHud); ++i) {
+    struct SkillsCooldownHudEntry* entry = &skillsCooldownHud[i];
+    if (!entry->Registered) continue;
+    ++count;
+    if (entry->Label[0]) labelHeight = SKILLS_COOLDOWN_HUD_LABEL_HEIGHT;
+  }
   if (!count) return;
 
   float iconSize = SKILLS_COOLDOWN_HUD_ICON_SIZE;
@@ -168,7 +216,7 @@ void skillsDrawCooldowns(void)
   if (columns < 1) columns = 1;
   if (columns > count) columns = count;
   int rows = (count + columns - 1) / columns;
-  float cellHeight = iconSize + barHeight + spacing;
+  float cellHeight = labelHeight + iconSize + barHeight + spacing;
   Window_t window;
   windowCreate(&window, SCREEN_WIDTH * 0.5f, SCREEN_HEIGHT - SKILLS_COOLDOWN_HUD_BOTTOM,
     0, 0, columns * (iconSize + spacing) - spacing, rows * cellHeight - spacing, TEXT_ALIGN_BOTTOMCENTER);
@@ -181,6 +229,13 @@ void skillsDrawCooldowns(void)
 
     float x = (index % columns) * (iconSize + spacing);
     float y = (index / columns) * cellHeight;
+    if (entry->Label[0]) {
+      menuDrawFittedText(&window, x + iconSize * 0.5f + 1, y + 1, iconSize - 2,
+        SKILLS_COOLDOWN_HUD_LABEL_SCALE, SKILLS_COOLDOWN_HUD_LABEL_SHADOW, entry->Label, TEXT_ALIGN_TOPCENTER);
+      menuDrawFittedText(&window, x + iconSize * 0.5f, y, iconSize - 2,
+        SKILLS_COOLDOWN_HUD_LABEL_SCALE, entry->LabelColor, entry->Label, TEXT_ALIGN_TOPCENTER);
+    }
+    y += labelHeight;
     u32 color = colorLerp(0, entry->Color, entry->Cooldown > 0 ? 0.5f : 1.0f);
     windowDrawSprite(&window, TEXT_ALIGN_TOPLEFT, x + 1, y + 1, iconSize, iconSize,
       entry->IconTexId, 0x20000000, TEXT_ALIGN_TOPLEFT);
@@ -190,7 +245,7 @@ void skillsDrawCooldowns(void)
       float progress = entry->Cooldown > 0 ? entry->Cooldown : entry->Progress;
       u32 barColor = entry->BarColor;
       if (!barColor)
-        barColor = entry->Active ? SKILLS_COOLDOWN_HUD_ACTIVE_COLOR : SKILLS_COOLDOWN_HUD_BAR_COLOR;
+        barColor = entry->Active ? SKILLS_COOLDOWN_HUD_ACTIVE_COLOR : SKILLS_COOLDOWN_HUD_WAITING_COLOR;
       windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, x, y + iconSize, iconSize, barHeight,
         RAIDS_MENU_TRACK_COLOR, TEXT_ALIGN_TOPLEFT);
       windowDrawBox(&window, TEXT_ALIGN_TOPLEFT, x, y + iconSize, ceilf(iconSize * progress), barHeight,

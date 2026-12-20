@@ -25,6 +25,7 @@
 #include "classes/powerups.h"
 #include "bank/bank.h"
 #include "game.h"
+#include "mobys/skillfield.h"
 #include "utils.h"
 
 //--------------------------------------------------------------------------
@@ -81,7 +82,7 @@ void skillsFinalizePlayerDamage(struct RaidsPlayerDamageContext* context)
   if (!player->InVehicle && !player->Ground.onGood)
     damageFactor += skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_AIR_SUPERIORITY) - 1;
 
-  context->Damage *= damageFactor;
+  context->Damage *= damageFactor * skillfieldGetDamageFactor(player);
 }
 
 //--------------------------------------------------------------------------

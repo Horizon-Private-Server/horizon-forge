@@ -40,6 +40,30 @@
 #define SKILLFIELD_HILL_HEIGHT (1.5)
 #define SKILLFIELD_HILL_COLOR_ALL (0x00E0E080)
 #define SKILLFIELD_ICON_SIZE (0.5f)
+#define SKILLFIELD_DAMAGE_ENTRY_MS (TIME_SECOND / 2)
+#define SKILLFIELD_DAMAGE_PULSE_MS (TIME_SECOND)
+#define SKILLFIELD_DAMAGE_MAX_MS (3 * TIME_SECOND)
+
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+struct SkillFieldDamageBoost
+{
+  Player* Player;
+  float Bonus;
+  float PendingBonus;
+  int RemainingMs;
+  int LastPulseTime;
+  int PendingPulseTime;
+  u8 PendingPulsed;
+  u8 HasPulsed;
+};
+
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+struct SkillFieldDamageBoost skillfieldDamageBoosts[GAME_MAX_PLAYERS];
+int skillfieldDamageLastTickTime;
 
 //--------------------------------------------------------------------------
 // field effects
@@ -60,12 +84,79 @@ int skillfieldArgsAreValid(struct SkillFieldSpawnArgs* args)
     return 0;
   if ((args->Type & SKILLFIELD_TYPE_SHIELD) && !(args->ShieldFraction > 0 && args->ShieldFraction <= FLT_MAX))
     return 0;
+  if ((args->Type & SKILLFIELD_TYPE_DAMAGE) && !(args->DamageBonus > 0 && args->DamageBonus <= FLT_MAX))
+    return 0;
 
   if (args->CasterPlayerId >= GAME_MAX_PLAYERS) return 0;
   if (args->CasterClassType >= BANK_MAX_CLASSES) return 0;
   if (!(args->Radius > 0 && args->Radius <= FLT_MAX)) return 0;
   if (args->DurationMs <= 0 || args->PulseIntervalMs <= 0) return 0;
   return args->PulseIntervalMs <= args->DurationMs;
+}
+
+//--------------------------------------------------------------------------
+int skillfieldDamagePlayerIsReady(Player* player)
+{
+  if (!MapConfig.State || !playerIsValid(player)) return 0;
+  if (!playerIsConnected(player)) return 0;
+  if (player->PlayerId < 0 || player->PlayerId >= GAME_MAX_PLAYERS) return 0;
+  return !playerIsDead(player) && player->Health > 0;
+}
+
+//--------------------------------------------------------------------------
+void skillfieldUpdateDamageBoosts(Moby* moby, int pulse)
+{
+  struct SkillFieldPVar* pvars = (struct SkillFieldPVar*)moby->PVar;
+  struct SkillFieldSpawnArgs* config = &pvars->Config;
+  if (!(config->Type & SKILLFIELD_TYPE_DAMAGE)) return;
+
+  int pulsed = pulse > 0 && pulse > pvars->LastPulse;
+  int pulseTime = (int)((u32)config->StartTime + (u32)pulse * config->PulseIntervalMs);
+  Player** players = playerGetAll();
+  float radiusSquared = config->Radius * config->Radius;
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    Player* player = players[i];
+    if (!skillfieldDamagePlayerIsReady(player)) continue;
+    if (!(vector_sqrdistance(player->PlayerPosition, moby->Position) <= radiusSquared)) continue;
+
+    struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[player->PlayerId];
+    if (boost->Player != player) {
+      memset(boost, 0, sizeof(*boost));
+      boost->Player = player;
+    }
+
+    // merge overlaps now; only skillfieldTick publishes the completed pass
+    if (config->DamageBonus < boost->PendingBonus) continue;
+    if (config->DamageBonus > boost->PendingBonus) {
+      boost->PendingBonus = config->DamageBonus;
+      boost->PendingPulsed = 0;
+    }
+    if (pulsed) {
+      if (!boost->PendingPulsed || (int)((u32)pulseTime - (u32)boost->PendingPulseTime) > 0)
+        boost->PendingPulseTime = pulseTime;
+      boost->PendingPulsed = 1;
+    }
+  }
+}
+
+//--------------------------------------------------------------------------
+float skillfieldGetDamageFactor(Player* player)
+{
+  if (!skillfieldDamagePlayerIsReady(player)) return 1;
+
+  struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[player->PlayerId];
+  return boost->Player == player ? 1.0f + boost->Bonus : 1.0f;
+}
+
+//--------------------------------------------------------------------------
+float skillfieldGetDamageBoostProgress(Player* player)
+{
+  if (!skillfieldDamagePlayerIsReady(player)) return 0;
+
+  struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[player->PlayerId];
+  if (boost->Player != player || boost->Bonus <= 0) return 0;
+  return clamp(boost->RemainingMs / (float)SKILLFIELD_DAMAGE_MAX_MS, 0, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -116,6 +207,8 @@ u32 skillfieldGetHillColor(Moby* moby, int age)
     color = SKILLFIELD_HILL_COLOR_ALL;
   if (config->Type & SKILLFIELD_TYPE_SHIELD)
     color = supportType ? colorLerp(color, SKILLFIELD_SHIELD_COLOR, 0.5f) : SKILLFIELD_SHIELD_COLOR;
+  if (config->Type & SKILLFIELD_TYPE_DAMAGE)
+    color = (config->Type & ~SKILLFIELD_TYPE_DAMAGE) ? colorLerp(color, SKILLFIELD_DAMAGE_COLOR, 0.5f) : SKILLFIELD_DAMAGE_COLOR;
 
   // restart opacity on each pulse; shorten the last fade to end at expiration
   int pulseAge = age % config->PulseIntervalMs;
@@ -199,6 +292,7 @@ void skillfieldUpdateIcons(struct SkillFieldPVar* pvars, int age)
     { SKILLFIELD_TYPE_HEALING, SKILLFIELD_HEALING_ICON_TEX_ID, 0x80000000 | SKILLFIELD_HEALING_COLOR },
     { SKILLFIELD_TYPE_AMMO, SKILLFIELD_AMMO_ICON_TEX_ID, 0x80000000 | SKILLFIELD_AMMO_COLOR },
     { SKILLFIELD_TYPE_SHIELD, skillsShieldFieldIconTexId, 0x80808080 },
+    { SKILLFIELD_TYPE_DAMAGE, skillsDamageFieldIconTexId, 0x80808080 },
   };
 
   int i;
@@ -265,8 +359,10 @@ void skillfieldUpdate(Moby* moby)
   }
   if (age < 0) return;
 
-  gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef*)&skillfieldPostDraw, moby);
   int pulse = age / config->PulseIntervalMs;
+  // the spawn pulse restores resources immediately; damage carryover starts with the entry grace
+  skillfieldUpdateDamageBoosts(moby, pulse);
+  gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef*)&skillfieldPostDraw, moby);
   if (pulse <= pvars->LastPulse) return;
 
   // skip missed pulses instead of applying a burst after a late update
@@ -354,8 +450,60 @@ int skillfieldCreate(struct SkillFieldSpawnArgs* args)
 //--------------------------------------------------------------------------
 
 //--------------------------------------------------------------------------
+void skillfieldTick(void)
+{
+  int now = gameGetTime();
+  u32 elapsed = (u32)now - (u32)skillfieldDamageLastTickTime;
+  skillfieldDamageLastTickTime = now;
+  Player** players = playerGetAll();
+  int i;
+  for (i = 0; i < GAME_MAX_PLAYERS; ++i) {
+    struct SkillFieldDamageBoost* boost = &skillfieldDamageBoosts[i];
+    Player* player = players[i];
+    if (!skillfieldDamagePlayerIsReady(player) || boost->Player != player || player->PlayerId != i) {
+      memset(boost, 0, sizeof(*boost));
+      continue;
+    }
+
+    // weaker fields do not pause or extend a stronger stored boost
+    if (boost->PendingBonus < boost->Bonus) {
+      boost->RemainingMs = elapsed >= (u32)boost->RemainingMs ? 0 : boost->RemainingMs - (int)elapsed;
+      if (!boost->RemainingMs)
+        boost->Bonus = 0;
+    }
+
+    // a new strength starts fresh rather than inheriting the previous boost's duration
+    if (boost->PendingBonus > boost->Bonus) {
+      boost->Bonus = boost->PendingBonus;
+      boost->RemainingMs = SKILLFIELD_DAMAGE_ENTRY_MS;
+      boost->HasPulsed = 0;
+    }
+
+    if (boost->PendingBonus > 0 && boost->PendingBonus == boost->Bonus) {
+      if (boost->RemainingMs < SKILLFIELD_DAMAGE_ENTRY_MS)
+        boost->RemainingMs = SKILLFIELD_DAMAGE_ENTRY_MS;
+
+      // use scheduled times to count regular pulses despite frame jitter, without multiplying overlaps
+      int pulseElapsed = (int)((u32)boost->PendingPulseTime - (u32)boost->LastPulseTime);
+      if (boost->PendingPulsed && (!boost->HasPulsed || pulseElapsed >= SKILLFIELD_DAMAGE_PULSE_MS)) {
+        boost->RemainingMs += SKILLFIELD_DAMAGE_PULSE_MS;
+        if (boost->RemainingMs > SKILLFIELD_DAMAGE_MAX_MS)
+          boost->RemainingMs = SKILLFIELD_DAMAGE_MAX_MS;
+        boost->LastPulseTime = boost->PendingPulseTime;
+        boost->HasPulsed = 1;
+      }
+    }
+
+    boost->PendingBonus = 0;
+    boost->PendingPulsed = 0;
+  }
+}
+
+//--------------------------------------------------------------------------
 void skillfieldInit(void)
 {
+  memset(skillfieldDamageBoosts, 0, sizeof(skillfieldDamageBoosts));
+  skillfieldDamageLastTickTime = gameGetTime();
   Moby* temp = mobySpawn(SKILLFIELD_OCLASS, 0);
   if (!temp) return;
 
