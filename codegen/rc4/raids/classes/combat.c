@@ -66,6 +66,11 @@ void skillsFinalizePlayerDamage(struct RaidsPlayerDamageContext* context)
   if (!skillsPlayerIsReady(player)) return;
   float damageFactor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_DAMAGE);
 
+  // reuse the short-freeze flag so existing hit handlers refresh the slowdown and movement step
+  if (context->DamageSource == MOB_DAMAGE_SOURCE_HOLOSHIELD
+      && skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN) > 0)
+    context->DamageFlags |= RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
+
   if (context->Target) {
     float distance = sqrtf(vector_sqrdistance(player->PlayerPosition, context->Target->Position));
     if (distance >= 0 && distance <= FLT_MAX) {

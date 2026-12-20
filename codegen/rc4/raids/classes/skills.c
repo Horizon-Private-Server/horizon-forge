@@ -158,6 +158,7 @@ float skillsGetBonus(enum RaidsClassSkillId skillId, int skillPoints, float mult
       return minf(100.0f, 25.0f * skillPoints * multiplier);
     case RAIDS_CLASS_SKILL_VISIBOMB:
     case RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR:
+    case RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN:
       return 1.0f;
     case RAIDS_CLASS_SKILL_ENERGY_SHIELD:
     case RAIDS_CLASS_SKILL_FIELD_RADIUS:
@@ -185,7 +186,8 @@ int skillsIsValid(enum RaidsClassSkillId skillId)
 int skillsIsUnlock(enum RaidsClassSkillId skillId)
 {
   return skillId == RAIDS_CLASS_SKILL_VISIBOMB
-    || skillId == RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR;
+    || skillId == RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR
+    || skillId == RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN;
 }
 
 //--------------------------------------------------------------------------
@@ -313,6 +315,7 @@ void skillsFormatRank(enum RaidsClassSkillId skillId, int skillPoints, float mul
       break;
     case RAIDS_CLASS_SKILL_VISIBOMB:
     case RAIDS_CLASS_SKILL_GOLD_BOLT_INDICATOR:
+    case RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN:
       snprintf(buf, bufSize, "%s", skillPoints > 0 ? "Unlocked" : "Not learned");
       break;
     case RAIDS_CLASS_SKILL_BLAST_REACH:
@@ -389,6 +392,7 @@ char* skillsGetName(enum RaidsClassSkillId skillId)
     case RAIDS_CLASS_SKILL_SHIELD_FIELD: return "Shield Recharge Field";
     case RAIDS_CLASS_SKILL_DAMAGE_FIELD: return "Damage Field";
     case RAIDS_CLASS_SKILL_HACKING_FIELD: return "Hacking Field";
+    case RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN: return "Holoshield Slowdown";
     case RAIDS_CLASS_SKILL_FIELD_RADIUS: return "Field Radius";
     case RAIDS_CLASS_SKILL_FIELD_RECHARGE: return "Field Recharge";
     case RAIDS_CLASS_SKILL_FIELD_DURATION: return "Field Duration";
@@ -447,6 +451,7 @@ char* skillsGetDescription(enum RaidsClassSkillId skillId)
     case RAIDS_CLASS_SKILL_SHIELD_FIELD: return "Hyperstrike creates a field restoring a percentage of nearby players' maximum shield per pulse, even during the recharge delay. Learned cells stack.";
     case RAIDS_CLASS_SKILL_DAMAGE_FIELD: return "Hyperstrike creates a damage-boosting field for you and teammates. Enter for 0.5s of carryover; each pulse adds 1s, up to 3s. Time pauses in matching fields. Stronger fields replace your boost and restart stored time.";
     case RAIDS_CLASS_SKILL_HACKING_FIELD: return "Hyperstrike creates a field that speeds up orb hacking and boltcranks for you and teammates. The bonus lasts 1s after leaving. Overlapping fields use the strongest bonus.";
+    case RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN: return "Your Holoshields slow enemies passing through. One-time unlock.";
     case RAIDS_CLASS_SKILL_FIELD_RADIUS: return "Increase healing, ammo, shield, damage and hacking field radius.";
     case RAIDS_CLASS_SKILL_FIELD_RECHARGE: return "Shorten healing, ammo, shield, damage and hacking field cooldowns, to a minimum of 1 second.";
     case RAIDS_CLASS_SKILL_FIELD_DURATION: return "Extend healing, ammo, shield, damage and hacking field duration.";

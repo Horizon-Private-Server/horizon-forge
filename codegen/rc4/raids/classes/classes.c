@@ -118,6 +118,7 @@ static const struct ClassSkillProfile classSkillProfiles[RAIDS_CLASS_SKILL_COUNT
   [RAIDS_CLASS_SKILL_DAMAGE_FIELD] = CLASS_PROFILE(1, 2, 3, 4, 9, 4),
   [RAIDS_CLASS_SKILL_HACKING_SPEED] = CLASS_PROFILE_STANDARD(1, 2, 3),
   [RAIDS_CLASS_SKILL_HACKING_FIELD] = CLASS_PROFILE_STANDARD(1, 2, 3),
+  [RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN] = CLASS_PROFILE(1, 1, 1, 0, 0, 4),
 };
 
 // smaller damage increments allow more supporting purchases within sharpshooter's 6.25x budget
@@ -1150,6 +1151,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         // southwest damage fields add +50% team damage in tier 2 and +75% per cell in tier 3
         // shields: three capacity and one recharge cell southeast, with one capacity option by fusion and mines
         // right and southeast hacking fields: one cell per tier, adding +10%/+20%/+30% hacking speed
+        // holoshield slowdown unlocks once in tier 2, retaining the fixed short-freeze effect
 
         // row -7
         [CLASS_DEF_IDX(-6, -7)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_JACKPOT },
@@ -1288,7 +1290,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(-1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE },
         [CLASS_DEF_IDX(0, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
         [CLASS_DEF_IDX(1, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
-        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
+        [CLASS_DEF_IDX(3, 2)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
         [CLASS_DEF_IDX(4, 2)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
         [CLASS_DEF_IDX(5, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HACKING_FIELD },
         [CLASS_DEF_IDX(6, 2)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_MAX_RARITY },
@@ -1315,7 +1317,7 @@ RaidsClassDef_t* classesGetResolvedDefinitions(void)
         [CLASS_DEF_IDX(-2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_IMPACT },
         [CLASS_DEF_IDX(-1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
         [CLASS_DEF_IDX(0, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
-        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_NANOLEECH },
+        [CLASS_DEF_IDX(1, 4)] = { .SkillId = RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN },
         [CLASS_DEF_IDX(2, 4)] = { .SkillId = RAIDS_CLASS_SKILL_MAX_HEALTH },
         [CLASS_DEF_IDX(3, 4)] = { .SkillId = RAIDS_CLASS_SKILL_DAMAGE_IMMUNITY },
         [CLASS_DEF_IDX(5, 4)] = { .SkillId = RAIDS_CLASS_SKILL_ALPHA_AMMO },
