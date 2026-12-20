@@ -40,6 +40,10 @@
 #define SKILLFIELD_HILL_HEIGHT (1.5)
 #define SKILLFIELD_HILL_COLOR_ALL (0x00E0E080)
 #define SKILLFIELD_ICON_SIZE (0.5f)
+#define SKILLFIELD_LIFETIME_BAR_HEIGHT (0.06f)
+#define SKILLFIELD_LIFETIME_BAR_GAP (0.08f)
+#define SKILLFIELD_LIFETIME_BAR_COLOR (0x804080FF)
+#define SKILLFIELD_LIFETIME_BAR_BACKGROUND (0x60000000)
 #define SKILLFIELD_DAMAGE_ENTRY_MS (TIME_SECOND / 2)
 #define SKILLFIELD_DAMAGE_PULSE_MS (TIME_SECOND)
 #define SKILLFIELD_DAMAGE_MAX_MS (3 * TIME_SECOND)
@@ -278,11 +282,14 @@ void skillfieldDrawHillRing(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void skillfieldUpdateIcons(struct SkillFieldPVar* pvars, int age)
+void skillfieldUpdateVisuals(struct SkillFieldPVar* pvars, int age)
 {
+  pvars->LifetimeProgress = 0;
   pvars->IconCount = 0;
   memset(pvars->Icons, 0, sizeof(pvars->Icons));
   if (!pvars->Initialized || pvars->Expired || age < 0 || age >= pvars->Config.DurationMs) return;
+
+  pvars->LifetimeProgress = 1 - age / (float)pvars->Config.DurationMs;
 
   const struct {
     int Type;
@@ -311,6 +318,9 @@ void skillfieldPostDraw(Moby* moby)
   struct SkillFieldPVar* pvars = (struct SkillFieldPVar*)moby->PVar;
   if (!pvars || !pvars->Initialized || pvars->Expired || mobyIsDestroyed(moby)) return;
 
+  int age = (int)((u32)gameGetTime() - (u32)pvars->Config.StartTime);
+  if (age < 0 || age >= pvars->Config.DurationMs) return;
+
   skillfieldDrawHillRing(moby);
 
   int iconCount = pvars->IconCount;
@@ -321,18 +331,28 @@ void skillfieldPostDraw(Moby* moby)
   vector_copy(position, moby->Position);
   position[2] += 0.5f;
 
+  // dzo renders its own icons and bar from the rendering prefix
+  gfxHelperSetDrawTarget(COMMON_DRAW_TARGET_NATIVE);
   int i;
   for (i = 0; i < iconCount; ++i) {
     struct SkillFieldIcon* icon = &pvars->Icons[i];
     float offset = (i - (iconCount - 1) * 0.5f) * SKILLFIELD_ICON_SIZE;
 
-    // dzo renders its own field moby; draw these billboards only on ps2
-    gfxHelperSetDrawTarget(COMMON_DRAW_TARGET_NATIVE);
     gfxHelperDrawBillboard_WS(position, offset, 0, SKILLFIELD_ICON_SIZE, SKILLFIELD_ICON_SIZE, 0,
       icon->Color, icon->TexId, COMMON_QUAD_TEXTURE_FRAME, COMMON_QUAD_BLEND_SEMITRANSPARENT,
       COMMON_QUAD_ZWRITE | COMMON_QUAD_CLAMP);
-    gfxHelperResetDrawTarget();
   }
+
+  // one shared lifetime bar beneath the native icon row
+  float width = iconCount * SKILLFIELD_ICON_SIZE;
+  float height = SKILLFIELD_LIFETIME_BAR_HEIGHT;
+  float offsetY = -(SKILLFIELD_ICON_SIZE + height) * 0.5f - SKILLFIELD_LIFETIME_BAR_GAP;
+  float fillWidth = width * pvars->LifetimeProgress;
+  gfxHelperDrawBillboard_WS(position, 0, offsetY, width, height, 0,
+    SKILLFIELD_LIFETIME_BAR_BACKGROUND, -1, COMMON_QUAD_TEXTURE_FX, COMMON_QUAD_BLEND_SEMITRANSPARENT, 0);
+  gfxHelperDrawBillboard_WS(position, (fillWidth - width) * 0.5f, offsetY, fillWidth, height, 0,
+    SKILLFIELD_LIFETIME_BAR_COLOR, -1, COMMON_QUAD_TEXTURE_FX, COMMON_QUAD_BLEND_SEMITRANSPARENT, 0);
+  gfxHelperResetDrawTarget();
 }
 
 //--------------------------------------------------------------------------
@@ -347,11 +367,11 @@ void skillfieldUpdate(Moby* moby)
 
   struct SkillFieldSpawnArgs* config = &pvars->Config;
   int age = (int)((u32)gameGetTime() - (u32)config->StartTime);
-  // publish fade and icons for dzo even without a ps2 draw callback
+  // publish rendering state for dzo even without a ps2 draw callback
   pvars->HillColor = skillfieldGetHillColor(moby, age);
   if (age >= config->DurationMs)
     pvars->Expired = 1;
-  skillfieldUpdateIcons(pvars, age);
+  skillfieldUpdateVisuals(pvars, age);
 
   if (pvars->Expired) {
     guberMobyDestroy(moby);
@@ -395,7 +415,7 @@ int skillfieldHandleEvent_Spawn(Moby* moby, GuberEvent* event)
   pvars->Initialized = 1;
   pvars->LastPulse = -1;
   pvars->CreatorClientId = event->NetEvent.OriginClientIdx;
-  skillfieldUpdateIcons(pvars, (int)((u32)gameGetTime() - (u32)args.StartTime));
+  skillfieldUpdateVisuals(pvars, (int)((u32)gameGetTime() - (u32)args.StartTime));
   memcpy(moby->Position, args.Position, sizeof(args.Position));
   moby->PUpdate = &skillfieldUpdate;
   moby->ModeBits = MOBY_MODE_BIT_HIDDEN | MOBY_MODE_BIT_NO_POST_UPDATE;

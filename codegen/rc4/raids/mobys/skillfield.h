@@ -22,7 +22,7 @@
 //--------------------------------------------------------------------------
 #define SKILLFIELD_OCLASS (0x4013)
 #define SKILLFIELD_MAX_ICONS (8)
-#define SKILLFIELD_DZO_PREFIX_SIZE (0x50)
+#define SKILLFIELD_DZO_PREFIX_SIZE (0x54)
 #define SKILLFIELD_HEALING_COLOR (0x0000E080)
 #define SKILLFIELD_AMMO_COLOR (0x0000FFFF)
 #define SKILLFIELD_SHIELD_COLOR (0x00FFD060)
@@ -83,6 +83,7 @@ struct SkillFieldPVar
   struct SkillFieldIcon Icons[SKILLFIELD_MAX_ICONS];
   u8 Initialized;
   u8 Expired;
+  float LifetimeProgress; // remaining field lifetime, from 1 to 0
 
   int LastPulse;
   int CreatorClientId;
@@ -102,9 +103,10 @@ typedef char SkillFieldIconCountOffsetCheck[offsetof(struct SkillFieldPVar, Icon
 typedef char SkillFieldIconsOffsetCheck[offsetof(struct SkillFieldPVar, Icons) == 0x0C ? 1 : -1];
 typedef char SkillFieldInitializedOffsetCheck[offsetof(struct SkillFieldPVar, Initialized) == 0x4C ? 1 : -1];
 typedef char SkillFieldExpiredOffsetCheck[offsetof(struct SkillFieldPVar, Expired) == 0x4D ? 1 : -1];
+typedef char SkillFieldLifetimeProgressOffsetCheck[offsetof(struct SkillFieldPVar, LifetimeProgress) == 0x50 ? 1 : -1];
 typedef char SkillFieldDzoPrefixSizeCheck[offsetof(struct SkillFieldPVar, LastPulse) == SKILLFIELD_DZO_PREFIX_SIZE ? 1 : -1];
-typedef char SkillFieldConfigOffsetCheck[offsetof(struct SkillFieldPVar, Config) == 0x58 ? 1 : -1];
-typedef char SkillFieldPVarSizeCheck[sizeof(struct SkillFieldPVar) == 0x88 ? 1 : -1];
+typedef char SkillFieldConfigOffsetCheck[offsetof(struct SkillFieldPVar, Config) == 0x5C ? 1 : -1];
+typedef char SkillFieldPVarSizeCheck[sizeof(struct SkillFieldPVar) == 0x8C ? 1 : -1];
 
 //--------------------------------------------------------------------------
 // function declarations
