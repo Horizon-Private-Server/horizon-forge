@@ -508,6 +508,7 @@ def render_class(definition, data):
           <h4>Node colors &mdash; from the hub menu</h4><ul class="legend">{legend}</ul>
           <div class="cell-details" aria-live="polite"><h4>Inspect a cell</h4><p>Hover, focus, or select a diamond for its full bonus and multiplier.</p></div>
           <h4>How to read the grid</h4><p>Each diamond costs one point. Repeated skills add their own strengths. Only cardinal neighbors connect to START.</p>
+          <p>In the hub, Cross learns a tile or refunds its point. Disconnected learned tiles stay invested and appear red; reconnect a learned path to START to restore their effects.</p>
           <p>Square backgrounds identify tiers: blue 1, purple 2, red 3. Gray squares are unused. Dim diamonds are tier-locked at the preview level. Tier access still requires a learned neighboring cell.</p>
           <p>The view includes the occupied footprint and one empty border within the {data['grid_size']}&times;{data['grid_size']} grid. Values use the actual distance profiles and rarity-route adjustment.</p>
         </aside></div></article>'''

@@ -775,23 +775,36 @@ int bankClassIsUnlocked(RaidsPlayerClassProgress_t* playerClass)
 }
 
 //--------------------------------------------------------------------------
-int bankSpendClassSkillPoint(int cellIndex)
+int bankSetClassSkillPurchased(int cellIndex, int purchased)
 {
   if (!bankHasAccount || !bankHasEquippedClassProgress) return 0;
   if (bankHasPendingEquippedClassProgressRequest()) return 0;
   if (shouldCloseHubMenu()) return 0;
   if (bankLocalBank.Account.EquippedClass != bankLocalBank.EquippedClassProgress.ClassType) return 0;
-  if (bankGetClassSkillPoints(&bankLocalBank.EquippedClassProgress) <= 0) return 0;
+  if (cellIndex < 0 || cellIndex >= BANK_MAX_CLASS_SKILLS) return 0;
+
   const RaidsClassDef_t* def = classesGetDefinition(bankLocalBank.EquippedClassProgress.ClassType);
   void* connection = netGetLobbyServerConnection();
   if (!def || !connection) return 0;
-  if (bankClassIsUnlocked(&bankLocalBank.EquippedClassProgress) != 1) return 0;
-  if (classesGridIsPurchased(bankLocalBank.EquippedClassProgress.PurchasedCellsMask, cellIndex)) return 0;
-  if (!bankClassSkillIsUnlocked(&bankLocalBank.EquippedClassProgress, cellIndex)) return 0;
+  if (!def->Skills[cellIndex].SkillId) return 0;
+  
+  purchased = purchased != 0;
+  if (classesGridIsPurchased(bankLocalBank.EquippedClassProgress.PurchasedCellsMask, cellIndex) == purchased) return 0;
+  if (purchased) {
+    if (bankClassIsUnlocked(&bankLocalBank.EquippedClassProgress) != 1) return 0;
+    if (bankGetClassSkillPoints(&bankLocalBank.EquippedClassProgress) <= 0) return 0;
+    if (!bankClassSkillIsUnlocked(&bankLocalBank.EquippedClassProgress, cellIndex)) return 0;
+  }
 
-  struct RaidsClassSkillRequest msg = { .ClassType = def->ClassType, .CellIndex = cellIndex };
+  struct RaidsClassSkillRequest msg = { .ClassType = def->ClassType, .CellIndex = cellIndex, .Purchased = purchased };
   netSendCustomAppMessage(NET_DELIVERY_CRITICAL | NET_ORDER_CRITICAL, connection, NET_LOBBY_CLIENT_INDEX, CUSTOM_MSG_ID_RAIDS_SPEND_CLASS_SKILL_POINT_REQUEST, sizeof(msg), &msg);
   return 1;
+}
+
+//--------------------------------------------------------------------------
+int bankSpendClassSkillPoint(int cellIndex)
+{
+  return bankSetClassSkillPurchased(cellIndex, 1);
 }
 
 //--------------------------------------------------------------------------
