@@ -50,6 +50,31 @@ void docsPrintString(const char* value)
 }
 
 //--------------------------------------------------------------------------
+void docsPrintWeaponRarities(const RaidsClassDef_t* def)
+{
+  putchar('[');
+  int slot, cell;
+  for (slot = 0; slot < COUNT_OF(def->WeaponMaxRarities); ++slot) {
+    enum RaidsClassSkillId skillId = skillsGetWeaponRaritySkillId(slot);
+    int starting = def->WeaponMaxRarities[slot];
+    int maximum = starting;
+    for (cell = 0; cell < RAIDS_MAX_CLASS_SKILLS; ++cell) {
+      if (def->Skills[cell].SkillId == skillId) ++maximum;
+    }
+    if (maximum > RAIDS_ITEM_RARITY_MYTHIC) maximum = RAIDS_ITEM_RARITY_MYTHIC;
+
+    char name[64];
+    snprintf(name, sizeof(name), "%s", skillsGetName(skillId));
+    char* suffix = strstr(name, " Max Rarity");
+    if (suffix) *suffix = 0;
+    if (slot) putchar(',');
+    printf("{\"name\":"); docsPrintString(name);
+    printf(",\"starting\":%d,\"maximum\":%d}", starting, maximum);
+  }
+  putchar(']');
+}
+
+//--------------------------------------------------------------------------
 int main(void)
 {
   classesInit();
@@ -73,7 +98,9 @@ int main(void)
       if (j) putchar(',');
       printf("%d", def->WeaponMaxRarities[j]);
     }
-    printf("],\"titles\":[");
+    printf("],\"weapons\":");
+    docsPrintWeaponRarities(def);
+    printf(",\"titles\":[");
     for (j = 0; j < RAIDS_CLASS_DISPLAY_TIERS; ++j) {
       if (j) putchar(',');
       docsPrintString(classDisplayNames[i][j]);
@@ -105,13 +132,17 @@ int main(void)
   for (i = 1; i < RAIDS_CLASS_SKILL_COUNT; ++i) {
     if (i > 1) putchar(',');
     const struct ClassSkillProfile* profile = &classSkillProfiles[i];
-    if (!profile->Multipliers[0] || !profile->Multipliers[1] || !profile->Multipliers[2]) return 2;
+    int strength;
+    for (strength = 0; strength < COUNT_OF(profile->Multipliers); ++strength) {
+      if (!profile->Multipliers[strength]) return 2;
+    }
     skillsFormatRank(i, 1, 1, value, sizeof(value));
     printf("{\"id\":%d,\"color\":%u,\"name\":", i, classvendorGetSkillColor(i));
     docsPrintString(skillsGetName(i));
     printf(",\"value\":"); docsPrintString(value);
-    printf(",\"profile\":\"%.4gx / %.4gx / %.4gx\",\"description\":",
-      profile->Multipliers[0] * 0.25f, profile->Multipliers[1] * 0.25f, profile->Multipliers[2] * 0.25f);
+    printf(",\"profile\":\"%.4gx / %.4gx / %.4gx / %.4gx\",\"description\":",
+      profile->Multipliers[0] * 0.25f, profile->Multipliers[1] * 0.25f,
+      profile->Multipliers[2] * 0.25f, profile->Multipliers[3] * 0.25f);
     docsPrintString(skillsGetDescription(i));
     putchar('}');
   }
@@ -193,6 +224,11 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 25px 0;
 th, td { text-align: left; padding: 15px; border: 1px solid #596474; vertical-align: top; line-height: 1.5; }
 th { background: #303743; }
 td:first-child { min-width: 190px; font-weight: 700; }
+.weapon-rarities { table-layout: fixed; font-size: 12px; margin: 8px 0; }
+.weapon-rarities th, .weapon-rarities td { padding: 5px 7px; line-height: 1.35; }
+.weapon-rarities th:first-child { width: 44%; }
+.weapon-rarities tbody th { background: transparent; font-weight: 500; }
+.weapon-rarities .rarity-locked { color: #98a3b2; }
 .swatch { width: 12px; height: 12px; margin-right: 10px; }
 body > footer { color: #acb7c6; font-size: 11px; padding-bottom: 16px; }
 @media (max-width: 900px) {
@@ -229,6 +265,8 @@ body > footer { color: #acb7c6; font-size: 11px; padding-bottom: 16px; }
   .planned-page { break-before: page; }
   table { font-size: 10pt; }
   th, td { padding: 4mm; }
+  .weapon-rarities { font-size: 7pt; margin: 2mm 0; }
+  .weapon-rarities th, .weapon-rarities td { padding: 1mm 1.5mm; }
 }
 '''
 
@@ -488,6 +526,23 @@ def render_grid(definition, data):
             + "".join(nodes + axes) + '</svg>')
 
 
+def render_weapon_rarities(definition):
+    names = ("Common", "Uncommon", "Rare", "Legendary", "Mythic")
+    rows = []
+    for weapon in definition["weapons"]:
+        if weapon["maximum"] < 0:
+            continue
+        values = []
+        for key in ("starting", "maximum"):
+            rarity = weapon[key]
+            label = "Locked" if rarity < 0 else names[rarity]
+            values.append(f'<td class="{"rarity-locked" if rarity < 0 else ""}">{label}</td>')
+        rows.append(f'<tr><th scope="row">{esc(weapon["name"])}</th>{"".join(values)}</tr>')
+    return (f'<table class="weapon-rarities" aria-label="{esc(definition["name"])} weapon rarity caps">'
+            '<thead><tr><th scope="col">Weapon</th><th scope="col">Starting</th><th scope="col">Maximum</th></tr></thead>'
+            '<tbody>' + "".join(rows) + '</tbody></table>')
+
+
 def render_class(definition, data):
     counts = [sum(cell["required"] == level for cell in definition["cells"]) for level in data["tier_levels"]]
     progression = " &rsaquo; ".join(map(esc, definition["titles"]))
@@ -504,13 +559,16 @@ def render_class(definition, data):
       <div class="class-layout"><div class="grid-wrap">{render_grid(definition, data)}
         <p class="coordinate">From center: (0, 0) &middot; X right, Y down</p></div>
         <aside><h3>Tree details</h3><h4>Class progression</h4><p>{progression}</p>
+          <h4>Weapon rarity caps</h4>{render_weapon_rarities(definition)}
+          <p>Starting caps apply before rarity upgrades. Maximum includes all rarity cells for that weapon; weapon paths share 30 points.</p>
           <h4>Tier access / cell counts</h4><ul class="tiers">{tiers}</ul>
           <h4>Node colors &mdash; from the hub menu</h4><ul class="legend">{legend}</ul>
           <div class="cell-details" aria-live="polite"><h4>Inspect a cell</h4><p>Hover, focus, or select a diamond for its full bonus and multiplier.</p></div>
           <h4>How to read the grid</h4><p>Each diamond costs one point. Repeated skills add their own strengths. Only cardinal neighbors connect to START.</p>
           <p>In the hub, Cross learns a tile or refunds its point. Disconnected learned tiles stay invested and appear red; reconnect a learned path to START to restore their effects.</p>
           <p>Square backgrounds identify tiers: blue 1, purple 2, red 3. Gray squares are unused. Dim diamonds are tier-locked at the preview level. Tier access still requires a learned neighboring cell.</p>
-          <p>The view includes the occupied footprint and one empty border within the {data['grid_size']}&times;{data['grid_size']} grid. Values use the actual distance profiles and rarity-route adjustment.</p>
+          <p>The four outermost cells at (&plusmn;6, &plusmn;7) use each skill profile's fourth, corner multiplier and open with tier 3 at class level 21. Other cells use the distance profiles and rarity-route adjustment.</p>
+          <p>The view includes the occupied footprint and one empty border within the {data['grid_size']}&times;{data['grid_size']} grid.</p>
         </aside></div></article>'''
 
 

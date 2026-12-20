@@ -50,7 +50,7 @@ float skillsGetFactor(enum RaidsClassSkillId skillId, int skillPoints, float mul
     case RAIDS_CLASS_SKILL_DAMAGE:
       return 1.0f + 0.25f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_MOVEMENT_SPEED:
-      return 1.0f + 0.20f * skillPoints * multiplier;
+      return 1.0f + 0.10f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_HACKING_SPEED:
       return 1.0f + 0.10f * skillPoints * multiplier;
     case RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE:
@@ -406,7 +406,7 @@ char* skillsGetDescription(enum RaidsClassSkillId skillId)
   switch (skillId)
   {
     case RAIDS_CLASS_SKILL_DAMAGE: return "Increase damage.";
-    case RAIDS_CLASS_SKILL_MOVEMENT_SPEED: return "Increase movement speed.";
+    case RAIDS_CLASS_SKILL_MOVEMENT_SPEED: return "Increase movement speed by 10% per strength. Learned cells stack.";
     case RAIDS_CLASS_SKILL_HACKING_SPEED: return "Hack security orbs and capture boltcranks faster.";
     case RAIDS_CLASS_SKILL_CLOSE_RANGE_DAMAGE: return "Increase damage against nearby mobs.";
     case RAIDS_CLASS_SKILL_LONG_RANGE_DAMAGE: return "Increase damage against distant mobs.";

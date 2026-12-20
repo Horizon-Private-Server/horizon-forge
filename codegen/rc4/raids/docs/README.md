@@ -4,6 +4,9 @@ Open `skill-grids.html` directly in a browser. It is standalone, works offline,
 and shows the current five class grids. Hover or focus a cell for its value,
 multiplier and description. Matching skills in that grid receive a bold gold diamond
 border while hovering or focusing a cell. Select a class level to preview tier access.
+Each class lists starting and maximum rarity caps for weapons it can use or
+unlock. Fully locked weapons are omitted. Each maximum includes that weapon's
+rarity upgrades individually; weapon paths share the same 30 points.
 
 For PDF export, use A3 landscape, 100% scale, background graphics enabled, and
 browser headers/footers disabled. Each class occupies one page.
