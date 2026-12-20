@@ -192,6 +192,7 @@ u32 bankGetOmegaModColor(int omegaMod)
     case OMEGA_MOD_SHOCK: return hudGetTeamColor(TEAM_AQUA, 0);
     case RAIDS_WEAPON_MOD_WILL_O_WISP: return hudGetTeamColor(TEAM_RED, 1);
     case RAIDS_WEAPON_MOD_LIGHTFOOT: return hudGetTeamColor(TEAM_WHITE, 0);
+    case RAIDS_WEAPON_MOD_SLAG: return hudGetTeamColor(TEAM_PURPLE, 0);
     default: return 0;
   }
 }

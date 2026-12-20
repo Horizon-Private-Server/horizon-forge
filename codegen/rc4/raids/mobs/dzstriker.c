@@ -127,16 +127,11 @@ void dzstrikerPreUpdate(Moby* moby)
   if (!moby || !moby->PVar)
     return;
     
-  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   DZStrikerMobVars_t* dzstrikerVars = dzstrikerGetExtraVars(moby);
 
-  // decrement path target pos ticker
-  decTimerU8(&pvars->MobVars.MoveVars.PathTicks);
-  decTimerU8(&pvars->MobVars.MoveVars.PathCheckNearAndSeeTargetTicks);
-  decTimerU8(&pvars->MobVars.MoveVars.PathCheckSkipEndTicks);
-  decTimerU8(&pvars->MobVars.MoveVars.PathNewTicks);
-
-  mobPreUpdate(moby);
+  mobDefaultPreUpdate(moby);
+  if (dzstrikerVars->TorsoMoby)
+    dzstrikerVars->TorsoMoby->PrimaryColor = moby->PrimaryColor;
 
   mobTickActionCooldowns(moby, DZSTRIKER_ATTACK_ACTION_COUNT, dzstrikerVars->ActionCooldownTicks, dzstrikerVars->ActionQueuedForTicks);
   if (dzstrikerVars->ShotCooldownTicks) --dzstrikerVars->ShotCooldownTicks;
@@ -171,15 +166,6 @@ void dzstrikerPostUpdate(Moby* moby)
   Moby* torsoMoby = dzstrikerVars->TorsoMoby;
   if (!torsoMoby) return;
   torsoMoby->Scale = moby->Scale;
-
-  // apply omega mod FX to color
-  if (pvars->MobVars.AcidEffectActiveTicks > 0) {
-    torsoMoby->PrimaryColor = moby->PrimaryColor = colorLerp(mobGetSpawnParams(moby)->BaseColor, MOB_POSTFX_ACID_COLOR, MOB_POSTFX_FACTOR);
-  } else if (pvars->MobVars.FreezeEffectActiveTicks > 0) {
-    torsoMoby->PrimaryColor = moby->PrimaryColor = colorLerp(mobGetSpawnParams(moby)->BaseColor, MOB_POSTFX_FREEZE_COLOR, MOB_POSTFX_FACTOR);
-  } else {
-    torsoMoby->PrimaryColor = moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
-  }
   
   // apply draw dist
   torsoMoby->DrawDist = moby->DrawDist;

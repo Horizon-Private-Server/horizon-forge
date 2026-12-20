@@ -124,7 +124,9 @@ void stalkerturretPreUpdate(Moby* moby)
   
   turretVars->TargetCacheThisFrame = 0;
 
-  mobPreUpdate(moby);
+  mobDefaultPreUpdate(moby);
+  if (turretVars->BaseMoby) turretVars->BaseMoby->PrimaryColor = moby->PrimaryColor;
+  if (turretVars->TurretMoby) turretVars->TurretMoby->PrimaryColor = moby->PrimaryColor;
 
   mobTickActionCooldowns(moby, STALKERTURRET_ATTACK_ACTION_COUNT, turretVars->ActionCooldownTicks, turretVars->ActionQueuedForTicks);
   if (turretVars->ShotCooldownTicks) --turretVars->ShotCooldownTicks;
@@ -169,20 +171,6 @@ void stalkerturretPostUpdate(Moby* moby)
     }
   }
   if (turretVars->TurretMoby) turretVars->TurretMoby->DrawDist = moby->DrawDist;
-
-  // apply omega mod FX to color
-  if (pvars->MobVars.AcidEffectActiveTicks > 0) {
-    u32 color = colorLerp(mobGetSpawnParams(moby)->BaseColor, MOB_POSTFX_ACID_COLOR, MOB_POSTFX_FACTOR);
-    if (turretVars->BaseMoby) turretVars->BaseMoby->PrimaryColor = color;
-    if (turretVars->TurretMoby) turretVars->TurretMoby->PrimaryColor = color;
-  } else if (pvars->MobVars.FreezeEffectActiveTicks > 0) {
-    u32 color = colorLerp(mobGetSpawnParams(moby)->BaseColor, MOB_POSTFX_FREEZE_COLOR, MOB_POSTFX_FACTOR);
-    if (turretVars->BaseMoby) turretVars->BaseMoby->PrimaryColor = color;
-    if (turretVars->TurretMoby) turretVars->TurretMoby->PrimaryColor = color;
-  } else {
-    if (turretVars->BaseMoby) turretVars->BaseMoby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
-    if (turretVars->TurretMoby) turretVars->TurretMoby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
-  }
 }
 
 //--------------------------------------------------------------------------

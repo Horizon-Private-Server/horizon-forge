@@ -19,6 +19,7 @@
 
 #define GRAVITY_MAGNITUDE                     (15 * MATH_DT)
 
+#define RAIDS_DAMAGE_FLAG_SLAG                (0x08000000)
 #define RAIDS_DAMAGE_FLAG_SUPER_CRITICAL      (0x10000000)
 #define RAIDS_DAMAGE_FLAG_CRITICAL            (0x20000000)
 #define RAIDS_DAMAGE_FLAG_SHORT_FREEZE        (0x40000000)
@@ -74,7 +75,10 @@
 
 #define MOB_POSTFX_ACID_COLOR                 (0x00008000)
 #define MOB_POSTFX_FREEZE_COLOR               (0x00808000)
-#define MOB_POSTFX_FACTOR                     (0.75)
+#define MOB_POSTFX_SLAG_COLOR                 (0x00800080)
+#define MOB_POSTFX_FACTOR                     (0.9)
+#define MOB_POSTFX_SLAG_NON_SLAG_DMG_MULT     (2.0f)
+#define MOB_POSTFX_SLAG_DMG_MULT              (0.5f)
 #define MOB_POSTFX_ACID_DUR_TICKS             (TPS * 5)
 #define MOB_POSTFX_ACID_FREQ_TICKS            ((int)(TPS * 0.75))
 #define MOB_POSTFX_ACID_DMG_PERC              (0.05)

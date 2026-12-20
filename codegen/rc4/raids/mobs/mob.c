@@ -347,6 +347,10 @@ void mobReactToThorns(Moby* moby, float damage, int byPlayerId)
   if (!guber) return;
   if (!player || !player->SkinMoby) return;
 
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  if (pvars && pvars->MobVars.SlagEffectActiveTicks)
+    damage *= MOB_POSTFX_SLAG_NON_SLAG_DMG_MULT;
+
   // take percentage of damage dealt
   //damage *= ITEM_BLESSING_THORN_DAMAGE_FACTOR;
 
@@ -1937,7 +1941,9 @@ void mobDefaultPreUpdate(Moby *moby)
 	mobPreUpdate(moby);
 
   struct MobSpawnParams* params = mobGetSpawnParams(moby);
-  if (pvars->MobVars.AcidEffectActiveTicks) {
+  if (pvars->MobVars.SlagEffectActiveTicks) {
+    moby->PrimaryColor = colorLerp(params->BaseColor, MOB_POSTFX_SLAG_COLOR, MOB_POSTFX_FACTOR);
+  } else if (pvars->MobVars.AcidEffectActiveTicks) {
     moby->PrimaryColor = colorLerp(params->BaseColor, MOB_POSTFX_ACID_COLOR, MOB_POSTFX_FACTOR);
   } else if (pvars->MobVars.FreezeEffectActiveTicks) {
     moby->PrimaryColor = colorLerp(params->BaseColor, MOB_POSTFX_FREEZE_COLOR, MOB_POSTFX_FACTOR);

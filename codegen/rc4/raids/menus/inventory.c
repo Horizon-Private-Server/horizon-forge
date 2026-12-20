@@ -108,6 +108,7 @@ char* inventoryModNames[] = {
   [RAIDS_WEAPON_MOD_SHOCK] "Shock",
   [RAIDS_WEAPON_MOD_WILL_O_WISP] "Will-O-Wisp",
   [RAIDS_WEAPON_MOD_LIGHTFOOT] "Lightfoot",
+  [RAIDS_WEAPON_MOD_SLAG] = "Slag",
 };
 
 char inventoryAlphaModSpriteIds[] = {
