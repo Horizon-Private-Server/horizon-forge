@@ -227,11 +227,11 @@ MonoBehaviour:
       FourStars: 160
       FiveStars: 385
     Speed:
-      OneStar: 3
-      TwoStars: 3
-      ThreeStars: 3
+      OneStar: 4
+      TwoStars: 4
+      ThreeStars: 4
       FourStars: 4
-      FiveStars: 6
+      FiveStars: 4
     Health:
       OneStar: 15
       TwoStars: 76
@@ -417,11 +417,11 @@ MonoBehaviour:
       FourStars: 64
       FiveStars: 154
     Speed:
-      OneStar: 2
-      TwoStars: 2
-      ThreeStars: 4
-      FourStars: 5
-      FiveStars: 5
+      OneStar: 3
+      TwoStars: 3
+      ThreeStars: 3
+      FourStars: 3
+      FiveStars: 3
     Health:
       OneStar: 5
       TwoStars: 25
@@ -558,11 +558,11 @@ MonoBehaviour:
       FourStars: 112
       FiveStars: 270
     Speed:
-      OneStar: 2
-      TwoStars: 2
-      ThreeStars: 4
-      FourStars: 5
-      FiveStars: 5
+      OneStar: 3
+      TwoStars: 3
+      ThreeStars: 3
+      FourStars: 3
+      FiveStars: 3
     Health:
       OneStar: 5
       TwoStars: 25
@@ -1034,11 +1034,11 @@ MonoBehaviour:
       FourStars: 160
       FiveStars: 385
     Speed:
-      OneStar: 5
-      TwoStars: 5
-      ThreeStars: 6
+      OneStar: 8
+      TwoStars: 8
+      ThreeStars: 8
       FourStars: 8
-      FiveStars: 11
+      FiveStars: 8
     Health:
       OneStar: 100
       TwoStars: 564
@@ -1257,11 +1257,11 @@ MonoBehaviour:
       FourStars: 80
       FiveStars: 193
     Speed:
-      OneStar: 3
-      TwoStars: 3
+      OneStar: 6
+      TwoStars: 6
       ThreeStars: 6
-      FourStars: 7
-      FiveStars: 7
+      FourStars: 6
+      FiveStars: 6
     Health:
       OneStar: 20
       TwoStars: 101
@@ -1432,11 +1432,11 @@ MonoBehaviour:
       FourStars: 160
       FiveStars: 385
     Speed:
-      OneStar: 2
-      TwoStars: 2
+      OneStar: 3
+      TwoStars: 3
       ThreeStars: 3
-      FourStars: 4
-      FiveStars: 7
+      FourStars: 3
+      FiveStars: 3
     Health:
       OneStar: 100
       TwoStars: 564
@@ -1608,11 +1608,11 @@ MonoBehaviour:
       FourStars: 240
       FiveStars: 578
     Speed:
-      OneStar: 1.5
+      OneStar: 2
       TwoStars: 2
-      ThreeStars: 2.5
-      FourStars: 3
-      FiveStars: 3
+      ThreeStars: 2
+      FourStars: 2
+      FiveStars: 2
     Health:
       OneStar: 80
       TwoStars: 405
@@ -1808,10 +1808,10 @@ MonoBehaviour:
       FiveStars: 85
     Speed:
       OneStar: 6
-      TwoStars: 7
-      ThreeStars: 8
-      FourStars: 9
-      FiveStars: 9
+      TwoStars: 6
+      ThreeStars: 6
+      FourStars: 7
+      FiveStars: 8
     Health:
       OneStar: 15
       TwoStars: 56
@@ -2112,9 +2112,9 @@ MonoBehaviour:
     Speed:
       OneStar: 5
       TwoStars: 5
-      ThreeStars: 6
-      FourStars: 10
-      FiveStars: 15
+      ThreeStars: 5
+      FourStars: 5
+      FiveStars: 5
     Health:
       OneStar: 3000
       TwoStars: 16043
