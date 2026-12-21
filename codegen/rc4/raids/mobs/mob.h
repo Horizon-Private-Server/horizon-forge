@@ -8,6 +8,8 @@
 #include <libdl/time.h>
 #include <libdl/player.h>
 #include <libdl/sound.h>
+
+#include "damage.h"
 #include "mobs/zombie.h"
 #include "mobs/stalkerturret.h"
 #include "mobs/executioner.h"
@@ -26,8 +28,6 @@
 #define MOB_ARMOR_THRESHOLD_LOW (0.3)
 #define MOB_ARMOR_THRESHOLD_MID (0.5)
 #define MOB_ARMOR_THRESHOLD_HIGH (0.7)
-#define MOB_DAMAGE_FLAG_SHOCK (0x40)
-#define MOB_DAMAGE_FLAG_BASE (0x00081801)
 
 #define MOB_CORN_PIECES_PER_SECOND (60)
 #define MOB_CORN_MAX_BURST (4)
@@ -64,8 +64,6 @@ enum MobUnreliableMsgId {
 };
 
 struct MobCreateArgs;
-struct MobDamageEventArgs;
-struct MobLocalDamageEventArgs;
 struct MobSpawnEventArgs;
 struct MobStateUpdateEventArgs;
 
@@ -88,6 +86,26 @@ typedef int (*MobIsAttacking_func)(Moby* moby);
 typedef int (*MobCanNonOwnerTransitionToAction_func)(Moby* moby, int action);
 typedef int (*MobShouldForceStateUpdateOnAction_func)(Moby* moby, int action);
 typedef int (*MobGetSeeFromPosition_func)(Moby* moby, VECTOR out);
+
+// map-local options; zero-initialized switches keep the standard reactions enabled
+struct MobOnDamageOptions
+{
+  // optional; played only for a positive, nonlethal hit
+  MobGenericCallback_func PlayHitSound;
+  float FlinchProbability;
+  float FlinchPowerFactor;
+  int DieAction;
+  // negative action ids disable flinch animations while retaining knockback
+  int FlinchAction;
+  int BigFlinchAction;
+  // suppress flinching even in ALWAYS_FLINCH builds, such as during armored sweeps
+  u8 SuppressFlinch;
+  // skip both knockback and flinch reactions, such as for stationary turrets
+  u8 DisableReactions;
+  u8 DisableSlowdown;
+  u8 DisableAutoAggro;
+  u8 RecordLastHitOnDeath;
+};
 
 struct MobVTable {
   MobTryCreate_func Create;
@@ -191,13 +209,6 @@ struct MobActionConfig
   int MaxCooldownTicks;
   float Probability;
   int QueuedForTicks;
-};
-
-struct Knockback {
-	short Angle;
-	u8 Power;
-	u8 Ticks;
-  char Force;
 };
 
 struct MobMoveVars {
@@ -372,24 +383,6 @@ struct MobPVar {
   VECTOR LastRemotePosDelta;
 };
 
-struct MobDamageEventArgs
-{
-	struct Knockback Knockback;
-	int SourceUID;
-  u32 DamageFlags;
-	u32 DamageQuarters;
-	u16 SourceOClass;
-};
-
-struct MobLocalDamageEventArgs
-{
-  float Damage;
-  u32 DamageFlags;
-  Moby* Damager;
-  Player* PlayerDamager;
-  MobyColDamage* Collision;
-};
-
 struct MobActionUpdateEventArgs
 {
 	int Action;
@@ -490,6 +483,7 @@ int mobGetInt(Moby* moby, int parameter);
 u32 mobGetDamageFlags(Moby* moby, u32 flags);
 void mobDefaultPreUpdate(Moby* moby);
 int mobDefaultOnLocalDamage(Moby* moby, struct MobLocalDamageEventArgs* e);
+void mobOnDamage(Moby* moby, struct MobDamageEventArgs* e, const struct MobOnDamageOptions* options);
 void mobHandleFlinch(Moby* moby, struct MobDamageEventArgs* e, int canFlinch, int isShock, float probability, float powerFactor, int flinchAction, int bigFlinchAction);
 void mobTransAnimDefaultLerp(Moby* moby, int animId, int lerpFrames, float startOff);
 int mobGetIdleAnim(Moby* moby, int currentAnimId, int animationLooped, int idleAnimId, const int* variantAnimIds, int variantCount);

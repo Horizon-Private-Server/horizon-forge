@@ -66,10 +66,10 @@ void skillsFinalizePlayerDamage(struct RaidsPlayerDamageContext* context)
   if (!skillsPlayerIsReady(player)) return;
   float damageFactor = skillsGetPlayerFactor(player, RAIDS_CLASS_SKILL_DAMAGE);
 
-  // reuse the short-freeze flag so existing hit handlers refresh the slowdown and movement step
+  // hit handlers refresh the brief slowdown and movement step
   if (context->DamageSource == MOB_DAMAGE_SOURCE_HOLOSHIELD
       && skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_HOLOSHIELD_SLOWDOWN) > 0)
-    context->DamageFlags |= RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
+    context->CustomFlags.SlowdownTrap = 1;
 
   if (context->Target) {
     float distance = sqrtf(vector_sqrdistance(player->PlayerPosition, context->Target->Position));
@@ -102,7 +102,7 @@ void skillsModifyPlayerCritChance(struct RaidsPlayerDamageContext* context)
 //--------------------------------------------------------------------------
 void skillsModifyPlayerCritDamage(struct RaidsPlayerDamageContext* context)
 {
-  if (!context || !context->IsCritical) return;
+  if (!context || !context->CustomFlags.Critical) return;
 
   Player* player = context->Attacker;
   if (skillsPlayerIsReady(player) && !player->InVehicle && player->Ground.onGood
@@ -111,7 +111,7 @@ void skillsModifyPlayerCritDamage(struct RaidsPlayerDamageContext* context)
     float chance = clamp(skillsGetPlayerBonus(player, RAIDS_CLASS_SKILL_DEADEYE) / 100.0f, 0, 1);
     if (rollChance(chance)) {
       context->CritMultiplier = 6;
-      context->DamageFlags |= RAIDS_DAMAGE_FLAG_SUPER_CRITICAL;
+      context->CustomFlags.SuperCritical = 1;
     }
   }
 }

@@ -339,7 +339,7 @@ void mobReactToThorns(Moby* moby, float damage, int byPlayerId)
   if (!mobAmIOwner(moby)) return;
 
   VECTOR delta;
-  struct MobDamageEventArgs args;
+  struct MobDamageEventArgs args = {0};
 	Player** players = playerGetAll();
   Player* player = players[byPlayerId];
 	Guber* guber = guberGetObjectByMoby(moby);
@@ -1972,6 +1972,65 @@ int mobDefaultOnLocalDamage(Moby *moby, struct MobLocalDamageEventArgs *e)
 	}
 
 	return 0;
+}
+
+//--------------------------------------------------------------------------
+void mobOnDamage(Moby* moby, struct MobDamageEventArgs* e, const struct MobOnDamageOptions* options)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  float damage = e->DamageQuarters / 4.0f;
+  float newHp = pvars->MobVars.Health - damage;
+  int canFlinch = pvars->MobVars.Action != options->FlinchAction
+    && pvars->MobVars.Action != options->BigFlinchAction
+    && pvars->MobVars.FlinchCooldownTicks == 0;
+
+#if ALWAYS_FLINCH
+  canFlinch = 1;
+#endif
+  if (options->SuppressFlinch) canFlinch = 0;
+
+  if (damage > 0 && newHp > 0 && options->PlayHitSound)
+    options->PlayHitSound(moby);
+
+  // predict death locally without changing the existing replication path
+  if (newHp <= 0) {
+    pvars->VTable->ForceLocalAction(moby, options->DieAction);
+    if (options->RecordLastHitOnDeath) {
+      pvars->MobVars.LastHitBy = e->SourceUID;
+      pvars->MobVars.LastHitByOClass = e->SourceOClass;
+    }
+  }
+
+  if (!options->DisableReactions) {
+    if (options->FlinchAction >= 0 && options->BigFlinchAction >= 0) {
+      float damageRatio = damage / pvars->MobVars.Config.Health;
+      float powerFactor = options->FlinchPowerFactor * e->Knockback.Power;
+      float probability = clamp(damageRatio * options->FlinchProbability + powerFactor, 0, MOB_MAX_FLINCH_PROBABILITY);
+      mobHandleFlinch(moby, e, canFlinch, e->DamageFlags & MOB_DAMAGE_FLAG_SHOCK,
+        probability, powerFactor, options->FlinchAction, options->BigFlinchAction);
+    } else if (e->Knockback.Power > 0 && (canFlinch || e->Knockback.Force)) {
+      // npcs support knockback without a flinch action
+      memcpy(&pvars->MobVars.Knockback, &e->Knockback, sizeof(struct Knockback));
+    }
+  }
+
+  if (!options->DisableAutoAggro && mobAmIOwner(moby) && !pvars->MobVars.MoveVars.Target) {
+    Guber* guber = guberGetObjectByUID(e->SourceUID);
+    Moby* source = guber ? guber->VTable->GetMoby(guber) : NULL;
+    Player* player = mobyGetPlayer(source);
+    if (player) {
+      Moby* target = playerGetTargetMoby(player);
+      if (target) {
+        pvars->MobVars.MoveVars.Target = target;
+        pvars->MobVars.Dirty = 1;
+      }
+    }
+  }
+
+  if (!options->DisableSlowdown && e->CustomFlags.SlowdownTrap && pvars->MobVars.SlowTicks < MOB_SHORT_FREEZE_DURATION_TICKS) {
+    pvars->MobVars.SlowTicks = MOB_SHORT_FREEZE_DURATION_TICKS;
+    mobResetMoveStep(moby);
+  }
 }
 
 //--------------------------------------------------------------------------

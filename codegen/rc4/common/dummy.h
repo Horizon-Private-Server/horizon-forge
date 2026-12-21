@@ -8,6 +8,10 @@
 #include <libdl/player.h>
 #include <libdl/math3d.h>
 
+#if RAIDS
+#include "damage.h"
+#endif
+
 #define DUMMY_OCLASS                        (0x400D)
 
 enum DummyEventType {
@@ -22,6 +26,9 @@ struct DummyDamageEventArgs
 {
   float Damage;
   u32 DamageFlags;
+#if RAIDS
+  struct RaidsDamageFlags CustomFlags;
+#endif
   int SourceUID;
   int PlayerUID;
   int SourceOClass;

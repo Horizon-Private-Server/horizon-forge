@@ -789,7 +789,7 @@ MonoBehaviour:
       - OClass: 8388
         SourceMapId: 4
         SourceMissionId: -1
-    - Name: King
+    - Name: Armored
       Description: Armored leviathan.
       OClass: 8388
       Bangles: 8191
@@ -1012,6 +1012,26 @@ MonoBehaviour:
         ThreeStars: 0.1
         FourStars: 0.25
         FiveStars: 0.5
+    - Name: Armored Damage Multiplier
+      Description: Fraction of incoming damage taken while armor bangles remain.
+        Wrench the tail head during laser windup or firing to break armor permanently.
+      ValueType: 3
+      DefaultValue:
+        OneStar: 0.1
+        TwoStars: 0.1
+        ThreeStars: 0.1
+        FourStars: 0.1
+        FiveStars: 0.1
+    - Name: Armor Break Hits
+      Description: Wrench hits required to break armor. One hit counts per laser
+        attack; each hit interrupts the beam. Values are clamped to 1 through 65535.
+      ValueType: 1
+      DefaultValue:
+        OneStar: 2
+        TwoStars: 2
+        ThreeStars: 2
+        FourStars: 2
+        FiveStars: 2
     BaseColor: {r: 0.25, g: 0.25, b: 0.25, a: 1}
     GlowColor: {r: 0.1254902, g: 1, b: 0.1254902, a: 1}
     SpriteColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}

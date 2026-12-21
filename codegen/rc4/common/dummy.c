@@ -43,6 +43,7 @@
 #endif
 
 #if RAIDS
+#include "bubble.h"
 #include "mobs/mob.h"
 #include "utils.h"
 #include "classes/powerups.h"
@@ -179,10 +180,11 @@ void dummyDrawHealthbar(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void dummyDrawDamageBubble(Moby* moby, float damage, u32 damageFlags, int isLocal)
+void dummyDrawDamageBubble(Moby* moby, struct DummyDamageEventArgs* args, int isLocal)
 {
   struct DummyPVar* pvars = (struct DummyPVar*)moby->PVar;
   if (!pvars->Config.DamageBubbles) return;
+  float damage = args->Damage;
 
 #if SURVIVAL
   VECTOR pos = {0,0,1,0};
@@ -192,8 +194,8 @@ void dummyDrawDamageBubble(Moby* moby, float damage, u32 damageFlags, int isLoca
   if (MapConfig.Functions.ModePushBubbleFunc)
     MapConfig.Functions.ModePushBubbleFunc(pos, pvars->Config.TargetRadius, damage, 0, pvars->Config.IsOnEnemyTeam ? TEAM_YELLOW : TEAM_GREEN);
 #elif RAIDS
-  int isCrit = pvars->Config.IsOnEnemyTeam && (damageFlags & RAIDS_DAMAGE_FLAG_CRITICAL);
-  int isSuperCrit = pvars->Config.IsOnEnemyTeam && (damageFlags & RAIDS_DAMAGE_FLAG_SUPER_CRITICAL);
+  int isCrit = pvars->Config.IsOnEnemyTeam && args->CustomFlags.Critical;
+  int isSuperCrit = pvars->Config.IsOnEnemyTeam && args->CustomFlags.SuperCritical;
   int team = TEAM_GREEN;
   if (pvars->Config.IsOnEnemyTeam) {
     team = isSuperCrit ? TEAM_RED
@@ -209,19 +211,15 @@ void dummyDrawDamageBubble(Moby* moby, float damage, u32 damageFlags, int isLoca
 }
 
 //--------------------------------------------------------------------------
-void dummyBroadcastDamage(Moby* moby, Moby* source, float damage, u32 damageFlags)
+void dummyBroadcastDamage(Moby* moby, Moby* source, struct DummyDamageEventArgs* args)
 {
   Player* player = guberMobyGetPlayerDamager(source);
-  struct DummyDamageEventArgs args = {
-    .Damage = damage,
-    .DamageFlags = damageFlags,
-    .SourceUID = guberGetUID(source),
-    .PlayerUID = player ? guberGetUID(player->PlayerMoby) : -1,
-    .SourceOClass = source->OClass
-  };
+  args->SourceUID = guberGetUID(source);
+  args->PlayerUID = player ? guberGetUID(player->PlayerMoby) : -1;
+  args->SourceOClass = source->OClass;
   GuberEvent* event = guberCreateEvent(moby, DUMMY_EVENT_DAMAGE);
   if (event) {
-    guberEventWrite(event, &args, sizeof(args));
+    guberEventWrite(event, args, sizeof(*args));
     ((struct DummyPVar*)moby->PVar)->State.TicksSinceLastDamage = 0;
   }
 }
@@ -230,10 +228,12 @@ void dummyBroadcastDamage(Moby* moby, Moby* source, float damage, u32 damageFlag
 void dummyProcessDamage(Moby* moby)
 {
   MobyColDamage* colDamage = moby->CollDamage >= 0 ? mobyGetDamage(moby, 0x80481C41, 0) : NULL;
-  float damage = colDamage ? colDamage->DamageHp : 0;
-  u32 damageFlags = colDamage ? colDamage->DamageFlags : 0;
-  mobyProcessDamage(moby, &damage, colDamage);
-  if (!colDamage || !colDamage->Damager || !(damage > 0 && damage <= FLT_MAX)) return;
+  struct DummyDamageEventArgs args = {
+    .Damage = colDamage ? colDamage->DamageHp : 0,
+    .DamageFlags = colDamage ? colDamage->DamageFlags : 0,
+  };
+  mobyProcessDamage(moby, &args.Damage, colDamage);
+  if (!colDamage || !colDamage->Damager || !(args.Damage > 0 && args.Damage <= FLT_MAX)) return;
 
   // only send message if attacker is local player
   // or if attacker is not player, if I'm the host
@@ -250,11 +250,11 @@ void dummyProcessDamage(Moby* moby)
 #if RAIDS
   // let raids adjust damage based on player stats
   if (player && MapConfig.Functions.ModeProcessPlayerDamageFunc)
-    MapConfig.Functions.ModeProcessPlayerDamageFunc(moby, source, &damage, &damageFlags);
+    MapConfig.Functions.ModeProcessPlayerDamageFunc(moby, source, &args.Damage, &args.DamageFlags, &args.CustomFlags);
 #endif
 
-  if (damage > 0 && damage <= FLT_MAX)
-    dummyBroadcastDamage(moby, source, damage, damageFlags);
+  if (args.Damage > 0 && args.Damage <= FLT_MAX)
+    dummyBroadcastDamage(moby, source, &args);
 }
 
 //--------------------------------------------------------------------------
@@ -451,7 +451,7 @@ int dummyHandleEvent_Damage(Moby* moby, GuberEvent* event)
   }
 #endif
   
-  dummyDrawDamageBubble(moby, args.Damage, args.DamageFlags, player && player->IsLocal);
+  dummyDrawDamageBubble(moby, &args, player && player->IsLocal);
   return 0;
 }
 

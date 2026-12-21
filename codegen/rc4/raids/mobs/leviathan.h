@@ -34,12 +34,27 @@
 #define LEVIATHAN_TAIL_AIM_RESPONSE (8.0f)
 #define LEVIATHAN_TAIL_AIM_FORWARD_SIGN (-1.0f)
 
+// match the Sarathos king's swing timing independently of movement speed
+#define LEVIATHAN_SWING_ANIM_SPEED_MULT (2.0f)
+#define LEVIATHAN_SWING_WINDUP_RATE (0.7f)
+#define LEVIATHAN_SWING_STRIKE_RATE (1.6f)
+
 #define LEVIATHAN_SWING_ATTACK_HIT_FRAME_START (15)
 #define LEVIATHAN_SWING_ATTACK_HIT_FRAME_END (18)
 #define LEVIATHAN_STAB_ATTACK_HIT_FRAME_START (4.5)
 #define LEVIATHAN_STAB_ATTACK_HIT_FRAME_END (6)
 #define LEVIATHAN_JUMP_ANIM_DURATION (35)
 #define LEVIATHAN_FLINCH_ANIM_DURATION (20)
+
+#define LEVIATHAN_ARMOR_HIT_HISTORY_COUNT (8)
+#define LEVIATHAN_ARMOR_BANGLES (LEVIATHAN_BANGLE_FRONT_LEFT_LEG_ARMOR | LEVIATHAN_BANGLE_FRONT_RIGHT_LEG_ARMOR \
+  | LEVIATHAN_BANGLE_REAR_LEFT_LEG_ARMOR | LEVIATHAN_BANGLE_REAR_RIGHT_LEG_ARMOR | LEVIATHAN_BANGLE_BACK_ARMOR)
+#define LEVIATHAN_WRENCH_TIP_JOINT (1)
+#define LEVIATHAN_WRENCH_HIT_MAX_DISTANCE (1.0f)
+#define LEVIATHAN_ARMOR_TARGET_TEXTURE (140)
+#define LEVIATHAN_ARMOR_TARGET_SIZE (2.0f)
+#define LEVIATHAN_ARMOR_TARGET_COLOR (0x8000FFFF)
+#define LEVIATHAN_ARMOR_BREAK_COLOR (0x8080FF80)
 
 enum LeviathanAttackActions
 {
@@ -74,6 +89,8 @@ enum LeviathanParameters
 
   LEVIATHAN_PARAM_STRAFE_SPEED_MULTIPLIER = 8,
   LEVIATHAN_PARAM_CHARGE_SPEED_MULTIPLIER = 9,
+  LEVIATHAN_PARAM_ARMORED_DAMAGE_MULTIPLIER = 11,
+  LEVIATHAN_PARAM_ARMOR_BREAK_HITS = 12,
 };
 
 enum LeviathanAnimId
@@ -200,14 +217,20 @@ typedef struct LeviathanMobVars {
 
 	u32 ActionCooldownTicks[LEVIATHAN_ATTACK_ACTION_COUNT];
 	u32 ActionQueuedForTicks[LEVIATHAN_ATTACK_ACTION_COUNT];
+  u16 ArmorHits;
   u8 LaserActionId;
   u8 LaserTargetInitialized;
+  u8 ArmorHitActionIds[LEVIATHAN_ARMOR_HIT_HISTORY_COUNT];
 } LeviathanMobVars_t;
 
 extern struct MobVTable LeviathanVTable;
 
 int leviathanCreate(struct MobCreateArgs* args);
+float leviathanGetSwingAnimationRate(float frame);
 void leviathanComputeLaserTargets(Moby* moby);
+int leviathanComputeLaserSweep(Moby* moby, int firingTicks, VECTOR origin);
+int leviathanFireLaser(Moby* moby, VECTOR origin, VECTOR direction, int bossStyle);
+void leviathanStopLaser(Moby* moby);
 void leviathanUpdateLaserTarget(Moby* moby, int track);
 void leviathanUpdateTailAim(Moby* moby, VECTOR target, int enabled);
 int leviathanGetLaserDurationTicks(Moby* moby);

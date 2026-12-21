@@ -225,35 +225,8 @@ void reaperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   ReaperMobVars_t* reaperVars = (ReaperMobVars_t*)pvars->AdditionalMobVarsPtr;
-	float damage = e->DamageQuarters / 4.0;
-  float newHp = pvars->MobVars.Health - damage;
 
-  if (damage > 0 && newHp > 0)
-    reaperPlayHitSound(moby);
-
-	int canFlinch = pvars->MobVars.Action != REAPER_ACTION_FLINCH 
-            && pvars->MobVars.Action != REAPER_ACTION_BIG_FLINCH
-            && pvars->MobVars.FlinchCooldownTicks == 0;
-
-#if ALWAYS_FLINCH
-  canFlinch = 1;
-#endif
-
-  int isShock = e->DamageFlags & 0x40;
-  int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
-
-	// destroy
-	if (newHp <= 0) {
-    reaperForceLocalAction(moby, REAPER_ACTION_DIE);
-	}
-
-	// knockback
-	if (e->Knockback.Power > 0 && (canFlinch || e->Knockback.Force))
-	{
-		memcpy(&pvars->MobVars.Knockback, &e->Knockback, sizeof(struct Knockback));
-	}
-
-  // trigger aggro
+  // aggro reduces the damage contribution to this hit's flinch probability
   Player* sourcePlayer = playerGetFromUID(e->SourceUID);
   if (!reaperVars->AggroTriggered && sourcePlayer) {
     reaperVars->AggroTriggered = 1;
@@ -263,53 +236,15 @@ void reaperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
     DPRINTF("aggro triggered by %d\n", sourcePlayer->PlayerId);
   }
 
-  // flinch
-	if (mobAmIOwner(moby))
-	{
-		float damageRatio = damage / pvars->MobVars.Config.Health;
-    float pFactor = reaperVars->AggroTriggered ? 0.5 : 1;
-    float powerFactor = REAPER_FLINCH_PROBABILITY_PWR_FACTOR * e->Knockback.Power;
-    float probability = clamp((pFactor * damageRatio * REAPER_FLINCH_PROBABILITY) + powerFactor, 0, MOB_MAX_FLINCH_PROBABILITY);
-
-#if ALWAYS_FLINCH
-    probability = 2;
-    powerFactor = 2;
-#endif
-
-    if (canFlinch) {
-      if (e->Knockback.Force) {
-        mobSetAction(moby, REAPER_ACTION_BIG_FLINCH);
-      } else if (isShock) {
-        mobSetAction(moby, REAPER_ACTION_FLINCH);
-      } else if (rollChance(probability)) {
-        if (rollChance(powerFactor)) {
-          mobSetAction(moby, REAPER_ACTION_BIG_FLINCH);
-        } else {
-          mobSetAction(moby, REAPER_ACTION_FLINCH);
-        }
-      }
-    }
-
-    // auto aggro
-    if (!pvars->MobVars.MoveVars.Target) {
-      Guber * guber = guberGetObjectByUID(e->SourceUID);
-      Moby* moby = guber ? guber->VTable->GetMoby(guber) : NULL;
-      Player* target = mobyGetPlayer(moby);
-      if (target) {
-        Moby* targetMoby = playerGetTargetMoby(target);
-        if (targetMoby) {
-          pvars->MobVars.MoveVars.Target = targetMoby;
-          pvars->MobVars.Dirty = 1;
-        }
-      }
-    }
-	}
-
-  // short freeze
-  if (isShortFreeze && pvars->MobVars.SlowTicks < MOB_SHORT_FREEZE_DURATION_TICKS) {
-    pvars->MobVars.SlowTicks = MOB_SHORT_FREEZE_DURATION_TICKS;
-    mobResetMoveStep(moby);
-  }
+  const struct MobOnDamageOptions options = {
+    .PlayHitSound = reaperPlayHitSound,
+    .FlinchProbability = REAPER_FLINCH_PROBABILITY * (reaperVars->AggroTriggered ? 0.5f : 1),
+    .FlinchPowerFactor = REAPER_FLINCH_PROBABILITY_PWR_FACTOR,
+    .DieAction = REAPER_ACTION_DIE,
+    .FlinchAction = REAPER_ACTION_FLINCH,
+    .BigFlinchAction = REAPER_ACTION_BIG_FLINCH,
+  };
+  mobOnDamage(moby, e, &options);
 }
 
 //--------------------------------------------------------------------------

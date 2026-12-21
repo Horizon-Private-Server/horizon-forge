@@ -414,71 +414,26 @@ void npcOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource source)
 //--------------------------------------------------------------------------
 void npcOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
-  struct NpcPVar* pvars = npcGetPVars(moby);
-	float damage = e->DamageQuarters / 4.0;
-  float newHp = pvars->Mob.MobVars.Health - damage;
-
-	int canFlinch = pvars->Mob.MobVars.FlinchCooldownTicks == 0;
-
-#if ALWAYS_FLINCH
-  canFlinch = 1;
-#endif
-
-  //int isShock = e->DamageFlags & 0x40;
-  int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
-
 #if CONTROLLER
-  // trigger hit controller
+  struct NpcPVar* pvars = npcGetPVars(moby);
+
+  // trigger before shared reactions can change the npc's action
   if (pvars->Parameters.OnHitControllerMoby && !mobyIsDestroyed(pvars->Parameters.OnHitControllerMoby)) {
     Guber* lastHitByGuber = guberGetObjectByUID(e->SourceUID);
-    Moby* lastHitByMoby = NULL;
-    if (lastHitByGuber)
-      lastHitByMoby = lastHitByGuber->VTable->GetMoby(lastHitByGuber);
-
+    Moby* lastHitByMoby = lastHitByGuber ? lastHitByGuber->VTable->GetMoby(lastHitByGuber) : NULL;
     controllerSetTriggerMoby(pvars->Parameters.OnHitControllerMoby, lastHitByMoby);
     controllerBroadcastNewState(pvars->Parameters.OnHitControllerMoby, CONTROLLER_STATE_ACTIVATED);
   }
 #endif
 
-	// destroy
-	if (newHp <= 0) {
-    npcForceLocalAction(moby, NPC_ACTION_DIE);
-	}
-
-	// knockback
-  // npcs always have knockback
+  // npcs receive knockback without playing a mob flinch animation
   if (e->Knockback.Power < 3) e->Knockback.Power = 3;
-	if (e->Knockback.Power > 0 && (canFlinch || e->Knockback.Force))
-	{
-		memcpy(&pvars->Mob.MobVars.Knockback, &e->Knockback, sizeof(struct Knockback));
-	}
-
-  // flinch
-	if (mobAmIOwner(moby))
-	{
-		//float damageRatio = damage / pvars->Mob.MobVars.Config.Health;
-    //float powerFactor = NPC_FLINCH_PROBABILITY_PWR_FACTOR * e->Knockback.Power;
-
-    // auto aggro
-    if (!pvars->Mob.MobVars.MoveVars.Target) {
-      Guber * guber = guberGetObjectByUID(e->SourceUID);
-      Moby* moby = guber ? guber->VTable->GetMoby(guber) : NULL;
-      Player* target = mobyGetPlayer(moby);
-      if (target) {
-        Moby* targetMoby = playerGetTargetMoby(target);
-        if (targetMoby) {
-          pvars->Mob.MobVars.MoveVars.Target = targetMoby;
-          pvars->Mob.MobVars.Dirty = 1;
-        }
-      }
-    }
-	}
-
-  // short freeze
-  if (isShortFreeze && pvars->Mob.MobVars.SlowTicks < MOB_SHORT_FREEZE_DURATION_TICKS) {
-    pvars->Mob.MobVars.SlowTicks = MOB_SHORT_FREEZE_DURATION_TICKS;
-    mobResetMoveStep(moby);
-  }
+  const struct MobOnDamageOptions options = {
+    .DieAction = NPC_ACTION_DIE,
+    .FlinchAction = -1,
+    .BigFlinchAction = -1,
+  };
+  mobOnDamage(moby, e, &options);
 }
 
 //--------------------------------------------------------------------------

@@ -11,6 +11,7 @@
 #include <libdl/string.h>
 
 #include "game.h"
+#include "mobs/leviathan.h"
 #include "mobs/mob.h"
 #include "laserbeam.h"
 #include "maputils.h"
@@ -19,6 +20,11 @@
 #include "mobys/spawner.h"
 #include "mobys/holoshield.h"
 #include "shared.h"
+#include "utils.h"
+
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
 
 int leviathanIsBoss(Moby *moby);
 float leviathanGetScale(Moby *moby);
@@ -66,6 +72,12 @@ int leviathanShouldStrafe(Moby *moby);
 int leviathanShouldChase(Moby *moby);
 int leviathanCreate(struct MobCreateArgs* args);
 int leviathanIsRoaming(struct MobPVar* pvars);
+int leviathanIsArmorVulnerable(Moby* moby);
+void leviathanDrawArmorTarget(Moby* moby);
+
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
 
 struct MobVTable LeviathanVTable = {
   .Create = &leviathanCreate,
@@ -147,6 +159,18 @@ void leviathanUpdateScale(Moby* moby, int initial)
 }
 
 //--------------------------------------------------------------------------
+float leviathanGetSwingAnimationRate(float frame)
+{
+  // hold the early windup, then smoothly accelerate into the damage frames
+  float rampStart = LEVIATHAN_SWING_ATTACK_HIT_FRAME_START * 0.5f;
+  float progress = clamp((frame - rampStart) / rampStart, 0, 1);
+  progress = progress * progress * (3 - 2 * progress);
+  float rate = LEVIATHAN_SWING_WINDUP_RATE +
+    (LEVIATHAN_SWING_STRIKE_RATE - LEVIATHAN_SWING_WINDUP_RATE) * progress;
+  return LEVIATHAN_SWING_ANIM_SPEED_MULT * rate;
+}
+
+//--------------------------------------------------------------------------
 void leviathanPostUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
@@ -182,12 +206,12 @@ void leviathanPostUpdate(Moby *moby)
 		animSpeed *= mobGetCurrentMoveSpeed(moby);
 	}
 
-	// scale up attack and walk animations by speed
+  // swing timing follows its windup curve; stab and walk still scale with movement speed
 	switch (moby->AnimSeqId)
 	{
 	case LEVIATHAN_ANIM_SWING:
 	{
-		animSpeed *= (pvars->MobVars.Config.Speed / MOB_BASE_SPEED);
+    animSpeed *= leviathanGetSwingAnimationRate(moby->AnimSeqT);
 		animSpeed *= mobGetFloat(moby, LEVIATHAN_PARAM_SWING_ATTACK_SPEED_MULTIPLIER);
 		break;
 	}
@@ -217,6 +241,9 @@ void leviathanPostUpdate(Moby *moby)
 	}
 
   leviathanUpdateTailAnimation(moby);
+
+  if (leviathanIsArmorVulnerable(moby))
+    gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef*)&leviathanDrawArmorTarget, moby);
 }
 
 //--------------------------------------------------------------------------
@@ -286,7 +313,8 @@ void leviathanOnDestroy(Moby* moby, int killedByPlayerId, enum MobDamageSource s
 	// set colors before death so that the corn has the correct color
 	moby->PrimaryColor = mobGetSpawnParams(moby)->BaseColor;
   
-  // spawn corn
+  // the body and combined legs/tail-head meshes do not split into separate debris
+  moby->Bangles &= ~(LEVIATHAN_BANGLE_BODY | LEVIATHAN_BANGLE_LEGS_AND_TAIL_HEAD);
   mobBlowCornOnDeath(moby, LEVIATHAN_BANGLE_LIVE);
 }
 
@@ -297,93 +325,218 @@ void leviathanPlayHitSound(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void leviathanOnDamage(Moby *moby, struct MobDamageEventArgs *e)
+int leviathanGetArmorBreakHits(Moby* moby)
 {
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	LeviathanMobVars_t *leviathanVars = (LeviathanMobVars_t *)pvars->AdditionalMobVarsPtr;
-	float damage = e->DamageQuarters / 4.0;
+  return clamp(mobGetInt(moby, LEVIATHAN_PARAM_ARMOR_BREAK_HITS), 1, 65535);
+}
 
-	// take more damage in exhausted action
-	if (leviathanIsExhausted(moby))
-	{
-		e->DamageQuarters *= 2;
-		damage *= 2;
-	}
+//--------------------------------------------------------------------------
+int leviathanIsArmored(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
 
-	float newHp = pvars->MobVars.Health - damage;
+  // custom encounters own their damage and shield rules
+  if (pvars->VTable->OnDamage != &leviathanOnDamage) return 0;
+  if (!(pvars->MobVars.Config.Bangles & LEVIATHAN_ARMOR_BANGLES)) return 0;
+  return vars->ArmorHits < leviathanGetArmorBreakHits(moby);
+}
 
-  if (damage > 0 && newHp > 0)
-    leviathanPlayHitSound(moby);
-
-	int canFlinch = pvars->MobVars.Action != LEVIATHAN_ACTION_FLINCH && pvars->MobVars.Action != LEVIATHAN_ACTION_BIG_FLINCH && pvars->MobVars.FlinchCooldownTicks == 0;
-
-  // Reset the laser cooldown when damage crosses a configured max-health band.
-  int healthDivisions = mobGetInt(moby, LEVIATHAN_PARAM_LASER_COOLDOWN_RESET_HEALTH_DIVISIONS);
-	float maxHealth = pvars->MobVars.Config.MaxHealth;
-  if (healthDivisions > 1 && maxHealth > 0 && newHp > 0)
-  {
-    int newHealthBand = (int)ceilf(healthDivisions * (newHp / maxHealth));
-    int oldHealthBand = (int)ceilf(healthDivisions * (pvars->MobVars.Health / maxHealth));
-    if (newHealthBand != oldHealthBand)
-    {
-      leviathanResetActionCooldownTicks(moby, LEVIATHAN_ATTACK_ACTION_LASER);
-      leviathanVars->ActionCooldownTicks[LEVIATHAN_ATTACK_ACTION_LASER] = 1;
-    }
+//--------------------------------------------------------------------------
+int leviathanHasArmorHitForAction(Moby* moby, u8 actionId)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  int count = vars->ArmorHits < LEVIATHAN_ARMOR_HIT_HISTORY_COUNT ? vars->ArmorHits : LEVIATHAN_ARMOR_HIT_HISTORY_COUNT;
+  int i;
+  for (i = 0; i < count; ++i) {
+    if (vars->ArmorHitActionIds[i] == actionId) return 1;
   }
+  return 0;
+}
 
-#if ALWAYS_FLINCH
-	canFlinch = 1;
-#endif
+//--------------------------------------------------------------------------
+int leviathanIsArmorVulnerable(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
 
-	int isShock = e->DamageFlags & MOB_DAMAGE_FLAG_SHOCK;
-	int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
+  if (pvars->MobVars.Health <= 0 || mobIsFrozen(moby)) return 0;
+  if (!leviathanIsArmored(moby)) return 0;
+  if (!leviathanIsLaserAttackAction(pvars->MobVars.Action)) return 0;
+  if (!leviathanIsAttacking(moby)) return 0;
+  return !leviathanHasArmorHitForAction(moby, pvars->MobVars.ActionId);
+}
 
-	// destroy
-	if (newHp <= 0)
-	{
-		leviathanForceLocalAction(moby, LEVIATHAN_ACTION_DIE);
-		pvars->MobVars.LastHitBy = e->SourceUID;
-		pvars->MobVars.LastHitByOClass = e->SourceOClass;
-	}
+//--------------------------------------------------------------------------
+int leviathanIsArmorHeadHit(Moby* moby, struct MobLocalDamageEventArgs* e)
+{
+  if (!e->PlayerDamager || !playerIsLocal(e->PlayerDamager)) return 0;
+  if (!e->Damager || !e->Collision) return 0;
+  if (getDamageSourceFromOClass(e->Damager->OClass) != MOB_DAMAGE_SOURCE_WRENCH) return 0;
+  if (!e->Damager->PClass || !e->Damager->JointCache) return 0;
+  if (!moby->PClass || !moby->JointCache) return 0;
+  if (!leviathanIsArmorVulnerable(moby)) return 0;
 
-	float damageRatio = damage / pvars->MobVars.Config.Health;
-	float powerFactor = LEVIATHAN_FLINCH_PROBABILITY_PWR_FACTOR * e->Knockback.Power;
-	float probability = clamp((damageRatio * LEVIATHAN_FLINCH_PROBABILITY) + powerFactor, 0, MOB_MAX_FLINCH_PROBABILITY);
-	mobHandleFlinch(moby, e, canFlinch, isShock, probability, powerFactor, LEVIATHAN_ACTION_FLINCH, LEVIATHAN_ACTION_BIG_FLINCH);
+  // a collision with the mob only counts when the wrench tip reaches the head
+  MATRIX wrench, head;
+  VECTOR delta;
+  mobyGetJointMatrix(e->Damager, LEVIATHAN_WRENCH_TIP_JOINT, wrench);
+  mobyGetJointMatrix(moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, head);
+  vector_subtract(delta, &wrench[12], &head[12]);
+  float headDistanceSqr = vector_sqrmag(delta);
+  float radius = LEVIATHAN_WRENCH_HIT_MAX_DISTANCE * leviathanGetScale(moby);
+  if (!(headDistanceSqr <= radius * radius)) return 0;
 
-	// auto aggro (owner-only)
-	if (mobAmIOwner(moby))
-	{
-		// auto aggro
-		if (!pvars->MobVars.MoveVars.Target)
-		{
-			Guber *guber = guberGetObjectByUID(e->SourceUID);
-			Moby *moby = guber ? guber->VTable->GetMoby(guber) : NULL;
-			Player *target = mobyGetPlayer(moby);
-			if (target)
-			{
-				Moby *targetMoby = playerGetTargetMoby(target);
-				if (targetMoby)
-				{
-					pvars->MobVars.MoveVars.Target = targetMoby;
-					pvars->MobVars.Dirty = 1;
-				}
-			}
-		}
-	}
+  // exclude body and neck hits where the head's reach overlaps another part
+  int joint;
+  for (joint = LEVIATHAN_SUBSKELETON_JOINT_TAIL_BASE; joint <= LEVIATHAN_SUBSKELETON_JOINT_BODY; ++joint) {
+    MATRIX part;
+    mobyGetJointMatrix(moby, joint, part);
+    vector_subtract(delta, &wrench[12], &part[12]);
+    if (vector_sqrmag(delta) <= headDistanceSqr) return 0;
+  }
+  return 1;
+}
 
-	// short freeze
-	if (isShortFreeze && pvars->MobVars.SlowTicks < MOB_SHORT_FREEZE_DURATION_TICKS)
-	{
-		pvars->MobVars.SlowTicks = MOB_SHORT_FREEZE_DURATION_TICKS;
-		mobResetMoveStep(moby);
-	}
+//--------------------------------------------------------------------------
+void leviathanDrawArmorTarget(Moby* moby)
+{
+  if (!moby || !moby->PVar) return;
+  if (!leviathanIsArmorVulnerable(moby)) return;
+
+  MATRIX head;
+  mobyGetJointMatrix(moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, head);
+  float pulse = 1 + 0.1f * sinf(gameGetTime() * 0.008f);
+  float size = LEVIATHAN_ARMOR_TARGET_SIZE * leviathanGetScale(moby) * pulse;
+  gfxHelperDrawBillboard_WS(&head[12], 0, 0, size, size, 0, LEVIATHAN_ARMOR_TARGET_COLOR,
+    LEVIATHAN_ARMOR_TARGET_TEXTURE, COMMON_QUAD_TEXTURE_FRAME, COMMON_QUAD_BLEND_ADDITIVE, 0);
+}
+
+//--------------------------------------------------------------------------
+void leviathanArmorHitEffects(Moby* moby, int broken)
+{
+  MATRIX head;
+  mobyGetJointMatrix(moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, head);
+  u32 color = broken ? LEVIATHAN_ARMOR_BREAK_COLOR : LEVIATHAN_ARMOR_TARGET_COLOR;
+  float size = leviathanGetScale(moby) * (broken ? 2.0f : 1.0f);
+
+  // local sparks only; bangle debris is handled by the shared damage callback
+  mobySpawnExplosion(vector_read(&head[12]),
+    0, 0, 10, 0, 0, 10, 0, 0,
+    0, 0, 0, 0, 0, 0, NULL,
+    color, color, color, color, color, color, color, color, color,
+    0, NULL, NULL, 0, size, 0, 0, 0);
+}
+
+//--------------------------------------------------------------------------
+void leviathanApplyArmorDamage(Moby* moby, struct MobDamageEventArgs* e)
+{
+  e->CustomFlags.ReducedDamage = 0;
+  if (!leviathanIsArmored(moby)) return;
+
+  float multiplier = clamp(mobGetFloat(moby, LEVIATHAN_PARAM_ARMORED_DAMAGE_MULTIPLIER), 0, 1);
+  if (multiplier >= 1) return;
+
+  // round up to quarter-health units so small positive hits still deal damage
+  e->DamageQuarters = (u32)ceilf(e->DamageQuarters * multiplier);
+  e->CustomFlags.ReducedDamage = 1;
+}
+
+//--------------------------------------------------------------------------
+int leviathanHandleArmorHit(Moby* moby, struct MobDamageEventArgs* e)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  if (!e->CustomFlags.WeakPointHit) return 0;
+  if (getDamageSourceFromOClass(e->SourceOClass) != MOB_DAMAGE_SOURCE_WRENCH) return 0;
+  if (!leviathanIsArmored(moby)) return 0;
+  if (pvars->MobVars.Health <= 0 || leviathanIsDying(moby)) return 0;
+  if (leviathanHasArmorHitForAction(moby, e->ActionId)) return 0;
+
+  // reliable damage events keep progress identical even if a client missed the laser state
+  // retain recent sweeps so late hits cannot count again after the next sweep
+  vars->ArmorHitActionIds[vars->ArmorHits % LEVIATHAN_ARMOR_HIT_HISTORY_COUNT] = e->ActionId;
+  ++vars->ArmorHits;
+  int armorBroken = !leviathanIsArmored(moby);
+  leviathanArmorHitEffects(moby, armorBroken);
+
+  if (e->DamageQuarters / 4.0f >= pvars->MobVars.Health) return 1;
+
+  // a late final hit still grants the full exhaustion window
+  if (armorBroken && pvars->MobVars.Action == LEVIATHAN_ACTION_LASER_EXHAUSTED)
+    pvars->MobVars.CurrentActionForTicks = 0;
+
+  if (!mobAmIOwner(moby)) return 1;
+  if (armorBroken) {
+    mobSetAction(moby, LEVIATHAN_ACTION_LASER_EXHAUSTED);
+  } else if (pvars->MobVars.ActionId == e->ActionId && leviathanIsLaserAttackAction(pvars->MobVars.Action)) {
+    // intermediate hits only interrupt the sweep they actually countered
+    mobSetAction(moby, LEVIATHAN_ACTION_FLINCH);
+  }
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+void leviathanHandleDamageLaserCooldown(Moby* moby, float newHp)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  LeviathanMobVars_t* leviathanVars = (LeviathanMobVars_t*)pvars->AdditionalMobVarsPtr;
+
+  // reset the laser cooldown when damage crosses a configured max-health band
+  int healthDivisions = mobGetInt(moby, LEVIATHAN_PARAM_LASER_COOLDOWN_RESET_HEALTH_DIVISIONS);
+  float maxHealth = pvars->MobVars.Config.MaxHealth;
+  if (healthDivisions <= 1) return;
+  if (maxHealth <= 0) return;
+  if (newHp <= 0) return;
+
+  int newHealthBand = (int)ceilf(healthDivisions * (newHp / maxHealth));
+  int oldHealthBand = (int)ceilf(healthDivisions * (pvars->MobVars.Health / maxHealth));
+  if (newHealthBand != oldHealthBand) {
+    leviathanResetActionCooldownTicks(moby, LEVIATHAN_ATTACK_ACTION_LASER);
+    leviathanVars->ActionCooldownTicks[LEVIATHAN_ATTACK_ACTION_LASER] = 1;
+  }
+}
+
+//--------------------------------------------------------------------------
+void leviathanOnDamage(Moby* moby, struct MobDamageEventArgs* e)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  int exhausted = leviathanIsExhausted(moby);
+  int armoredLaser = leviathanIsArmored(moby) && leviathanIsLaserAttackAction(pvars->MobVars.Action);
+  leviathanApplyArmorDamage(moby, e);
+
+  // use the state before this hit so the breaking blow scales identically on all clients
+  if (exhausted) e->DamageQuarters *= 2;
+
+  int armorHit = leviathanHandleArmorHit(moby, e);
+  e->CustomFlags.WeakPointHit = 0;
+
+  float newHp = pvars->MobVars.Health - e->DamageQuarters / 4.0f;
+  leviathanHandleDamageLaserCooldown(moby, newHp);
+
+  const struct MobOnDamageOptions options = {
+    .PlayHitSound = leviathanPlayHitSound,
+    .FlinchProbability = LEVIATHAN_FLINCH_PROBABILITY,
+    .FlinchPowerFactor = LEVIATHAN_FLINCH_PROBABILITY_PWR_FACTOR,
+    .DieAction = LEVIATHAN_ACTION_DIE,
+    .FlinchAction = LEVIATHAN_ACTION_FLINCH,
+    .BigFlinchAction = LEVIATHAN_ACTION_BIG_FLINCH,
+    // head counters interrupt armored sweeps; exhaustion lasts its full recovery window
+    .SuppressFlinch = armoredLaser || armorHit || leviathanIsExhausted(moby) || !e->DamageQuarters,
+    .RecordLastHitOnDeath = 1,
+  };
+  mobOnDamage(moby, e, &options);
 }
 
 //--------------------------------------------------------------------------
 int leviathanOnLocalDamage(Moby *moby, struct MobLocalDamageEventArgs *e)
 {
-	return mobDefaultOnLocalDamage(moby, e);
+  if (!mobDefaultOnLocalDamage(moby, e)) return 0;
+
+  e->CustomFlags.WeakPointHit = 0;
+  if (leviathanIsArmorHeadHit(moby, e))
+    e->CustomFlags.WeakPointHit = 1;
+  return 1;
 }
 
 //--------------------------------------------------------------------------
@@ -561,6 +714,55 @@ void leviathanComputeLaserTargets(Moby *moby)
   offset[1] = dir[0] * sinf(30 * MATH_DEG2RAD);
   vector_add(leviathanVars->LaserbeamTarget1, leviathanVars->LaserTargetPosition, offset);
   vector_subtract(leviathanVars->LaserbeamTarget2, leviathanVars->LaserTargetPosition, offset);
+}
+
+//--------------------------------------------------------------------------
+int leviathanComputeLaserSweep(Moby* moby, int firingTicks, VECTOR origin)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  MATRIX head;
+  VECTOR target;
+  mobyGetJointMatrix(moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, head);
+  vector_copy(origin, &head[12]);
+  leviathanComputeLaserTargets(moby);
+
+  // sweep back and forth at a fixed rate around the aim point
+  float alpha = (-cosf(firingTicks / (float)LEVIATHAN_LASER_FIRE_CYCLE_TICKS) + 1) / 2;
+  vector_lerp(target, vars->LaserbeamTarget1, vars->LaserbeamTarget2, alpha);
+  vector_subtract(vars->LaserbeamDirection, target, origin);
+  if (vector_sqrmag(vars->LaserbeamDirection) < 0.0001f) return 0;
+  vector_normalize(vars->LaserbeamDirection, vars->LaserbeamDirection);
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int leviathanFireLaser(Moby* moby, VECTOR origin, VECTOR direction, int bossStyle)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  if (!vars->LaserbeamMoby) vars->LaserbeamMoby = laserbeamCreate(moby);
+  Moby* beam = vars->LaserbeamMoby;
+  if (!beam) return 0;
+
+  float damage = pvars->MobVars.Config.Damage * mobGetFloat(moby, LEVIATHAN_PARAM_LASER_DAMAGE_MULTIPLIER);
+  float width = bossStyle ? 0.7f : 0.3f;
+  u32 colorBeam = bossStyle ? 0x8010C020 : 0x80208040;
+  u32 colorGlow = bossStyle ? 0x5020FF20 : 0x3020FF20;
+  beam->State = LASERBEAM_STATE_ACTIVATED;
+  laserbeamSet(beam, origin, direction, 100, width, damage, MOB_DAMAGE_FLAG_BASE,
+    colorBeam, colorGlow, 0x00FF00, 0x00FF00, 0x45, 0x0E);
+  holoshieldDamageBeam(beam);
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+void leviathanStopLaser(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  if (vars->LaserbeamMoby)
+    vars->LaserbeamMoby->State = LASERBEAM_STATE_DEACTIVATED;
 }
 
 //--------------------------------------------------------------------------
@@ -990,9 +1192,7 @@ void leviathanDoAction(Moby *moby)
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
 	LeviathanMobVars_t *leviathanVars = (LeviathanMobVars_t *)pvars->AdditionalMobVarsPtr;
 	Moby *target = pvars->MobVars.MoveVars.Target;
-	Moby *laserbeamMoby = leviathanVars->LaserbeamMoby;
 	VECTOR t;
-	int isBoss = leviathanIsBoss(moby);
 	// float speed = pvars->MobVars.Config.Speed;
 	float turnSpeed = 1 * (pvars->MobVars.MoveVars.Grounded ? LEVIATHAN_TURN_RADIANS_PER_SEC : LEVIATHAN_TURN_AIR_RADIANS_PER_SEC);
 	// float acceleration = pvars->MobVars.MoveVars.Grounded ? LEVIATHAN_MOVE_ACCELERATION : LEVIATHAN_MOVE_AIR_ACCELERATION;
@@ -1020,10 +1220,7 @@ void leviathanDoAction(Moby *moby)
 
 	// default deactivate laserbeam
 	// will get set to activated below
-	if (laserbeamMoby)
-	{
-		laserbeamMoby->State = LASERBEAM_STATE_DEACTIVATED;
-	}
+  leviathanStopLaser(moby);
 
 	switch (pvars->MobVars.Action)
 	{
@@ -1148,20 +1345,8 @@ void leviathanDoAction(Moby *moby)
     }
 
     mobTransAnim(moby, LEVIATHAN_ANIM_LASER_FIRE_ACTIVE, 0);
-    if (!laserbeamMoby)
-      laserbeamMoby = leviathanVars->LaserbeamMoby = laserbeamCreate(moby);
-
-    MATRIX mtxTailHead;
-    VECTOR targetPos;
-    mobyGetJointMatrix(moby, LEVIATHAN_SUBSKELETON_JOINT_TAIL_HEAD, mtxTailHead);
-    leviathanComputeLaserTargets(moby);
-
-    // sweep back and forth at a fixed rate around the aim point
-    float alpha = (-cosf(firingTicks / (float)LEVIATHAN_LASER_FIRE_CYCLE_TICKS) + 1) / 2;
-    vector_lerp(targetPos, leviathanVars->LaserbeamTarget1, leviathanVars->LaserbeamTarget2, alpha);
-    vector_subtract(leviathanVars->LaserbeamDirection, targetPos, &mtxTailHead[12]);
-    if (vector_sqrmag(leviathanVars->LaserbeamDirection) < 0.0001) break;
-    vector_normalize(leviathanVars->LaserbeamDirection, leviathanVars->LaserbeamDirection);
+    VECTOR origin;
+    if (!leviathanComputeLaserSweep(moby, firingTicks, origin)) break;
 
     // stop firing when the beam extends too far from the body's forward direction
     if (mobAmIOwner(moby) && vector_innerproduct(leviathanVars->LaserbeamDirection, moby->M0_03) < cosf(LEVIATHAN_LASER_MAX_ANGLE)) {
@@ -1169,15 +1354,7 @@ void leviathanDoAction(Moby *moby)
       break;
     }
 
-    if (laserbeamMoby) {
-      float damage = pvars->MobVars.Config.Damage * mobGetFloat(moby, LEVIATHAN_PARAM_LASER_DAMAGE_MULTIPLIER);
-      float width = isBoss ? 0.7 : 0.3;
-      u32 colorBeam = isBoss ? 0x8010C020 : 0x80208040;
-      u32 colorGlow = isBoss ? 0x5020FF20 : 0x3020FF20;
-      laserbeamMoby->State = LASERBEAM_STATE_ACTIVATED;
-      laserbeamSet(laserbeamMoby, &mtxTailHead[12], leviathanVars->LaserbeamDirection, 100, width, damage, MOB_DAMAGE_FLAG_BASE, colorBeam, colorGlow, 0x00ff00, 0x00ff00, 0x45, 0x0E);
-      holoshieldDamageBeam(laserbeamMoby);
-    }
+    leviathanFireLaser(moby, origin, leviathanVars->LaserbeamDirection, leviathanIsBoss(moby));
     break;
 	}
 	case LEVIATHAN_ACTION_SPAWN:
@@ -1190,7 +1367,7 @@ void leviathanDoAction(Moby *moby)
 		case LEVIATHAN_ACTION_BIG_FLINCH:
 		{
       decTimerU8(&pvars->MobVars.Knockback.Ticks);
-      int animFlinchId = pvars->MobVars.Action == LEVIATHAN_ACTION_BIG_FLINCH ? LEVIATHAN_ANIM_BIG_FLINCH : LEVIATHAN_ANIM_BIG_FLINCH;
+      int animFlinchId = pvars->MobVars.Action == LEVIATHAN_ACTION_BIG_FLINCH ? LEVIATHAN_ANIM_HUGE_FLINCH : LEVIATHAN_ANIM_BIG_FLINCH;
 
       mobTransAnim(moby, animFlinchId, 0);
       
@@ -1343,6 +1520,7 @@ void leviathanForceLocalAction(Moby *moby, int action)
   case LEVIATHAN_ACTION_ATTACK_LASER_LOCKON:
   {
     pvars->MobVars.MoveVars.ForceUseTargetPosition = 0;
+    leviathanStopLaser(moby);
     break;
   }
 	}
@@ -1468,8 +1646,12 @@ void leviathanForceLocalAction(Moby *moby, int action)
 //--------------------------------------------------------------------------
 short leviathanGetArmor(Moby *moby)
 {
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	return pvars->MobVars.Config.Bangles;
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  int bangles = pvars->MobVars.Config.Bangles;
+  if (vars->ArmorHits >= leviathanGetArmorBreakHits(moby))
+    bangles &= ~LEVIATHAN_ARMOR_BANGLES;
+  return bangles;
 }
 
 //--------------------------------------------------------------------------
@@ -1581,7 +1763,7 @@ int leviathanCanAttack(struct MobPVar *pvars)
 int leviathanIsFlinching(Moby *moby)
 {
 	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	return (moby->AnimSeqId == LEVIATHAN_ANIM_FLINCH || moby->AnimSeqId == LEVIATHAN_ANIM_BIG_FLINCH) && !pvars->MobVars.AnimationLooped;
+  return (moby->AnimSeqId == LEVIATHAN_ANIM_BIG_FLINCH || moby->AnimSeqId == LEVIATHAN_ANIM_HUGE_FLINCH) && !pvars->MobVars.AnimationLooped;
 }
 
 //--------------------------------------------------------------------------

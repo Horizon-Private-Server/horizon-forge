@@ -246,83 +246,18 @@ void swarmerPlayHitSound(Moby* moby)
 //--------------------------------------------------------------------------
 void swarmerOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
-  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
-	float damage = e->DamageQuarters / 4.0;
-  float newHp = pvars->MobVars.Health - damage;
-
-  if (damage > 0 && newHp > 0)
-    swarmerPlayHitSound(moby);
-
-	int canFlinch = pvars->MobVars.Action != SWARMER_ACTION_FLINCH 
-            && pvars->MobVars.Action != SWARMER_ACTION_BIG_FLINCH
-            && pvars->MobVars.FlinchCooldownTicks == 0;
-
-#if ALWAYS_FLINCH
-  canFlinch = 1;
-#endif
-
-  int isShock = e->DamageFlags & 0x40;
-  int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
-
-	// destroy
-	if (newHp <= 0) {
-    swarmerForceLocalAction(moby, SWARMER_ACTION_DIE);
-	}
-
-	// knockback
-  // swarmers always have knockback
+  // these mobs always receive at least the minimum knockback
   if (e->Knockback.Power < 3) e->Knockback.Power = 3;
-	if (e->Knockback.Power > 0 && (canFlinch || e->Knockback.Force))
-	{
-		memcpy(&pvars->MobVars.Knockback, &e->Knockback, sizeof(struct Knockback));
-	}
 
-  // flinch
-	if (mobAmIOwner(moby))
-	{
-		float damageRatio = damage / pvars->MobVars.Config.Health;
-    float powerFactor = SWARMER_FLINCH_PROBABILITY_PWR_FACTOR * e->Knockback.Power;
-    float probability = clamp((damageRatio * SWARMER_FLINCH_PROBABILITY) + powerFactor, 0, MOB_MAX_FLINCH_PROBABILITY);
-
-#if ALWAYS_FLINCH
-    probability = 2;
-    powerFactor = 2;
-#endif
-
-    if (canFlinch) {
-      if (e->Knockback.Force) {
-        mobSetAction(moby, SWARMER_ACTION_BIG_FLINCH);
-      } else if (isShock) {
-        mobSetAction(moby, SWARMER_ACTION_FLINCH);
-      } else if (rollChance(probability)) {
-        if (rollChance(powerFactor)) {
-          mobSetAction(moby, SWARMER_ACTION_BIG_FLINCH);
-        } else {
-          mobSetAction(moby, SWARMER_ACTION_FLINCH);
-        }
-      }
-    }
-
-    // auto aggro
-    if (!pvars->MobVars.MoveVars.Target) {
-      Guber * guber = guberGetObjectByUID(e->SourceUID);
-      Moby* moby = guber ? guber->VTable->GetMoby(guber) : NULL;
-      Player* target = mobyGetPlayer(moby);
-      if (target) {
-        Moby* targetMoby = playerGetTargetMoby(target);
-        if (targetMoby) {
-          pvars->MobVars.MoveVars.Target = targetMoby;
-          pvars->MobVars.Dirty = 1;
-        }
-      }
-    }
-	}
-
-  // short freeze
-  if (isShortFreeze && pvars->MobVars.SlowTicks < MOB_SHORT_FREEZE_DURATION_TICKS) {
-    pvars->MobVars.SlowTicks = MOB_SHORT_FREEZE_DURATION_TICKS;
-    mobResetMoveStep(moby);
-  }
+  const struct MobOnDamageOptions options = {
+    .PlayHitSound = swarmerPlayHitSound,
+    .DieAction = SWARMER_ACTION_DIE,
+    .FlinchProbability = SWARMER_FLINCH_PROBABILITY,
+    .FlinchPowerFactor = SWARMER_FLINCH_PROBABILITY_PWR_FACTOR,
+    .FlinchAction = SWARMER_ACTION_FLINCH,
+    .BigFlinchAction = SWARMER_ACTION_BIG_FLINCH,
+  };
+  mobOnDamage(moby, e, &options);
 }
 
 //--------------------------------------------------------------------------

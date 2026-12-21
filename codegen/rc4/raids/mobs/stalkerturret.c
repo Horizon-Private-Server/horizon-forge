@@ -288,36 +288,15 @@ void stalkerturretPlayHitSound(Moby* moby)
 //--------------------------------------------------------------------------
 void stalkerturretOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
-  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
-	float damage = e->DamageQuarters / 4.0;
-  float newHp = pvars->MobVars.Health - damage;
-
-  if (damage > 0 && newHp > 0)
-    stalkerturretPlayHitSound(moby);
-
-  int isShock = e->DamageFlags & 0x40;
-  int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
-
-	// destroy
-	if (newHp <= 0) {
-    stalkerturretForceLocalAction(moby, STALKERTURRET_ACTION_DIE);
-	}
-
-  // auto aggro
-	if (mobAmIOwner(moby)) {
-    if (!pvars->MobVars.MoveVars.Target) {
-      Guber * guber = guberGetObjectByUID(e->SourceUID);
-      Moby* moby = guber ? guber->VTable->GetMoby(guber) : NULL;
-      Player* target = mobyGetPlayer(moby);
-      if (target) {
-        Moby* targetMoby = playerGetTargetMoby(target);
-        if (targetMoby) {
-          pvars->MobVars.MoveVars.Target = targetMoby;
-          pvars->MobVars.Dirty = 1;
-        }
-      }
-    }
-	}
+  const struct MobOnDamageOptions options = {
+    .PlayHitSound = stalkerturretPlayHitSound,
+    .DieAction = STALKERTURRET_ACTION_DIE,
+    .FlinchAction = -1,
+    .BigFlinchAction = -1,
+    .DisableReactions = 1,
+    .DisableSlowdown = 1,
+  };
+  mobOnDamage(moby, e, &options);
 }
 
 //--------------------------------------------------------------------------

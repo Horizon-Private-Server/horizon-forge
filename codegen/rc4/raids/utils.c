@@ -34,6 +34,7 @@
 #include "game.h"
 #include "bank/bank.h"
 #include "utils.h"
+#include "damage.h"
 
 extern struct RaidsMapConfig MapConfig;
 

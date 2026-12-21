@@ -374,69 +374,47 @@ void reactorPlayHitSound(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
-void reactorOnDamage(Moby *moby, struct MobDamageEventArgs *e)
+void reactorHandleDamageDialog(Moby* moby, float newHp)
 {
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	ReactorMobVars_t *reactorVars = (ReactorMobVars_t *)pvars->AdditionalMobVarsPtr;
-	float damage = e->DamageQuarters / 4.0;
-	int canFlinch = pvars->MobVars.Action != REACTOR_ACTION_FLINCH && pvars->MobVars.Action != REACTOR_ACTION_BIG_FLINCH && pvars->MobVars.FlinchCooldownTicks == 0;
+  if (newHp <= 0) return;
 
-#if ALWAYS_FLINCH
-	canFlinch = 1;
-#endif
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  ReactorMobVars_t* reactorVars = (ReactorMobVars_t*)pvars->AdditionalMobVarsPtr;
 
-	int isShock = e->DamageFlags & MOB_DAMAGE_FLAG_SHOCK;
-	int isShortFreeze = e->DamageFlags & RAIDS_DAMAGE_FLAG_SHORT_FREEZE;
+  // damage accumulated since the last dialog increases its probability
+  float halfMaxHealth = pvars->MobVars.Config.MaxHealth * 0.5f;
+  float probability = 0.5f * ((reactorVars->HealthLastDialog - newHp) / pvars->MobVars.Config.MaxHealth);
+  if (newHp <= halfMaxHealth && pvars->MobVars.Health > halfMaxHealth) {
+    playDialog(reactorOnReachHalfDamageDialogIds[rand(COUNT_OF(reactorOnReachHalfDamageDialogIds))], 1);
+    reactorVars->HealthLastDialog = newHp;
+  } else if (rollChance(probability)) {
+    reactorPlayDialog(moby, reactorOnDamageDialogIds[rand(COUNT_OF(reactorOnDamageDialogIds))]);
+    reactorVars->HealthLastDialog = newHp;
+  }
+}
 
-	// take more damage in crouch action
-	if (pvars->MobVars.Action == REACTOR_ACTION_ATTACK_CHARGE && moby->AnimSeqId == REACTOR_ANIM_KNEE_DOWN)
-	{
-		e->DamageQuarters *= 2;
-		damage *= 2;
-	}
+//--------------------------------------------------------------------------
+void reactorOnDamage(Moby* moby, struct MobDamageEventArgs* e)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
 
-	float newHp = pvars->MobVars.Health - damage;
+  // crouching damage must be scaled before death and flinch checks
+  if (pvars->MobVars.Action == REACTOR_ACTION_ATTACK_CHARGE && moby->AnimSeqId == REACTOR_ANIM_KNEE_DOWN)
+    e->DamageQuarters *= 2;
 
-  if (damage > 0 && newHp > 0)
-    reactorPlayHitSound(moby);
-
-	// destroy
-	if (newHp <= 0)
-	{
-		reactorForceLocalAction(moby, REACTOR_ACTION_DIE);
-		pvars->MobVars.LastHitBy = e->SourceUID;
-		pvars->MobVars.LastHitByOClass = e->SourceOClass;
-	}
-	else
-	{
-
-		// increase odds of playing damage dialog as amount of damage taken increases since last dialog
-		// or if we reach half health stage play respective dialog
-		float halfMaxHealth = pvars->MobVars.Config.MaxHealth * 0.5;
-		float probability = 0.5 * ((reactorVars->HealthLastDialog - newHp) / pvars->MobVars.Config.MaxHealth);
-		if (newHp <= halfMaxHealth && pvars->MobVars.Health > halfMaxHealth)
-		{
-			playDialog(reactorOnReachHalfDamageDialogIds[rand(COUNT_OF(reactorOnReachHalfDamageDialogIds))], 1);
-			reactorVars->HealthLastDialog = newHp;
-		}
-		else if (rollChance(probability))
-		{
-			reactorPlayDialog(moby, reactorOnDamageDialogIds[rand(COUNT_OF(reactorOnDamageDialogIds))]);
-			reactorVars->HealthLastDialog = newHp;
-		}
-	}
-
-	float damageRatio = damage / pvars->MobVars.Config.Health;
-	float powerFactor = REACTOR_FLINCH_PROBABILITY_PWR_FACTOR * e->Knockback.Power;
-	float probability = clamp((damageRatio * REACTOR_FLINCH_PROBABILITY) + powerFactor, 0, MOB_MAX_FLINCH_PROBABILITY);
-	mobHandleFlinch(moby, e, canFlinch, isShock, probability, powerFactor, REACTOR_ACTION_FLINCH, REACTOR_ACTION_BIG_FLINCH);
-
-	// short freeze
-	if (isShortFreeze && pvars->MobVars.SlowTicks < MOB_SHORT_FREEZE_DURATION_TICKS)
-	{
-		pvars->MobVars.SlowTicks = MOB_SHORT_FREEZE_DURATION_TICKS;
-		mobResetMoveStep(moby);
-	}
+  float newHp = pvars->MobVars.Health - e->DamageQuarters / 4.0f;
+  const struct MobOnDamageOptions options = {
+    .PlayHitSound = reactorPlayHitSound,
+    .FlinchProbability = REACTOR_FLINCH_PROBABILITY,
+    .FlinchPowerFactor = REACTOR_FLINCH_PROBABILITY_PWR_FACTOR,
+    .DieAction = REACTOR_ACTION_DIE,
+    .FlinchAction = REACTOR_ACTION_FLINCH,
+    .BigFlinchAction = REACTOR_ACTION_BIG_FLINCH,
+    .DisableAutoAggro = 1,
+    .RecordLastHitOnDeath = 1,
+  };
+  mobOnDamage(moby, e, &options);
+  reactorHandleDamageDialog(moby, newHp);
 }
 
 //--------------------------------------------------------------------------

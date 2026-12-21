@@ -9,6 +9,8 @@
 #include <libdl/player.h>
 #include <libdl/guber.h>
 
+#include "damage.h"
+
 //--------------------------------------------------------------------------
 // enums
 //--------------------------------------------------------------------------
@@ -24,8 +26,6 @@ enum RaidsProgressionReward
 
 struct MobSpawnEventArgs;
 struct MobCreateArgs;
-struct MobDamageEventArgs;
-enum MobDamageSource;
 
 //--------------------------------------------------------------------------
 // structs
@@ -34,21 +34,6 @@ struct RaidsPlayerStats
 {
   float Speed;
   float MaxHealth;
-};
-
-// local calculation only; damage is quantized once when the event is sent
-struct RaidsPlayerDamageContext
-{
-  Player* Attacker;
-  Moby* Source;
-  Moby* Target;
-  int WeaponId;
-  int DamageSource; // enum MobDamageSource
-  float Damage;
-  float CritChance;
-  float CritMultiplier;
-  int IsCritical;
-  u32 DamageFlags;
 };
 
 //--------------------------------------------------------------------------
@@ -65,7 +50,7 @@ typedef int (*ModeTryCreateMob_func)(struct MobCreateArgs* args);
 typedef void (*ModeRequestLoot_func)(int gadgetId);
 typedef void (*ModeOnMissionComplete_func)(int cuboidIdx);
 typedef void (*ModeOnMissionFail_func)(void);
-typedef void (*ModeProcessPlayerDamage_func)(Moby* target, Moby* source, float* damage, u32* damageFlags);
+typedef void (*ModeProcessPlayerDamage_func)(Moby* target, Moby* source, float* damage, u32* damageFlags, struct RaidsDamageFlags* customFlags);
 typedef void (*ModeDrawHud_func)(void);
 typedef void (*ModeProgressionReward_func)(int kind, u64 amount);
 typedef void (*ModeProgressionContracts_func)(u32 completed);
