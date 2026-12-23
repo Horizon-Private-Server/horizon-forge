@@ -4,13 +4,16 @@
 #include <libdl/graphics.h>
 #include <libdl/moby.h>
 #include <libdl/math.h>
+#include <libdl/math3d.h>
 #include <libdl/random.h>
 #include <libdl/sha1.h>
 #include <libdl/radar.h>
 #include <libdl/color.h>
+#include <libdl/player.h>
 
 #include "game.h"
 #include "mobs/mob.h"
+#include "mobs/swamper.h"
 #include "pathfind.h"
 #include "utils.h"
 #include "common.h"
@@ -97,6 +100,7 @@ void swamperPreUpdate(Moby *moby)
 	SwamperMobVars_t *swamperVars = (SwamperMobVars_t *)pvars->AdditionalMobVarsPtr;
 
 	mobDefaultPreUpdate(moby);
+  decTimerU16(&swamperVars->LocalArmorHitCooldownTicks);
 
 	if (!mobIsFrozen(moby))
 		mobTickActionCooldowns(moby, SWAMPER_ATTACK_ACTION_COUNT, swamperVars->ActionCooldownTicks, swamperVars->ActionQueuedForTicks);
@@ -234,8 +238,77 @@ void swamperPlayHitSound(Moby* moby)
 }
 
 //--------------------------------------------------------------------------
+int swamperGetArmorBreakHits(Moby* moby)
+{
+  return clamp(mobGetInt(moby, SWAMPER_PARAM_ARMOR_BREAK_HITS), 1, 65535);
+}
+
+//--------------------------------------------------------------------------
+int swamperIsArmored(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  SwamperMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  return (pvars->MobVars.Config.Bangles & SWAMPER_BANGLE_ARMOR) &&
+    vars->ArmorHits < swamperGetArmorBreakHits(moby);
+}
+
+//--------------------------------------------------------------------------
+void swamperApplyArmorDamage(Moby* moby, struct MobDamageEventArgs* e)
+{
+  e->CustomFlags.ReducedDamage = 0;
+  if (!swamperIsArmored(moby)) return;
+
+  float multiplier = clamp(mobGetFloat(moby, SWAMPER_PARAM_ARMORED_DAMAGE_MULTIPLIER), 0, 1);
+  if (multiplier >= 1) return;
+
+  e->DamageQuarters = (u32)ceilf(e->DamageQuarters * multiplier);
+  e->CustomFlags.ReducedDamage = 1;
+}
+
+//--------------------------------------------------------------------------
+void swamperArmorHitEffects(Moby* moby, int broken)
+{
+  MATRIX jaw;
+  mobyGetJointMatrix(moby, SWAMPER_SUBSKELETON_JOINT_JAW, jaw);
+  u32 color = broken ? SWAMPER_ARMOR_BREAK_COLOR : SWAMPER_ARMOR_HIT_COLOR;
+  float size = mobGetScaleMultiplier(moby) * (broken ? 2.0f : 1.0f);
+
+  // match the leviathan's local sparks; the shared damage callback handles bangle debris
+  mobySpawnExplosion(vector_read(&jaw[12]),
+    0, 0, 10, 0, 0, 10, 0, 0,
+    0, 0, 0, 0, 0, 0, NULL,
+    color, color, color, color, color, color, color, color, color,
+    0, NULL, NULL, 0, size, 0, 0, 0);
+}
+
+//--------------------------------------------------------------------------
+int swamperHandleArmorHit(Moby* moby, struct MobDamageEventArgs* e)
+{
+  struct MobPVar* pvars = moby->PVar;
+  if (!e->CustomFlags.WeakPointHit) return 0;
+  if (getDamageSourceFromOClass(e->SourceOClass) != MOB_DAMAGE_SOURCE_WRENCH) return 0;
+  if (pvars->MobVars.Health <= 0 || swamperIsDying(moby)) return 0;
+  if (!swamperIsArmored(moby)) return 0;
+
+  // the attacking player's cooldown approves the counter before it is sent
+  SwamperMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  ++vars->ArmorHits;
+  swamperArmorHitEffects(moby, !swamperIsArmored(moby));
+  return 1;
+}
+
+//--------------------------------------------------------------------------
 void swamperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 {
+  // the breaking blow uses the armor state before this hit on every client
+  swamperApplyArmorDamage(moby, e);
+  int armorHit = swamperHandleArmorHit(moby, e);
+  e->CustomFlags.WeakPointHit = 0;
+  if (!e->DamageQuarters) {
+    if (armorHit) swamperPlayHitSound(moby);
+    return;
+  }
+
   // these mobs always receive at least the minimum knockback
   if (e->Knockback.Power < 3) e->Knockback.Power = 3;
 
@@ -251,9 +324,29 @@ void swamperOnDamage(Moby* moby, struct MobDamageEventArgs* e)
 }
 
 //--------------------------------------------------------------------------
-int swamperOnLocalDamage(Moby *moby, struct MobLocalDamageEventArgs *e)
+int swamperCanRegisterArmorHit(Moby* moby, struct MobLocalDamageEventArgs* e)
 {
-	return mobDefaultOnLocalDamage(moby, e);
+  struct MobPVar* pvars = moby->PVar;
+  SwamperMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  if (!e->PlayerDamager || !playerIsLocal(e->PlayerDamager)) return 0;
+  if (!e->Damager || !e->Collision) return 0;
+  if (getDamageSourceFromOClass(e->Damager->OClass) != MOB_DAMAGE_SOURCE_WRENCH) return 0;
+  if (pvars->MobVars.Health <= 0 || swamperIsDying(moby)) return 0;
+  if (!swamperIsArmored(moby) || vars->LocalArmorHitCooldownTicks) return 0;
+  return 1;
+}
+
+//--------------------------------------------------------------------------
+int swamperOnLocalDamage(Moby* moby, struct MobLocalDamageEventArgs* e)
+{
+  // reuse the validated counter flag; any native wrench contact can break this armor
+  e->CustomFlags.WeakPointHit = swamperCanRegisterArmorHit(moby, e);
+  if (e->CustomFlags.WeakPointHit) {
+    struct MobPVar* pvars = moby->PVar;
+    SwamperMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+    vars->LocalArmorHitCooldownTicks = SWAMPER_ARMOR_HIT_COOLDOWN_TICKS;
+  }
+  return mobDefaultOnLocalDamage(moby, e);
 }
 
 //--------------------------------------------------------------------------
@@ -679,16 +772,12 @@ void swamperForceLocalAction(Moby *moby, int action)
 //--------------------------------------------------------------------------
 short swamperGetArmor(Moby *moby)
 {
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-	float t = pvars->MobVars.Health / pvars->MobVars.Config.MaxHealth;
-	int bangles = pvars->MobVars.Config.Bangles;
-
-	if (t < MOB_ARMOR_THRESHOLD_LOW)
-		return 0; // remove armor bangle
-	else if (t < MOB_ARMOR_THRESHOLD_HIGH)
-		return bangles;
-
-	return bangles;
+  struct MobPVar* pvars = moby->PVar;
+  SwamperMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  int bangles = pvars->MobVars.Config.Bangles;
+  if (vars->ArmorHits >= swamperGetArmorBreakHits(moby))
+    bangles &= ~SWAMPER_BANGLE_ARMOR;
+  return bangles;
 }
 
 //--------------------------------------------------------------------------

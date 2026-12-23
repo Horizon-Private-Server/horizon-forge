@@ -445,7 +445,8 @@ MonoBehaviour:
     AttackCooldownSeconds: 2
     DamageCooldownSeconds: 0.017
   - Mob: 2
-    Description: 
+    Description: Armored variants take reduced damage until repeated wrench hits
+      break their armor.
     BlipType: 4
     BlipTeam: 1
     Variants:
@@ -536,6 +537,27 @@ MonoBehaviour:
         ThreeStars: 2
         FourStars: 2
         FiveStars: 2
+    - Name: Armored Damage Multiplier
+      Description: Fraction of incoming damage taken while the armor bangle remains.
+        Wrench hits break armor permanently.
+      ValueType: 3
+      DefaultValue:
+        OneStar: 0.025
+        TwoStars: 0.025
+        ThreeStars: 0.025
+        FourStars: 0.025
+        FiveStars: 0.025
+    - Name: Armor Break Hits
+      Description: Wrench hits required to break armor. Any body hit counts, with
+        a 0.5 second cooldown per attacking player. Values are clamped to 1 through
+        65535.
+      ValueType: 1
+      DefaultValue:
+        OneStar: 1
+        TwoStars: 1
+        ThreeStars: 1
+        FourStars: 1
+        FiveStars: 1
     BaseColor: {r: 0.25, g: 0.25, b: 0.25, a: 1}
     GlowColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     SpriteColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}

@@ -26,6 +26,13 @@
 #define SWAMPER_BITE_ATTACK_HIT_FRAME_START (22)
 #define SWAMPER_BITE_ATTACK_HIT_FRAME_END (30)
 
+//--------------------------------------------------------------------------
+// armor
+//--------------------------------------------------------------------------
+#define SWAMPER_ARMOR_HIT_COOLDOWN_TICKS (TPS / 2)
+#define SWAMPER_ARMOR_HIT_COLOR (0x8000FFFF)
+#define SWAMPER_ARMOR_BREAK_COLOR (0x8080FF80)
+
 enum SwamperAttackActions
 {
 	SWAMPER_ATTACK_ACTION_BITE,
@@ -38,6 +45,8 @@ enum SwamperParameters
 	SWAMPER_PARAM_BITE_DAMAGE_MULTIPLIER = 0,
 	SWAMPER_PARAM_BITE_ATTACK_SPEED_MULTIPLIER = 1,
 	SWAMPER_PARAM_BITE_LUNGE_MULTIPLIER = 2,
+  SWAMPER_PARAM_ARMORED_DAMAGE_MULTIPLIER = 3,
+  SWAMPER_PARAM_ARMOR_BREAK_HITS = 4,
 };
 
 enum SwamperAnimId
@@ -90,6 +99,8 @@ typedef struct SwamperMobVars
 {
 	u32 ActionCooldownTicks[SWAMPER_ATTACK_ACTION_COUNT];
 	u32 ActionQueuedForTicks[SWAMPER_ATTACK_ACTION_COUNT];
+  u16 ArmorHits;
+  u16 LocalArmorHitCooldownTicks;
 } SwamperMobVars_t;
 
 extern struct MobVTable SwamperVTable;
