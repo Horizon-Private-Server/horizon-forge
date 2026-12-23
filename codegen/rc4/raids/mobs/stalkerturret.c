@@ -623,7 +623,7 @@ void stalkerturretDoAction(Moby* moby)
   float targetGatlingSpeed = 0;
   if (stalkerturretIsAttacking(moby)) targetGatlingSpeed = mobGetFloat(moby, STALKERTURRET_PARAM_FIRE_GATLING_MAX_SPEED);
   turretVars->GatlingSpeed = lerpf(turretVars->GatlingSpeed, targetGatlingSpeed, 1 - powf(MATH_E, -mobGetFloat(moby, STALKERTURRET_PARAM_FIRE_GATLING_ACCELERATION) * MATH_DT));
-  turretVars->GatlingRotation = clampAngle(turretVars->GatlingRotation + (turretVars->GatlingSpeed * MATH_DT));
+  turretVars->GatlingRotation = clampAngle(turretVars->GatlingRotation + (turretVars->GatlingSpeed * freezeFactor * MATH_DT));
 
   pvars->MobVars.CurrentActionForTicks ++;
 }

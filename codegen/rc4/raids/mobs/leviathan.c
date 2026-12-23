@@ -176,12 +176,56 @@ int leviathanGetActionReady(Moby *moby, enum LeviathanAttackActions action)
 }
 
 //--------------------------------------------------------------------------
+int leviathanHasFreezeTick(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  return vars->FreezeTickAccumulator >= LEVIATHAN_FREEZE_TICK_SCALE;
+}
+
+//--------------------------------------------------------------------------
+void leviathanUpdateFreezeTick(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  float speed = pvars->MobVars.Health > 0 ? mobGetFreezeSpeedFactor(moby) : 1;
+  if (speed >= 1) {
+    vars->FreezeTickAccumulator = LEVIATHAN_FREEZE_TICK_SCALE;
+    return;
+  }
+
+  // refreshing freeze retains fractional progress
+  int progress = vars->FreezeTickAccumulator % LEVIATHAN_FREEZE_TICK_SCALE;
+  progress += (int)(clamp(speed, 0, 1) * LEVIATHAN_FREEZE_TICK_SCALE + 0.5f);
+  vars->FreezeTickAccumulator = progress;
+}
+
+//--------------------------------------------------------------------------
+void leviathanTickAction(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  switch (pvars->MobVars.Action) {
+  case LEVIATHAN_ACTION_ATTACK_RAKE:
+  case LEVIATHAN_ACTION_ATTACK_LASER:
+  case LEVIATHAN_ACTION_ATTACK_LASER_LOCKON:
+  case LEVIATHAN_ACTION_STAB_STUCK:
+  case LEVIATHAN_ACTION_LASER_EXHAUSTED:
+    if (!leviathanHasFreezeTick(moby)) return;
+    break;
+  }
+
+  // movement decisions and animation-driven attacks keep their normal action ages
+  ++pvars->MobVars.CurrentActionForTicks;
+}
+
+//--------------------------------------------------------------------------
 void leviathanPreUpdate(Moby *moby)
 {
   if (!moby || !moby->PVar) return;
   struct MobPVar* pvars = moby->PVar;
   LeviathanMobVars_t* vars = pvars->AdditionalMobVarsPtr;
   mobDefaultPreUpdate(moby);
+  leviathanUpdateFreezeTick(moby);
 
   if (!mobIsFrozen(moby)) {
     int defaultActions = leviathanUsesDefaultActions(moby);
@@ -290,6 +334,8 @@ void leviathanPostUpdate(Moby *moby)
 		break;
 	}
 	}
+
+  if (pvars->MobVars.Health > 0) animSpeed *= mobGetFreezeSpeedFactor(moby);
 
 	if (mobIsFrozen(moby) || (moby->DrawDist == 0 && !mobIsAttacking(moby) && !leviathanIsSpawning(pvars) && !leviathanIsDying(moby) && !leviathanIsFlinching(moby)))
 	{
@@ -1927,7 +1973,7 @@ void leviathanDoAction(Moby *moby)
 
 	// DPRINTF("(%d) %d:%f\n", pvars->MobVars.Action, moby->AnimSeqId, moby->AnimSeqT);
 
-	pvars->MobVars.CurrentActionForTicks++;
+  leviathanTickAction(moby);
 }
 
 //--------------------------------------------------------------------------

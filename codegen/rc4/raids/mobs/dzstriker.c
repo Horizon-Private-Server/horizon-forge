@@ -173,7 +173,6 @@ void dzstrikerPostUpdate(Moby* moby)
   // adjust animSpeed by speed and by animation
   float baseSpeed = 0.5;
 	float animSpeed = baseSpeed * (pvars->MobVars.Config.Speed / MOB_BASE_SPEED) / scale;
-  animSpeed *= mobGetFreezeSpeedFactor(moby);
   if (moby->AnimSeqId == DZSTRIKER_LEGS_ANIM_JUMP) {
     animSpeed = baseSpeed * (1 - powf(moby->AnimSeqT / 35, 2));
     if (pvars->MobVars.MoveVars.Grounded) {
@@ -184,6 +183,8 @@ void dzstrikerPostUpdate(Moby* moby)
   } else if (dzstrikerIsDying(moby)) {
     animSpeed = baseSpeed;
   }
+
+  if (pvars->MobVars.Health > 0) animSpeed *= mobGetFreezeSpeedFactor(moby);
 
 	if ((moby->DrawDist == 0 && !dzstrikerIsAttacking(moby) && !dzstrikerIsSpawning(pvars) && !dzstrikerIsDying(moby) && !dzstrikerIsFlinching(moby))) {
 		moby->AnimSpeed = 0;

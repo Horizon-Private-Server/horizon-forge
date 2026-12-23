@@ -189,6 +189,7 @@ typedef struct ReactorMobVars
 	Moby *PrepShotWithFireParticleMoby2;
 	float AnimSpeedAdditive;
 	float HealthLastDialog;
+  float SwingElapsedTicks;
 	u16 DialogCooldownTicks;
 	char ChargeChargeupTargetCount;
 	char ChargeHasPlayedSound;

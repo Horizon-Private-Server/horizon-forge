@@ -132,6 +132,19 @@ void reactorTransAnim(Moby *moby, int animId, float startOff)
 }
 
 //--------------------------------------------------------------------------
+int reactorUpdateSwingTime(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  ReactorMobVars_t* vars = pvars->AdditionalMobVarsPtr;
+  if (!pvars->MobVars.CurrentActionForTicks) vars->SwingElapsedTicks = 0;
+  if (vars->SwingElapsedTicks > TPS) return 1;
+
+  // a slowed swing must reach its strike before its attack timeout can end it
+  vars->SwingElapsedTicks += mobGetFreezeSpeedFactor(moby);
+  return 0;
+}
+
+//--------------------------------------------------------------------------
 void reactorPreUpdate(Moby *moby)
 {
 	if (!moby || !moby->PVar)
@@ -206,6 +219,8 @@ void reactorPostUpdate(Moby *moby)
 	{
 		animSpeed = reactorVars->AnimSpeedAdditive + 0.6;
 	}
+
+  if (pvars->MobVars.Health > 0) animSpeed *= mobGetFreezeSpeedFactor(moby);
 
 	// stop animation if frozen or not visible and just walking
 	// we do want to make sure the mob animated when attacking even if not visible
@@ -840,7 +855,7 @@ void reactorDoAction(Moby *moby)
 	case REACTOR_ACTION_ATTACK_SWING:
 	{
 		int attack1AnimId = REACTOR_ANIM_SWING;
-		if (pvars->MobVars.CurrentActionForTicks > 60)
+    if (reactorUpdateSwingTime(moby))
 		{
 			reactorTransAnim(moby, REACTOR_ANIM_IDLE, 0);
 			if (target)

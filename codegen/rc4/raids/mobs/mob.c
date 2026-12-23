@@ -1444,7 +1444,7 @@ float mobGetCurrentMoveSpeed(Moby* moby)
   VECTOR hVelocity;
 	struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   vector_projectonhorizontal(hVelocity, pvars->MobVars.MoveVars.Velocity);
-  return (vector_length(hVelocity) / (pvars->MobVars.Config.Speed * MATH_DT)) * mobGetFreezeSpeedFactor(moby);
+  return vector_length(hVelocity) / (pvars->MobVars.Config.Speed * MATH_DT);
 }
 
 //--------------------------------------------------------------------------

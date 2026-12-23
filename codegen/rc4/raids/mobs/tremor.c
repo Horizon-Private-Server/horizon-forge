@@ -175,6 +175,8 @@ void tremorPostUpdate(Moby *moby)
 		animSpeed *= mobGetFloat(moby, TREMOR_PARAM_MELEE_ATTACK_SPEED_MULTIPLIER);
 	}
 
+  if (pvars->MobVars.Health > 0) animSpeed *= mobGetFreezeSpeedFactor(moby);
+
 	if (mobIsFrozen(moby) || (moby->DrawDist == 0 && pvars->MobVars.Action == TREMOR_ACTION_WALK))
 	{
 		moby->AnimSpeed = 0;

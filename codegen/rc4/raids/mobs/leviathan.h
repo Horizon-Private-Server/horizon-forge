@@ -4,6 +4,7 @@
 #include "game.h"
 
 #define LEVIATHAN_RENDER_COST                    (300)
+#define LEVIATHAN_FREEZE_TICK_SCALE (100)
 
 #define LEVIATHAN_CHASE_TARGET_RADIUS						 (20.0)
 #define LEVIATHAN_CHASE_TURN_SPEED_MULT           (2.0)
@@ -73,7 +74,7 @@
 //--------------------------------------------------------------------------
 // damage window for the fast strike
 #define LEVIATHAN_STAB_ATTACK_HIT_FRAME_START (4)
-#define LEVIATHAN_STAB_ATTACK_HIT_FRAME_END (6)
+#define LEVIATHAN_STAB_ATTACK_HIT_FRAME_END (5)
 
 // playback switches to strike speed independently of the damage window
 #define LEVIATHAN_MELEE_STAB_WIND_BACK_RATE (2.0)
@@ -81,7 +82,7 @@
 #define LEVIATHAN_MELEE_STAB_STRIKE_RATE (3.0)
 
 // a missed stab holds this grounded pose before finishing the animation
-#define LEVIATHAN_MELEE_STAB_MISS_HOLD_FRAME (6.0f)
+#define LEVIATHAN_MELEE_STAB_MISS_HOLD_FRAME (5)
 // shorten the hold from the first armor opening to the last hit before breaking
 #define LEVIATHAN_MELEE_STAB_MISS_HOLD_MIN_TICKS (0.5 * TPS)
 #define LEVIATHAN_MELEE_STAB_MISS_HOLD_MAX_TICKS (1.5 * TPS)
@@ -278,6 +279,8 @@ typedef struct LeviathanMobVars {
   // custom encounters can opt into regular combat and armor for individual phases
   u8 UseDefaultActions;
   u8 ArmorHitActionIds[LEVIATHAN_ARMOR_HIT_HISTORY_COUNT];
+  // hundredths of a tick, including this frame's carry for timed attacks and recovery
+  u8 FreezeTickAccumulator;
 } LeviathanMobVars_t;
 
 extern struct MobVTable LeviathanVTable;
@@ -291,6 +294,8 @@ void leviathanStopLaser(Moby* moby);
 void leviathanUpdateLaserTarget(Moby* moby, int track);
 void leviathanUpdateTailAim(Moby* moby, VECTOR target, int enabled);
 int leviathanGetLaserDurationTicks(Moby* moby);
+// prepared by leviathanPreUpdate; does not affect cooldowns or decision timing
+int leviathanHasFreezeTick(Moby* moby);
 int leviathanCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize);
 
 #endif // RAIDS_MOB_LEVIATHAN_H
