@@ -466,7 +466,7 @@ int leviathanHasArmorHitForAction(Moby* moby, u8 actionId)
 int leviathanIsArmorCounterAction(Moby* moby, int action)
 {
   if (!leviathanUsesDefaultActions(moby)) return 0;
-  return action == LEVIATHAN_ACTION_ATTACK_SWING || action == LEVIATHAN_ACTION_STAB_STUCK;
+  return action == LEVIATHAN_ACTION_STAB_STUCK;
 }
 
 //--------------------------------------------------------------------------
@@ -477,12 +477,9 @@ int leviathanIsArmorVulnerable(Moby* moby)
   if (pvars->MobVars.Health <= 0 || mobIsFrozen(moby)) return 0;
   if (!leviathanIsArmored(moby)) return 0;
   if (!leviathanIsArmorCounterAction(moby, pvars->MobVars.Action)) return 0;
-  if (!leviathanIsAttacking(moby)) return 0;
-  if (pvars->MobVars.Action == LEVIATHAN_ACTION_ATTACK_SWING && moby->AnimSeqId != LEVIATHAN_ANIM_SWING) return 0;
-  if (pvars->MobVars.Action == LEVIATHAN_ACTION_STAB_STUCK) {
-    // the opening ends when the tail starts pulling out of the ground
-    if (!leviathanIsStabStuck(moby) || moby->AnimSeqId != LEVIATHAN_ANIM_STAB_DOWN) return 0;
-  }
+
+  // the opening ends when the tail starts pulling out of the ground
+  if (!leviathanIsStabStuck(moby) || moby->AnimSeqId != LEVIATHAN_ANIM_STAB_DOWN) return 0;
   return !leviathanHasArmorHitForAction(moby, pvars->MobVars.ActionId);
 }
 
@@ -2230,8 +2227,9 @@ int leviathanGetStabStuckTicks(Moby* moby)
   int breakHits = leviathanGetArmorBreakHits(moby);
   int lastArmoredHit = breakHits > 1 ? breakHits - 1 : 1;
   float progress = clamp(vars->ArmorHits / (float)lastArmoredHit, 0, 1);
-  return LEVIATHAN_MELEE_STAB_MISS_HOLD_MAX_TICKS + progress *
-    (LEVIATHAN_MELEE_STAB_MISS_HOLD_MIN_TICKS - LEVIATHAN_MELEE_STAB_MISS_HOLD_MAX_TICKS);
+  float multiplier = maxf(0, mobGetFloat(moby, LEVIATHAN_PARAM_STAB_STUCK_DURATION_MULTIPLIER));
+  return multiplier * (LEVIATHAN_MELEE_STAB_MISS_HOLD_MAX_TICKS + progress *
+    (LEVIATHAN_MELEE_STAB_MISS_HOLD_MIN_TICKS - LEVIATHAN_MELEE_STAB_MISS_HOLD_MAX_TICKS));
 }
 
 //--------------------------------------------------------------------------

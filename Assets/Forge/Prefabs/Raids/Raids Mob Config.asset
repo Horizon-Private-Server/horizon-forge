@@ -801,8 +801,8 @@ MonoBehaviour:
     DamageCooldownSeconds: 0.017
   - Mob: 4
     Description: Uses melee attacks, a forward laser rake, and retreating laser sweeps.
-      Armor can be broken by wrenching the tail head during tail swings or while
-      it is stuck in the ground after a missed stab.
+      Armor can be broken by wrenching the tail head only while it is stuck in the
+      ground after a missed stab.
     BlipType: 3
     BlipTeam: 1
     Variants:
@@ -1072,7 +1072,7 @@ MonoBehaviour:
         FiveStars: 0.5
     - Name: Armored Damage Multiplier
       Description: Fraction of incoming damage taken while armor bangles remain.
-        Wrench the tail head during a tail swing or while stuck after a missed stab
+        Wrench the tail head only while stuck after a missed stab
         to break armor permanently.
       ValueType: 3
       DefaultValue:
@@ -1082,8 +1082,8 @@ MonoBehaviour:
         FourStars: 0.025
         FiveStars: 0.025
     - Name: Armor Break Hits
-      Description: Wrench hits required to break armor. One hit counts per tail swing
-        or missed-stab hold; each hit interrupts the action. Values are clamped to
+      Description: Wrench hits required to break armor. One hit counts per
+        missed-stab hold; each hit interrupts the action. Values are clamped to
         1 through 65535.
       ValueType: 1
       DefaultValue:
@@ -1111,6 +1111,17 @@ MonoBehaviour:
         ThreeStars: 12
         FourStars: 12
         FiveStars: 12
+    - Name: Stab Stuck Duration Multiplier
+      Description: Scales the grounded hold after a missed stab, including its reduction
+        as armor is damaged. 1 keeps the normal duration; 0 skips the hold. Negative
+        values are treated as 0.
+      ValueType: 0
+      DefaultValue:
+        OneStar: 2
+        TwoStars: 1.75
+        ThreeStars: 1.5
+        FourStars: 1.25
+        FiveStars: 1
     BaseColor: {r: 0.25, g: 0.25, b: 0.25, a: 1}
     GlowColor: {r: 0.1254902, g: 1, b: 0.1254902, a: 1}
     SpriteColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}
