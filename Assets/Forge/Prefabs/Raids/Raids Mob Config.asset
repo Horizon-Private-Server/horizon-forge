@@ -770,8 +770,9 @@ MonoBehaviour:
     AttackCooldownSeconds: 0
     DamageCooldownSeconds: 0.017
   - Mob: 4
-    Description: Setting Attributes to Boss overrides behavior to transition between
-      an evasive ranged and aggressive melee depending on % health remaining.
+    Description: Uses melee attacks, a forward laser rake, and retreating laser sweeps.
+      Armor can be broken by wrenching the tail head during tail swings or while
+      it is stuck in the ground after a missed stab.
     BlipType: 3
     BlipTeam: 1
     Variants:
@@ -820,17 +821,17 @@ MonoBehaviour:
         FourStars: 0
         FiveStars: 0
       Probability:
+        OneStar: 0.9
+        TwoStars: 0.9
+        ThreeStars: 0.9
+        FourStars: 0.9
+        FiveStars: 0.9
+      QueuedForTicks:
         OneStar: 1
         TwoStars: 1
         ThreeStars: 1
         FourStars: 1
         FiveStars: 1
-      QueuedForTicks:
-        OneStar: 0
-        TwoStars: 0
-        ThreeStars: 0
-        FourStars: 0
-        FiveStars: 0
     - Name: Stab Ground
       Description: 
       MinCooldownSeconds:
@@ -846,17 +847,17 @@ MonoBehaviour:
         FourStars: 0
         FiveStars: 0
       Probability:
+        OneStar: 0.9
+        TwoStars: 0.9
+        ThreeStars: 0.9
+        FourStars: 0.9
+        FiveStars: 0.9
+      QueuedForTicks:
         OneStar: 1
         TwoStars: 1
         ThreeStars: 1
         FourStars: 1
         FiveStars: 1
-      QueuedForTicks:
-        OneStar: 0
-        TwoStars: 0
-        ThreeStars: 0
-        FourStars: 0
-        FiveStars: 0
     - Name: Laser Sweep
       Description: 
       MinCooldownSeconds:
@@ -878,11 +879,11 @@ MonoBehaviour:
         FourStars: 0.5
         FiveStars: 0.5
       QueuedForTicks:
-        OneStar: 1
-        TwoStars: 1
-        ThreeStars: 1
-        FourStars: 1
-        FiveStars: 1
+        OneStar: 300
+        TwoStars: 300
+        ThreeStars: 300
+        FourStars: 300
+        FiveStars: 300
     - Name: Chase
       Description: Fast pursuit. Cooldown starts when chase begins; zero probability
         disables charging.
@@ -910,6 +911,33 @@ MonoBehaviour:
         ThreeStars: 10
         FourStars: 10
         FiveStars: 10
+    - Name: Laser Rake
+      Description: Fires downward immediately, then accelerates the beam forward
+        along a fixed direction. Move sideways to dodge.
+      MinCooldownSeconds:
+        OneStar: 3
+        TwoStars: 3
+        ThreeStars: 3
+        FourStars: 3
+        FiveStars: 3
+      MaxCooldownSeconds:
+        OneStar: 6
+        TwoStars: 6
+        ThreeStars: 6
+        FourStars: 6
+        FiveStars: 6
+      Probability:
+        OneStar: 0.5
+        TwoStars: 0.5
+        ThreeStars: 0.5
+        FourStars: 0.5
+        FiveStars: 0.5
+      QueuedForTicks:
+        OneStar: 300
+        TwoStars: 300
+        ThreeStars: 300
+        FourStars: 300
+        FiveStars: 300
     Parameters:
     - Name: Swing Damage Multiplier
       Description: 
@@ -948,7 +976,7 @@ MonoBehaviour:
         FourStars: 1
         FiveStars: 1
     - Name: Laser Damage Multiplier
-      Description: 
+      Description: Damage multiplier for both laser sweeps and Laser Rakes.
       ValueType: 0
       DefaultValue:
         OneStar: 1
@@ -1014,17 +1042,19 @@ MonoBehaviour:
         FiveStars: 0.5
     - Name: Armored Damage Multiplier
       Description: Fraction of incoming damage taken while armor bangles remain.
-        Wrench the tail head during laser windup or firing to break armor permanently.
+        Wrench the tail head during a tail swing or while stuck after a missed stab
+        to break armor permanently.
       ValueType: 3
       DefaultValue:
-        OneStar: 0.1
-        TwoStars: 0.1
-        ThreeStars: 0.1
-        FourStars: 0.1
-        FiveStars: 0.1
+        OneStar: 0.025
+        TwoStars: 0.025
+        ThreeStars: 0.025
+        FourStars: 0.025
+        FiveStars: 0.025
     - Name: Armor Break Hits
-      Description: Wrench hits required to break armor. One hit counts per laser
-        attack; each hit interrupts the beam. Values are clamped to 1 through 65535.
+      Description: Wrench hits required to break armor. One hit counts per tail swing
+        or missed-stab hold; each hit interrupts the action. Values are clamped to
+        1 through 65535.
       ValueType: 1
       DefaultValue:
         OneStar: 2
@@ -1032,6 +1062,25 @@ MonoBehaviour:
         ThreeStars: 2
         FourStars: 2
         FiveStars: 2
+    - Name: Laser Rake Duration
+      Description: Laser Rake duration in seconds. The beam starts immediately and
+        accelerates outward throughout this duration.
+      ValueType: 0
+      DefaultValue:
+        OneStar: 1
+        TwoStars: 1
+        ThreeStars: 1
+        FourStars: 1
+        FiveStars: 1
+    - Name: Laser Rake Max Distance
+      Description: Laser Rake horizontal reach at its peak in world units.
+      ValueType: 0
+      DefaultValue:
+        OneStar: 12
+        TwoStars: 12
+        ThreeStars: 12
+        FourStars: 12
+        FiveStars: 12
     BaseColor: {r: 0.25, g: 0.25, b: 0.25, a: 1}
     GlowColor: {r: 0.1254902, g: 1, b: 0.1254902, a: 1}
     SpriteColor: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}

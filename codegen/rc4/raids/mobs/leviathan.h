@@ -13,10 +13,20 @@
 #define LEVIATHAN_TURN_AIR_RADIANS_PER_SEC       (45 * MATH_DEG2RAD)
 #define LEVIATHAN_MOVE_ACCELERATION              (25)
 #define LEVIATHAN_MOVE_AIR_ACCELERATION          (5)
+#define LEVIATHAN_STEP_TICKS                     (TPS * 3 / 4)
+#define LEVIATHAN_STEP_DISTANCE                  (2.0f)
+
+// focus changes happen between committed attacks
+#define LEVIATHAN_TARGET_HOLD_TICKS              (2 * TPS)
+#define LEVIATHAN_TARGET_SCAN_TICKS              (TPS / 2)
+#define LEVIATHAN_AGGRESSOR_TICKS                (3 * TPS)
+#define LEVIATHAN_TARGET_BIAS                    (0.65f)
+#define LEVIATHAN_AGGRESSOR_BIAS                 (0.8f)
 
 #define LEVIATHAN_FLINCH_COOLDOWN_TICKS					(60 * 7)
 #define LEVIATHAN_KNOCKBACK_MULTIPLIER				    (1.5)
 #define LEVIATHAN_ACTION_COOLDOWN_TICKS					(30)
+#define LEVIATHAN_IDLE_TICKS                     (3 * TPS)
 #define LEVIATHAN_FLINCH_PROBABILITY             (1.0)
 #define LEVIATHAN_FLINCH_PROBABILITY_PWR_FACTOR  (0.1)
 
@@ -26,6 +36,14 @@
 #define LEVIATHAN_LASER_WINDUP_TICKS              (TPS)
 #define LEVIATHAN_LASER_RECOVERY_TICKS            (5 * TPS)
 #define LEVIATHAN_LASER_POSITION_RADIUS          (1.5)
+#define LEVIATHAN_DISENGAGE_TICKS                (15 * TPS)
+
+#define LEVIATHAN_RAKE_DEFAULT_DURATION_SECONDS  (2.0f)
+#define LEVIATHAN_RAKE_MIN_DURATION_SECONDS      (0.5f)
+#define LEVIATHAN_RAKE_MAX_DURATION_SECONDS      (10.0f)
+#define LEVIATHAN_RAKE_RECOVERY_TICKS            (TPS)
+// peak height above the target's ground level, scaled with the mob
+#define LEVIATHAN_RAKE_PEAK_HEIGHT               (3.0f)
 
 #define LEVIATHAN_TAIL_AIM_JOINT (27)
 #define LEVIATHAN_TAIL_AIM_PARENT (26)
@@ -34,23 +52,48 @@
 #define LEVIATHAN_TAIL_AIM_RESPONSE (8.0f)
 #define LEVIATHAN_TAIL_AIM_FORWARD_SIGN (-1.0f)
 
+#define LEVIATHAN_ATTACK_ANGLE                   (35 * MATH_DEG2RAD)
+#define LEVIATHAN_JUMP_ANIM_DURATION (35)
+#define LEVIATHAN_FLINCH_ANIM_DURATION (20)
+
+//--------------------------------------------------------------------------
+// swing attack
+//--------------------------------------------------------------------------
+#define LEVIATHAN_SWING_ANGLE                    (70 * MATH_DEG2RAD)
+#define LEVIATHAN_SWING_ATTACK_HIT_FRAME_START (15)
+#define LEVIATHAN_SWING_ATTACK_HIT_FRAME_END (18)
+
 // match the Sarathos king's swing timing independently of movement speed
 #define LEVIATHAN_SWING_ANIM_SPEED_MULT (2.0f)
 #define LEVIATHAN_SWING_WINDUP_RATE (0.7f)
 #define LEVIATHAN_SWING_STRIKE_RATE (1.6f)
 
-#define LEVIATHAN_SWING_ATTACK_HIT_FRAME_START (15)
-#define LEVIATHAN_SWING_ATTACK_HIT_FRAME_END (18)
-#define LEVIATHAN_STAB_ATTACK_HIT_FRAME_START (4.5)
+//--------------------------------------------------------------------------
+// stab attack
+//--------------------------------------------------------------------------
+// damage window for the fast strike
+#define LEVIATHAN_STAB_ATTACK_HIT_FRAME_START (4)
 #define LEVIATHAN_STAB_ATTACK_HIT_FRAME_END (6)
-#define LEVIATHAN_JUMP_ANIM_DURATION (35)
-#define LEVIATHAN_FLINCH_ANIM_DURATION (20)
 
+// playback switches to strike speed independently of the damage window
+#define LEVIATHAN_MELEE_STAB_WIND_BACK_RATE (2.0)
+#define LEVIATHAN_MELEE_STAB_STRIKE_FRAME_START (3.5f)
+#define LEVIATHAN_MELEE_STAB_STRIKE_RATE (3.0)
+
+// a missed stab holds this grounded pose before finishing the animation
+#define LEVIATHAN_MELEE_STAB_MISS_HOLD_FRAME (6.0f)
+// shorten the hold from the first armor opening to the last hit before breaking
+#define LEVIATHAN_MELEE_STAB_MISS_HOLD_MIN_TICKS (0.5 * TPS)
+#define LEVIATHAN_MELEE_STAB_MISS_HOLD_MAX_TICKS (1.5 * TPS)
+
+//--------------------------------------------------------------------------
+// armor
+//--------------------------------------------------------------------------
 #define LEVIATHAN_ARMOR_HIT_HISTORY_COUNT (8)
 #define LEVIATHAN_ARMOR_BANGLES (LEVIATHAN_BANGLE_FRONT_LEFT_LEG_ARMOR | LEVIATHAN_BANGLE_FRONT_RIGHT_LEG_ARMOR \
   | LEVIATHAN_BANGLE_REAR_LEFT_LEG_ARMOR | LEVIATHAN_BANGLE_REAR_RIGHT_LEG_ARMOR | LEVIATHAN_BANGLE_BACK_ARMOR)
 #define LEVIATHAN_WRENCH_TIP_JOINT (1)
-#define LEVIATHAN_WRENCH_HIT_MAX_DISTANCE (1.0f)
+#define LEVIATHAN_WRENCH_HIT_MAX_DISTANCE (1.25f)
 #define LEVIATHAN_ARMOR_TARGET_TEXTURE (140)
 #define LEVIATHAN_ARMOR_TARGET_SIZE (2.0f)
 #define LEVIATHAN_ARMOR_TARGET_COLOR (0x8000FFFF)
@@ -62,12 +105,8 @@ enum LeviathanAttackActions
 	LEVIATHAN_ATTACK_ACTION_STAB,
 	LEVIATHAN_ATTACK_ACTION_LASER,
   LEVIATHAN_ATTACK_ACTION_CHASE,
+  LEVIATHAN_ATTACK_ACTION_RAKE,
 	LEVIATHAN_ATTACK_ACTION_COUNT
-};
-
-enum LeviathanBehaviorId
-{
-  LEVIATHAN_BEHAVIOR_NORMAL = 0
 };
 
 enum LeviathanParameters
@@ -91,6 +130,8 @@ enum LeviathanParameters
   LEVIATHAN_PARAM_CHARGE_SPEED_MULTIPLIER = 9,
   LEVIATHAN_PARAM_ARMORED_DAMAGE_MULTIPLIER = 11,
   LEVIATHAN_PARAM_ARMOR_BREAK_HITS = 12,
+  LEVIATHAN_PARAM_RAKE_DURATION_SECONDS = 13,
+  LEVIATHAN_PARAM_RAKE_MAX_DISTANCE = 14,
 };
 
 enum LeviathanAnimId
@@ -180,6 +221,9 @@ enum LeviathanAction
 	LEVIATHAN_ACTION_ROAM,
   LEVIATHAN_ACTION_LASER_SETUP,
   LEVIATHAN_ACTION_LASER_EXHAUSTED,
+  LEVIATHAN_ACTION_ATTACK_RAKE,
+  LEVIATHAN_ACTION_STAB_STUCK,
+  LEVIATHAN_ACTION_COUNT,
 };
 
 enum LeviathanSubskeletonJoints
@@ -214,12 +258,25 @@ typedef struct LeviathanMobVars {
   Moby* LaserbeamMoby;
   u32 AttackLaserCooldownTicks;
   int LaserAtTicks;
+  float CommittedAttackYaw;
+  float StabPreviousFrame;
+  int RecentAttackerUID;
 
 	u32 ActionCooldownTicks[LEVIATHAN_ATTACK_ACTION_COUNT];
 	u32 ActionQueuedForTicks[LEVIATHAN_ATTACK_ACTION_COUNT];
   u16 ArmorHits;
+  u16 TargetHoldTicks;
+  u16 TargetScanTicks;
+  u16 AggressorTicks;
+  u16 DisengageCooldownTicks;
   u8 LaserActionId;
   u8 LaserTargetInitialized;
+  u8 CommittedActionId;
+  u8 CommittedAimInitialized;
+  u8 LastAttack;
+  u8 StabHit;
+  // custom encounters can opt into regular combat and armor for individual phases
+  u8 UseDefaultActions;
   u8 ArmorHitActionIds[LEVIATHAN_ARMOR_HIT_HISTORY_COUNT];
 } LeviathanMobVars_t;
 

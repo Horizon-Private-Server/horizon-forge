@@ -55,6 +55,7 @@ struct RaidsDamageFlags
   u32 ReducedDamage : 1;
 
   // gameplay; validated weak point hit for the target's counters and reactions
+  // may carry zero hp damage when reporting a counter independently of hp damage
   u32 WeakPointHit : 1;
 
   // gameplay; applies or refreshes slag and selects damage scaling on coated mobs
@@ -98,6 +99,7 @@ struct MobDamageEventArgs
   u8 ActionId;
 };
 
+// native contacts may have zero damage; only validated weak points can forward those hits
 struct MobLocalDamageEventArgs
 {
   float Damage;

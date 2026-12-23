@@ -1956,22 +1956,20 @@ void mobDefaultPreUpdate(Moby *moby)
 //--------------------------------------------------------------------------
 int mobDefaultOnLocalDamage(Moby *moby, struct MobLocalDamageEventArgs *e)
 {
-	if (!e->PlayerDamager)
-		return 1;
-	if (!e->PlayerDamager->IsLocal)
-		return 1;
+  // zero-damage contacts may still carry a validated counter
+  if (!(e->Damage > 0)) return e->CustomFlags.WeakPointHit;
+  if (!e->PlayerDamager || !e->PlayerDamager->IsLocal) return 1;
 
-	struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  int timer = pvars->MobVars.LocalPlayerDamageHitInvTimer[e->PlayerDamager->LocalPlayerIndex];
+  if (timer == 0) {
+    pvars->MobVars.LocalPlayerDamageHitInvTimer[e->PlayerDamager->LocalPlayerIndex] = pvars->MobVars.Config.DamageCooldownTickCount;
+    return 1;
+  }
 
-	// only accept local damage when timer is 0
-	int timer = pvars->MobVars.LocalPlayerDamageHitInvTimer[e->PlayerDamager->LocalPlayerIndex];
-	if (timer == 0)
-	{
-		pvars->MobVars.LocalPlayerDamageHitInvTimer[e->PlayerDamager->LocalPlayerIndex] = pvars->MobVars.Config.DamageCooldownTickCount;
-		return 1;
-	}
-
-	return 0;
+  // preserve counters during the cooldown without applying hp damage again
+  e->Damage = 0;
+  return e->CustomFlags.WeakPointHit;
 }
 
 //--------------------------------------------------------------------------
