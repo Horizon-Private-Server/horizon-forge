@@ -40,6 +40,11 @@ public class RaidsMobsScriptableObject : ScriptableObject
         public RaidsDifficultyValues<int> Xp = new RaidsDifficultyValues<int>(BASE_XP);
         public RaidsDifficultyValues<int> Bolts = new RaidsDifficultyValues<int>(BASE_BOLTS);
 
+        [Range(0, 1), Tooltip("Base ammo drop rate per kill before player bonuses. 0 = never, 1 = one drop per kill.")]
+        public float AmmoDropChance = 0.03f;
+        [Range(0, 1), Tooltip("Base loot drop chance per kill before consumable bonuses. 0 = never, 1 = always.")]
+        public float LootDropChance = 0.005f;
+
         public RaidsDifficultyValues<float> Damage = new RaidsDifficultyValues<float>(BASE_DAMAGE);
         public RaidsDifficultyValues<float> Speed = new RaidsDifficultyValues<float>(BASE_SPEED);
         public RaidsDifficultyValues<float> Health = new RaidsDifficultyValues<float>(BASE_HEALTH);

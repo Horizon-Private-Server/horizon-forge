@@ -41,6 +41,12 @@ public class RaidsMobDefEditor : Editor
         Section("Custom Mob Overrides");
         EditorGUILayout.PropertyField(serializedObject.FindProperty("MobVTableOverride"));
 
+        Section("Drops");
+        Probability(serializedObject.FindProperty("AmmoDropChance"), defaults.AmmoDropChance, "Ammo Drop Chance",
+            "Base ammo drop rate per kill before player bonuses. 0 = never, 1 = one drop per kill.");
+        Probability(serializedObject.FindProperty("LootDropChance"), defaults.LootDropChance, "Loot Drop Chance",
+            "Base loot drop chance per kill before consumable bonuses. 0 = never, 1 = always.");
+
         Section("Perception");
         UnityHelper.FloatOverride(serializedObject.FindProperty("VisionRange"), null, defaults.VisionRange);
         var visionRect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);

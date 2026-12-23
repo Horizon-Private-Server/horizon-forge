@@ -30,6 +30,9 @@ public class RaidsMobDef : MonoBehaviour
     public RaidsDifficultyValues<Int32Override> XpOverrides = new RaidsDifficultyValues<Int32Override>();
     public RaidsDifficultyValues<Int32Override> BoltsOverrides = new RaidsDifficultyValues<Int32Override>();
 
+    public FloatOverride AmmoDropChance;
+    public FloatOverride LootDropChance;
+
     public RaidsDifficultyValues<FloatOverride> DamageOverrides = new RaidsDifficultyValues<FloatOverride>();
     public RaidsDifficultyValues<FloatOverride> SpeedOverrides = new RaidsDifficultyValues<FloatOverride>();
     public RaidsDifficultyValues<FloatOverride> HealthOverrides = new RaidsDifficultyValues<FloatOverride>();
@@ -59,6 +62,8 @@ public class RaidsMobDef : MonoBehaviour
         sb.AppendLine($"\t\t.RenderCost = {mobPrefix.ToUpper()}_RENDER_COST,");
         sb.AppendLine($"\t\t.Scale = {(SizeMultiplier).ToInvariantCulture()},");
         sb.AppendLine($"\t\t.OClass = {variant.OClass},");
+        sb.AppendLine($"\t\t.AmmoDropChance = {GetDropChance(defaults.AmmoDropChance, AmmoDropChance, "ammo").ToInvariantCulture("R")},");
+        sb.AppendLine($"\t\t.LootDropChance = {GetDropChance(defaults.LootDropChance, LootDropChance, "loot").ToInvariantCulture("R")},");
         sb.AppendLine($"\t\t.BlipType = {(int)(BlipType.HasOverride ? BlipType.OverrideValue : defaults.BlipType)},");
         sb.AppendLine($"\t\t.BlipTeam = {(int)defaults.BlipTeam},");
         sb.AppendLine($"\t\t.TeamPalette = {(int)TexturePalette},");
@@ -125,6 +130,8 @@ public class RaidsMobDef : MonoBehaviour
         GetStatValues(defaults.TurnSpeed, TurnSpeed);
         GetRewardValues(defaults.Xp, XpOverrides, ushort.MaxValue);
         GetRewardValues(defaults.Bolts, BoltsOverrides, int.MaxValue);
+        GetDropChance(defaults.AmmoDropChance, AmmoDropChance, "ammo");
+        GetDropChance(defaults.LootDropChance, LootDropChance, "loot");
         if (!Finite(defaults.DamageCooldownSeconds) || defaults.DamageCooldownSeconds < 0 || defaults.DamageCooldownSeconds > ushort.MaxValue / 60f)
             throw new InvalidOperationException($"{Name}: damage cooldown is outside the supported range.");
     }
@@ -218,6 +225,14 @@ public class RaidsMobDef : MonoBehaviour
             values.Add(value.ToString(CultureInfo.InvariantCulture));
         }
         return string.Join(", ", values);
+    }
+
+    private float GetDropChance(float defaultValue, FloatOverride valueOverride, string dropType)
+    {
+        var value = valueOverride.GetValue(defaultValue);
+        if (!Finite(value) || value < 0 || value > 1)
+            throw new InvalidOperationException($"{Name}: {dropType} drop chance must be between 0 and 1.");
+        return value;
     }
 
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

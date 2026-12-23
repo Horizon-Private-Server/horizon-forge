@@ -304,11 +304,15 @@ void ammodropOnMobKilled(Moby* moby, int killedByPlayerId)
   if (!killedByPlayer || !(killedByPlayer->IsLocal || pvars->MobVars.ClosestDistToLocal < (25*25)))
     return;
   
-    if (!skillsPlayerIsReady(recipient) || !recipient->IsLocal
+  if (!skillsPlayerIsReady(recipient) || !recipient->IsLocal
       || playerIsDead(recipient) || recipient->Health <= 0)
     return;
 
-  float frequency = skillsGetAmmoDropChance(recipient, MapConfig.State->AmmoDropChance);
+  float baseChance = MapConfig.State->AmmoDropChance;
+  int spawnParamsIdx = pvars->MobVars.SpawnParamsIdx;
+  if (MapConfig.MobSpawnParams && spawnParamsIdx >= 0 && spawnParamsIdx < MapConfig.MobSpawnParamsCount)
+    baseChance = MapConfig.MobSpawnParams[spawnParamsIdx].AmmoDropChance;
+  float frequency = skillsGetAmmoDropChance(recipient, baseChance);
   
   // randomize starting progress once per map
   if (!ammoDropProgressInitialized) {

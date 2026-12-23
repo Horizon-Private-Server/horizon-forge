@@ -220,6 +220,8 @@ MonoBehaviour:
       ThreeStars: 400
       FourStars: 700
       FiveStars: 1000
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 10
       TwoStars: 18
@@ -410,6 +412,8 @@ MonoBehaviour:
       ThreeStars: 200
       FourStars: 350
       FiveStars: 500
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 4
       TwoStars: 7
@@ -573,6 +577,8 @@ MonoBehaviour:
       ThreeStars: 400
       FourStars: 700
       FiveStars: 1000
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 7
       TwoStars: 12
@@ -757,6 +763,8 @@ MonoBehaviour:
       ThreeStars: 2000
       FourStars: 3500
       FiveStars: 5000
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 5
       TwoStars: 9
@@ -1118,6 +1126,8 @@ MonoBehaviour:
       ThreeStars: 1000
       FourStars: 1750
       FiveStars: 2500
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 10
       TwoStars: 18
@@ -1341,6 +1351,8 @@ MonoBehaviour:
       ThreeStars: 200
       FourStars: 350
       FiveStars: 500
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 5
       TwoStars: 9
@@ -1516,6 +1528,8 @@ MonoBehaviour:
       ThreeStars: 1000
       FourStars: 1750
       FiveStars: 2500
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 10
       TwoStars: 18
@@ -1692,6 +1706,8 @@ MonoBehaviour:
       ThreeStars: 800
       FourStars: 1400
       FiveStars: 2000
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 15
       TwoStars: 26
@@ -1891,6 +1907,8 @@ MonoBehaviour:
       ThreeStars: 300
       FourStars: 525
       FiveStars: 750
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 10
       TwoStars: 12
@@ -2194,6 +2212,8 @@ MonoBehaviour:
       ThreeStars: 44000
       FourStars: 77000
       FiveStars: 110000
+    AmmoDropChance: 0.03
+    LootDropChance: 0.005
     Damage:
       OneStar: 10
       TwoStars: 25
