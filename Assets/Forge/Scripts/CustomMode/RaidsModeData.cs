@@ -299,7 +299,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         state.LDFlags.Add($"-DRAIDS_VERSION={RAIDS_VERSION}");
         var mobTypes = enabledMobs.Select(x => x.Mob).Where(x => x != RaidsMob.Custom).Distinct();
         foreach (var mobType in mobTypes)
-            state.LDFlags.Add($"-DMOB_{mobType.ToString().ToUpper()}");
+            state.LDFlags.Add($"-DMOB_{mobType.ToString().ToUpperInvariant()}");
 
         if (state.Debug)
         {
