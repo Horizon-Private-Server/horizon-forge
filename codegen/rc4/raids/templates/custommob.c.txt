@@ -1,0 +1,147 @@
+/***************************************************
+ * FILENAME :    __FILE__.c
+ *
+ * DESCRIPTION :
+ *      Stationary custom mob starter with shared raids spawning and damage.
+ */
+
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
+#include <libdl/moby.h>
+#include <libdl/string.h>
+
+#include "__FILE__.h"
+#include "game.h"
+#include "mobs/mob.h"
+#include "shared.h"
+
+//--------------------------------------------------------------------------
+// function declarations
+//--------------------------------------------------------------------------
+int __PREFIX__Create(struct MobCreateArgs* args);
+void __PREFIX__ForceLocalAction(Moby* moby, int action);
+void __PREFIX__OnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, char random, struct MobSpawnEventArgs* event);
+void __PREFIX__PreUpdate(Moby* moby);
+void __PREFIX__PostUpdate(Moby* moby);
+void __PREFIX__OnDamage(Moby* moby, struct MobDamageEventArgs* event);
+int __PREFIX__GetPreferredAction(Moby* moby, int* delayTicks);
+void __PREFIX__DoAction(Moby* moby);
+int __PREFIX__CanNonOwnerTransitionToAction(Moby* moby, int action);
+int __PREFIX__ShouldForceStateUpdateOnAction(Moby* moby, int action);
+
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
+struct MobVTable __PREFIX__VTable = {
+  .Create = __PREFIX__Create,
+  .PreUpdate = __PREFIX__PreUpdate,
+  .PostUpdate = __PREFIX__PostUpdate,
+  .Move = mobMove,
+  .OnSpawn = __PREFIX__OnSpawn,
+  .OnDamage = __PREFIX__OnDamage,
+  .OnLocalDamage = mobDefaultOnLocalDamage,
+  .OnStateUpdate = mobOnStateUpdate,
+  .GetNextTarget = mobGetNextTarget,
+  .GetPreferredAction = __PREFIX__GetPreferredAction,
+  .ForceLocalAction = __PREFIX__ForceLocalAction,
+  .DoAction = __PREFIX__DoAction,
+  .CanNonOwnerTransitionToAction = __PREFIX__CanNonOwnerTransitionToAction,
+  .ShouldForceStateUpdateOnAction = __PREFIX__ShouldForceStateUpdateOnAction,
+};
+
+//--------------------------------------------------------------------------
+int __PREFIX__Create(struct MobCreateArgs* args)
+{
+  return mobCreateWithExtraVars(args, sizeof(__PREFIX__Vars_t));
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__ForceLocalAction(Moby* moby, int action)
+{
+  struct MobPVar* pvars = moby->PVar;
+  if (pvars->MobVars.Action == __UPPER___ACTION_DIE) return;
+
+  if (action != pvars->MobVars.Action) pvars->MobVars.CurrentActionForTicks = 0;
+  pvars->MobVars.Action = action;
+  pvars->MobVars.NextAction = -1;
+  if (action == __UPPER___ACTION_DIE) pvars->MobVars.Destroy = MOB_DESTROY_KILLED;
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__UpdateScale(Moby* moby, int initial)
+{
+  struct MobPVar* pvars = moby->PVar;
+  float scale = mobGetScaleMultiplier(moby);
+  mobUpdateScale(moby, mobGetFloat(moby, __UPPER___PARAM_MODEL_SCALE) * scale, initial);
+  pvars->TargetVars.targetHeight = mobGetFloat(moby, __UPPER___PARAM_TARGET_HEIGHT) * scale;
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__OnSpawn(Moby* moby, VECTOR position, float yaw, u32 spawnFromUID, char random, struct MobSpawnEventArgs* event)
+{
+  struct MobPVar* pvars = moby->PVar;
+  memset(pvars->AdditionalMobVarsPtr, 0, sizeof(__PREFIX__Vars_t));
+  __PREFIX__UpdateScale(moby, 1);
+  pvars->MobVars.MoveVars.MoveStep = MOB_MOVE_SKIP_TICKS;
+  pvars->MobVars.NextAction = -1;
+  moby->Bangles = pvars->MobVars.Config.Bangles;
+  moby->CollActive = 0;
+  moby->AnimSpeed = 1;
+  // replace animation 0 with the model's idle animation
+  mobTransAnimDefaultLerp(moby, 0, 0, 0);
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__PreUpdate(Moby* moby)
+{
+  struct MobPVar* pvars = moby->PVar;
+  __PREFIX__Vars_t* vars = pvars->AdditionalMobVarsPtr;
+  mobDefaultPreUpdate(moby);
+  if (!mobIsFrozen(moby)) ++vars->AgeTicks;
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__PostUpdate(Moby* moby)
+{
+  __PREFIX__UpdateScale(moby, 0);
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__OnDamage(Moby* moby, struct MobDamageEventArgs* event)
+{
+  const struct MobOnDamageOptions options = {
+    .DieAction = __UPPER___ACTION_DIE,
+    .FlinchAction = -1,
+    .BigFlinchAction = -1,
+    .DisableReactions = 1,
+  };
+  mobOnDamage(moby, event, &options);
+}
+
+//--------------------------------------------------------------------------
+int __PREFIX__GetPreferredAction(Moby* moby, int* delayTicks)
+{
+  struct MobPVar* pvars = moby->PVar;
+  *delayTicks = 0;
+  return pvars->MobVars.Action == __UPPER___ACTION_DIE ? -1 : __UPPER___ACTION_IDLE;
+}
+
+//--------------------------------------------------------------------------
+void __PREFIX__DoAction(Moby* moby)
+{
+  // add movement and attack selection here; keep mobMove as the physics callback
+  mobStand(moby);
+}
+
+//--------------------------------------------------------------------------
+int __PREFIX__CanNonOwnerTransitionToAction(Moby* moby, int action)
+{
+  return action == __UPPER___ACTION_IDLE;
+}
+
+//--------------------------------------------------------------------------
+int __PREFIX__ShouldForceStateUpdateOnAction(Moby* moby, int action)
+{
+  return action == __UPPER___ACTION_DIE;
+}

@@ -27,6 +27,8 @@ public class RaidsMobsScriptableObjectEditor : Editor
 
         foreach (RaidsMob mob in Enum.GetValues(typeof(RaidsMob)))
         {
+            if (mob == RaidsMob.Custom) continue;
+            
             var idx = manager.Mobs.FindIndex(x => x.Mob == mob);
             if (idx < 0)
             {

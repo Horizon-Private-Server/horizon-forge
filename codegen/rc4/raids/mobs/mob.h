@@ -459,6 +459,7 @@ void mobReactToExplosionAt(int byPlayerId, VECTOR position, float damage, float 
 void mobNuke(int killedByPlayerId);
 int mobHandleEvent(Moby* moby, GuberEvent* event);
 int mobCreate(struct MobCreateArgs* args);
+int mobCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize);
 void mobRegisterNpc(Moby* moby);
 void mobPopulateSpawnArgsFromConfig(struct MobSpawnEventArgs* output, struct MobCreateArgs* args);
 void mobInitialize(void);

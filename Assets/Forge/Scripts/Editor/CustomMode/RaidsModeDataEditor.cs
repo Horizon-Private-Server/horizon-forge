@@ -212,21 +212,29 @@ public class RaidsModeDataEditor : Editor
 
     private void CheckForMissingMobAssets(RaidsModeData raidsModeData)
     {
-        var mobConfig = RaidsMobsScriptableObject.Load();
         var mobyDir = $"{FolderNames.GetMapFolder(SceneManager.GetActiveScene().name)}/{FolderNames.GetMapMobyFolder(RCVER.DL)}";
         var missingVariants = new List<RaidsMobsScriptableObject.RaidsMobVariant>();
         var mobs = raidsModeData.GetMobs().Where(x => x.isActiveAndEnabled).ToList();
         foreach (var mob in mobs)
         {
-            var mobDefaults = mobConfig.Mobs.FirstOrDefault(x => x.Mob == mob.Mob);
-            var variant = mobDefaults.Variants.ElementAtOrDefault(mob.Variant);
+            var variant = mob.GetConfig()?.Variants?.ElementAtOrDefault(mob.Variant);
             if (variant == null)
             {
                 EditorGUILayout.HelpBox($"Variant {mob.Variant} is not valid for {mob.Name} ({mob.Mob})", MessageType.Error);
                 continue;
             }
 
-            foreach (var dependency in variant.Dependencies)
+            var dependencies = variant.Dependencies ?? new List<RaidsMobsScriptableObject.RaidsMobDependency>();
+            var localOClasses = new List<int> { variant.OClass };
+            if (mob.Mob == RaidsMob.Custom && mob.CustomMob)
+                localOClasses.AddRange(mob.CustomMob.AdditionalOClasses);
+            foreach (var oclass in localOClasses.Distinct().Where(x => !dependencies.Any(d => d.OClass == x)))
+            {
+                if (!File.Exists(Path.Combine(mobyDir, $"{oclass}", "core.bin")))
+                    EditorGUILayout.HelpBox($"{mob.Name}: import moby OClass {oclass} into this map. Local assets cannot be extracted from the game.", MessageType.Error);
+            }
+
+            foreach (var dependency in dependencies)
             {
                 var mobyAssetPath = Path.Combine(mobyDir, $"{dependency.OClass}", "core.bin");
                 if (!File.Exists(mobyAssetPath))
@@ -257,11 +265,10 @@ public class RaidsModeDataEditor : Editor
         {
             foreach (var mob in mobs)
             {
-                var mobDefaults = mobConfig.Mobs.FirstOrDefault(x => x.Mob == mob.Mob);
-                var variant = mobDefaults.Variants.ElementAtOrDefault(mob.Variant);
+                var variant = mob.GetConfig()?.Variants?.ElementAtOrDefault(mob.Variant);
                 if (variant == null) continue;
 
-                foreach (var dependency in variant.Dependencies)
+                foreach (var dependency in variant.Dependencies ?? new List<RaidsMobsScriptableObject.RaidsMobDependency>())
                 {
                     ExtractAndInstallMoby(mobyDir, dependency.SourceMapId, dependency.SourceMissionId, dependency.OClass);
                 }

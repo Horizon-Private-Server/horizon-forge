@@ -10,6 +10,7 @@ using UnityEngine;
 public class RaidsMobDef : MonoBehaviour
 {
     public RaidsMob Mob;
+    public RaidsCustomMob CustomMob;
     public int Variant;
     [Tooltip("Enables the shared boss health meter and boss combat behavior. Enable explicitly for Reactor or King Leviathan encounters.")]
     public bool IsBoss;
@@ -24,7 +25,7 @@ public class RaidsMobDef : MonoBehaviour
 
     [Min(0)] public float SizeMultiplier = 1;
 
-    [Tooltip("Custom C MobVTable symbol. Leave blank to use the selected mob's vtable.")]
+    [Tooltip("Custom C MobVTable symbol. Leave blank to use the selected built-in mob or custom mob asset's vtable.")]
     public string MobVTableOverride;
 
     public RaidsDifficultyValues<Int32Override> XpOverrides = new RaidsDifficultyValues<Int32Override>();
@@ -46,11 +47,23 @@ public class RaidsMobDef : MonoBehaviour
 
     public string Name => gameObject.name;
 
+    public RaidsMobsScriptableObject.RaidsMobsConfig GetConfig()
+    {
+        if (Mob == RaidsMob.Custom) return CustomMob ? CustomMob.Config : null;
+        return RaidsMobsScriptableObject.Load()?.Mobs.FirstOrDefault(x => x.Mob == Mob);
+    }
+
+    public string GetVTableSymbol()
+    {
+        if (!string.IsNullOrWhiteSpace(MobVTableOverride)) return MobVTableOverride.Trim();
+        if (Mob == RaidsMob.Custom) return CustomMob ? CustomMob.MobVTable?.Trim() : "";
+        return Mob + "VTable";
+    }
+
     public string GetDef(SpriteDef[] spriteDefs)
     {
         var sb = new StringBuilder();
 
-        var mobPrefix = this.Mob.ToString().ToLower();
         var defaults = GetDefaults();
         var variant = defaults.Variants[Variant];
         var spriteIdx = FindSprite(spriteDefs, variant.SpriteTexture, variant.SpriteTextureTint);
@@ -58,8 +71,8 @@ public class RaidsMobDef : MonoBehaviour
         var bossUid = bossIdx >= 0 ? spriteDefs[bossIdx].m_Uid : variant.ExistingBossSpriteUid > 0 ? variant.ExistingBossSpriteUid : 30130;
 
         sb.AppendLine("\t{");
-        sb.AppendLine($"\t\t.MobVTable = &{(string.IsNullOrWhiteSpace(MobVTableOverride) ? this.Mob + "VTable" : MobVTableOverride.Trim())},");
-        sb.AppendLine($"\t\t.RenderCost = {mobPrefix.ToUpper()}_RENDER_COST,");
+        sb.AppendLine($"\t\t.MobVTable = &{GetVTableSymbol()},");
+        sb.AppendLine($"\t\t.RenderCost = {(Mob == RaidsMob.Custom ? CustomMob.RenderCost.ToString(CultureInfo.InvariantCulture) : Mob.ToString().ToUpperInvariant() + "_RENDER_COST")},");
         sb.AppendLine($"\t\t.Scale = {(SizeMultiplier).ToInvariantCulture()},");
         sb.AppendLine($"\t\t.OClass = {variant.OClass},");
         sb.AppendLine($"\t\t.AmmoDropChance = {GetDropChance(defaults.AmmoDropChance, AmmoDropChance, "ammo").ToInvariantCulture("R")},");
@@ -100,8 +113,10 @@ public class RaidsMobDef : MonoBehaviour
 
     public RaidsMobsScriptableObject.RaidsMobsConfig GetDefaults()
     {
-        var defaults = RaidsMobsScriptableObject.Load()?.Mobs.FirstOrDefault(x => x.Mob == Mob);
-        if (defaults == null || Variant < 0 || Variant >= defaults.Variants.Count)
+        var defaults = GetConfig();
+        if (Mob == RaidsMob.Custom && !CustomMob)
+            throw new InvalidOperationException($"{Name}: assign a custom mob asset.");
+        if (defaults?.Variants == null || Variant < 0 || Variant >= defaults.Variants.Count)
             throw new InvalidOperationException($"{Name}: invalid {Mob} variant {Variant}.");
         return defaults;
     }
@@ -115,6 +130,10 @@ public class RaidsMobDef : MonoBehaviour
     public void ValidateConfig()
     {
         var defaults = GetDefaults();
+        if (Mob == RaidsMob.Custom) CustomMob.ValidateConfig();
+        RaidsCustomMob.ValidateSymbol(GetVTableSymbol(), $"{Name}: mob vtable");
+        if (Mob == RaidsMob.Custom && (!Finite(SizeMultiplier) || SizeMultiplier <= 0))
+            throw new InvalidOperationException($"{Name}: size multiplier must be finite and positive.");
         if (defaults.Actions.Count > RaidsModeData.MAX_ACTIONS_PER_MOB || defaults.Parameters.Count > RaidsModeData.MAX_PARAMS_PER_MOB)
             throw new InvalidOperationException($"{Name}: mob config exceeds 8 actions or 16 parameters.");
         if ((Actions?.Count ?? 0) > defaults.Actions.Count || (Parameters?.Count ?? 0) > defaults.Parameters.Count)

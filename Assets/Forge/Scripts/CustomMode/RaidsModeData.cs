@@ -297,7 +297,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
         state.LDFlags.Add("-DRAIDS");
         state.LDFlags.Add($"-DRAIDS_VERSION={RAIDS_VERSION}");
-        var mobTypes = enabledMobs.Select(x => x.Mob).Distinct();
+        var mobTypes = enabledMobs.Select(x => x.Mob).Where(x => x != RaidsMob.Custom).Distinct();
         foreach (var mobType in mobTypes)
             state.LDFlags.Add($"-DMOB_{mobType.ToString().ToUpper()}");
 
@@ -477,6 +477,8 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MainBody.Add($"if (MapConfig.State) {{\r\n    MapConfig.State->MapBaseComplexity = {MapBaseComplexity};\r\n  }}");
             state.MainBody.Add("mapTickEnd();");
         }
+
+        RaidsCustomMob.ConfigureMobs(enabledMobs, buildFolder, state);
     }
 
     public void Configure(BuildState state, BuildStateStage stage)
@@ -503,14 +505,13 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
             state.MobyOClasses.Add(0x01F8); // Reactor trailshot
 
         // add mob oclasses
-        var mobConfig = RaidsMobsScriptableObject.Load();
         foreach (var mob in GetMobs().Where(x => x.isActiveAndEnabled))
         {
-            var mobDefaults = mobConfig.Mobs.FirstOrDefault(x => x.Mob == mob.Mob);
-            var variant = mobDefaults.Variants.ElementAtOrDefault(mob.Variant);
-            if (variant == null) continue;
+            var variant = mob.GetDefaults().Variants[mob.Variant];
 
             state.MobyOClasses.Add(variant.OClass);
+            if (mob.Mob == RaidsMob.Custom)
+                state.MobyOClasses.AddRange(mob.CustomMob.AdditionalOClasses);
             if (variant.Dependencies != null)
                 state.MobyOClasses.AddRange(variant.Dependencies.Select(x => x.OClass));
         }
@@ -592,7 +593,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
         sb.AppendLine("#include \"mobs/mob.h\"");
         sb.AppendLine("");
 
-        foreach (var symbol in mobs.Select(x => x.MobVTableOverride).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
+        foreach (var symbol in mobs.Select(x => x.GetVTableSymbol()).Distinct())
             sb.AppendLine($"extern struct MobVTable {symbol};");
         sb.AppendLine("");
 
@@ -978,6 +979,7 @@ public class RaidsModeData : CustomModeData, ICodeGen, IBuildHook
 
 public enum RaidsMob
 {
+    Custom = -1,
     Zombie,
     Swarmer,
     Swamper,
@@ -987,7 +989,7 @@ public enum RaidsMob
     Executioner,
     Reaper,
     Tremor,
-    Reactor = 9
+    Reactor,
 }
 
 [Flags]

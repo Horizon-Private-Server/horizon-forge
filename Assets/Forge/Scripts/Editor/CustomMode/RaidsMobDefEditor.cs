@@ -5,11 +5,18 @@ using UnityEngine;
 [CustomEditor(typeof(RaidsMobDef))]
 public class RaidsMobDefEditor : Editor
 {
+    private GUIContent[] _mobLabels;
+    private int[] _mobValues;
     private int _difficulty;
     private SerializedProperty _mob, _variant, _actions, _parameters, _texturePalette;
 
     private void OnEnable()
     {
+        var mobOptions = ((RaidsMob[])System.Enum.GetValues(typeof(RaidsMob)))
+            .OrderBy(x => ObjectNames.NicifyVariableName(x.ToString()), System.StringComparer.OrdinalIgnoreCase).ToArray();
+        _mobLabels = mobOptions.Select(x => new GUIContent(ObjectNames.NicifyVariableName(x.ToString()))).ToArray();
+        _mobValues = mobOptions.Select(x => (int)x).ToArray();
+
         _mob = serializedObject.FindProperty("Mob");
         _variant = serializedObject.FindProperty("Variant");
         _actions = serializedObject.FindProperty("Actions");
@@ -20,11 +27,27 @@ public class RaidsMobDefEditor : Editor
     public override void OnInspectorGUI()
     {
         serializedObject.Update();
-        EditorGUILayout.PropertyField(_mob);
-        var defaults = RaidsMobsScriptableObject.Load()?.Mobs.FirstOrDefault(x => (int)x.Mob == _mob.intValue);
+        var previousMob = _mob.intValue;
+        var mobRect = EditorGUILayout.GetControlRect();
+        var mobLabel = EditorGUI.BeginProperty(mobRect, new GUIContent(_mob.displayName, _mob.tooltip), _mob);
+        _mob.intValue = EditorGUI.IntPopup(mobRect, mobLabel, _mob.intValue, _mobLabels, _mobValues);
+        EditorGUI.EndProperty();
+        var customMob = serializedObject.FindProperty("CustomMob");
+        var previousCustomMob = customMob.objectReferenceValue;
+        if (_mob.intValue == (int)RaidsMob.Custom)
+            EditorGUILayout.PropertyField(customMob);
+        if (previousMob != _mob.intValue || previousCustomMob != customMob.objectReferenceValue)
+        {
+            _variant.intValue = 0;
+            _actions.ClearArray();
+            _parameters.ClearArray();
+        }
+        var defaults = _mob.intValue == (int)RaidsMob.Custom
+            ? (customMob.objectReferenceValue as RaidsCustomMob)?.Config
+            : RaidsMobsScriptableObject.Load()?.Mobs.FirstOrDefault(x => (int)x.Mob == _mob.intValue);
         if (defaults == null)
         {
-            EditorGUILayout.HelpBox("The selected mob has no raids config.", MessageType.Error);
+            EditorGUILayout.HelpBox(_mob.intValue == (int)RaidsMob.Custom ? "Assign a custom mob asset. Create one with Assets > Create > Forge > Raids > Custom Mob." : "The selected mob has no raids config.", MessageType.Info);
             serializedObject.ApplyModifiedProperties();
             return;
         }
@@ -74,7 +97,7 @@ public class RaidsMobDefEditor : Editor
         _difficulty = GUILayout.Toolbar(_difficulty, RaidsMobsScriptableObject.DifficultyNames, GUILayout.Height(24));
         EditorGUILayout.LabelField("Fields below apply to the selected difficulty.", EditorStyles.wordWrappedMiniLabel);
         var difficultyField = RaidsMobsScriptableObject.DifficultyFields[_difficulty];
-        if (defaults.Actions.Count > 0) Section($"{defaults.Mob} Actions");
+        if (defaults.Actions.Count > 0) Section("Actions");
         Grow(_actions, defaults.Actions.Count, new[] { "MinCooldownSeconds", "MaxCooldownSeconds", "Probability", "QueuedForTicks" }, perDifficulty: true);
         foreach (var i in Enumerable.Range(0, defaults.Actions.Count).OrderBy(i => defaults.Actions[i].Name))
         {
@@ -92,7 +115,7 @@ public class RaidsMobDefEditor : Editor
             EditorGUILayout.EndFoldoutHeaderGroup();
         }
 
-        if (defaults.Parameters.Count > 0) Section($"{defaults.Mob} Parameters");
+        if (defaults.Parameters.Count > 0) Section("Parameters");
         Grow(_parameters, defaults.Parameters.Count, new[] { "FloatValue", "IntValue", "BoolValue" }, perDifficulty: true);
         foreach (var i in Enumerable.Range(0, defaults.Parameters.Count).OrderBy(i => defaults.Parameters[i].Name))
         {

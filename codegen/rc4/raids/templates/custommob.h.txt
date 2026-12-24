@@ -1,0 +1,47 @@
+/***************************************************
+ * FILENAME :    __FILE__.h
+ *
+ * DESCRIPTION :
+ *      Custom mob state and configuration indices.
+ */
+
+#ifndef __UPPER___H
+#define __UPPER___H
+
+//--------------------------------------------------------------------------
+// includes
+//--------------------------------------------------------------------------
+#include <tamtypes.h>
+
+#include "mobs/mob.h"
+
+//--------------------------------------------------------------------------
+// enums
+//--------------------------------------------------------------------------
+enum __PREFIX__Action
+{
+  __UPPER___ACTION_IDLE,
+  __UPPER___ACTION_DIE,
+};
+
+// keep these indices synchronized with the custom mob asset's parameters
+enum __PREFIX__Parameter
+{
+  __UPPER___PARAM_MODEL_SCALE,
+  __UPPER___PARAM_TARGET_HEIGHT,
+};
+
+//--------------------------------------------------------------------------
+// structs
+//--------------------------------------------------------------------------
+typedef struct __PREFIX__Vars
+{
+  u32 AgeTicks;
+} __PREFIX__Vars_t;
+
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
+extern struct MobVTable __PREFIX__VTable;
+
+#endif // __UPPER___H

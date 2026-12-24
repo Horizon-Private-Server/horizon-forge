@@ -5,6 +5,7 @@
 #include <libdl/time.h>
 #include <libdl/net.h>
 #include <libdl/game.h>
+#include <libdl/guber.h>
 #include <libdl/string.h>
 #include <libdl/math.h>
 #include <libdl/random.h>
@@ -89,6 +90,39 @@ VECTOR MoveTargetLineOfSightHit;
 #endif
 
 int mobMoveCheckCollideWithOtherMobsRotatingIndex = 0;
+
+//--------------------------------------------------------------------------
+int mobCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize)
+{
+  if (!args || !MapConfig.State || !MapConfig.MobSpawnParams) return 0;
+  if (args->SpawnParamsIdx < 0 || args->SpawnParamsIdx >= MapConfig.MobSpawnParamsCount) return 0;
+  if (!MapConfig.Functions.ModePopulateSpawnArgsFunc) return 0;
+  // guber allocation accepts a signed 16-bit pvar size; keep the tail aligned
+  if (extraVarsSize < 0 || extraVarsSize > 0x7fff - (int)sizeof(struct MobPVar) - 15) return 0;
+
+  int pvarSize = (sizeof(struct MobPVar) + extraVarsSize + 15) & ~15;
+  struct MobSpawnParams* params = &MapConfig.MobSpawnParams[args->SpawnParamsIdx];
+  struct MobSpawnEventArgs spawnArgs;
+  memset(&spawnArgs, 0, sizeof(spawnArgs));
+  MapConfig.Functions.ModePopulateSpawnArgsFunc(&spawnArgs, args);
+
+  GuberEvent* event = NULL;
+  guberMobyCreateSpawned(params->OClass, pvarSize, &event, NULL);
+  if (!event) return 0;
+
+  int parentUid = args->Parent ? guberGetUID(args->Parent) : -1;
+  u8 random = rand(100);
+  char yaw = args->Yaw * 32;
+  guberEventWrite(event, args->Position, 12);
+  guberEventWrite(event, &yaw, 1);
+  guberEventWrite(event, &args->SpawnFromUID, 4);
+  guberEventWrite(event, &parentUid, 4);
+  guberEventWrite(event, &args->Userdata, 4);
+  guberEventWrite(event, &random, 1);
+  guberEventWrite(event, &args->Behavior, 1);
+  guberEventWrite(event, &spawnArgs, sizeof(spawnArgs));
+  return 1;
+}
 
 //--------------------------------------------------------------------------
 void mobRegisterTarget(Moby* moby)

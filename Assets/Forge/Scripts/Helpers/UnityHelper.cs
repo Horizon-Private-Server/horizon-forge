@@ -694,7 +694,6 @@ public static class UnityHelper
     }
 
     private static RaidsModeData _raidsModeData = null;
-    private static RaidsMobsScriptableObject _raidsMobConfig = null;
     private static void PVarsPropertyField_OverlayField(PvarOverlay pvarOverlay, PVarsPropertiesContainer properties, IPVarObject pvarObject, string basePath, PvarOverlayDef def, int defOffsetAdditive = 0)
     {
         var count = def.GetCount(pvarObject);
@@ -999,22 +998,19 @@ public static class UnityHelper
                         if (!_raidsModeData)
                             _raidsModeData = GameObject.FindObjectOfType<RaidsModeData>();
 
-                        if (!_raidsMobConfig)
-                            _raidsMobConfig = RaidsMobsScriptableObject.Load();
-
                         // find reference field
                         // check if raidsmobid
                         // grab mob id
                         var refPath = basePath + $".{def.Ref}";
-                        RaidsMob? mobId = null;
+                        RaidsMobDef mobDef = null;
                         if (pvarValues.ContainsKey(refPath))
                         {
                             var refValue = pvarValues[refPath];
                             if (int.TryParse(refValue, out int idx))
-                                mobId = _raidsModeData ? _raidsModeData.GetMobs().ElementAtOrDefault(idx)?.Mob : null;
+                                mobDef = _raidsModeData ? _raidsModeData.GetMobs().ElementAtOrDefault(idx) : null;
                         }
 
-                        var mob = _raidsMobConfig?.Mobs?.FirstOrDefault(x => x.Mob == mobId);
+                        var mob = mobDef ? mobDef.GetConfig() : null;
                         if (mob == null)
                             return;
 
