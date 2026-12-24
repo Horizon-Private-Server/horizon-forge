@@ -202,6 +202,7 @@ typedef struct PatchInterop
 	PatchGameConfig_t *GameConfig;
 	char Client;
 	char Month;
+	char Day;
 	SetSpectateFunc_t SetSpectate;
 	char *MapLoaderFilename;
 	GetCustomMapDefCountFunc_t GetCustomMapDefCount;
