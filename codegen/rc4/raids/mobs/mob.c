@@ -104,11 +104,15 @@ int mobCreateWithExtraVars(struct MobCreateArgs* args, int extraVarsSize)
   struct MobSpawnParams* params = &MapConfig.MobSpawnParams[args->SpawnParamsIdx];
   struct MobSpawnEventArgs spawnArgs;
   memset(&spawnArgs, 0, sizeof(spawnArgs));
-  MapConfig.Functions.ModePopulateSpawnArgsFunc(&spawnArgs, args);
 
   GuberEvent* event = NULL;
   guberMobyCreateSpawned(params->OClass, pvarSize, &event, NULL);
-  if (!event) return 0;
+  if (!event) {
+    DPRINTF("failed to create mob spawn event\n");
+    return 0;
+  }
+
+  MapConfig.Functions.ModePopulateSpawnArgsFunc(&spawnArgs, args);
 
   int parentUid = args->Parent ? guberGetUID(args->Parent) : -1;
   u8 random = rand(100);

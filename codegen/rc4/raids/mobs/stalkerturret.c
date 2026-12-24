@@ -66,43 +66,7 @@ struct MobVTable StalkerTurretVTable = {
 //--------------------------------------------------------------------------
 int stalkerturretCreate(struct MobCreateArgs* args)
 {
-  VECTOR position = {0,0,1,0};
-	struct MobSpawnEventArgs spawnArgs;
-
-  struct MobSpawnParams* spawnParams = &MapConfig.MobSpawnParams[args->SpawnParamsIdx];
-  
-	// create guber object
-	GuberEvent * guberEvent = 0;
-	guberMobyCreateSpawned(spawnParams->OClass, sizeof(struct MobPVar) + sizeof(StalkerTurretMobVars_t), &guberEvent, NULL);
-	if (guberEvent)
-	{
-    if (MapConfig.Functions.ModePopulateSpawnArgsFunc) {
-      MapConfig.Functions.ModePopulateSpawnArgsFunc(&spawnArgs, args);
-    }
-
-		u8 random = (u8)rand(100);
-    int parentUid = -1;
-    if (args->Parent)
-      parentUid = guberGetUID(args->Parent);
-
-    vector_copy(position, args->Position);
-    char yaw = args->Yaw * 32;
-    
-		guberEventWrite(guberEvent, position, 12);
-		guberEventWrite(guberEvent, &yaw, 1);
-		guberEventWrite(guberEvent, &args->SpawnFromUID, 4);
-		guberEventWrite(guberEvent, &parentUid, 4);
-		guberEventWrite(guberEvent, &args->Userdata, 4);
-		guberEventWrite(guberEvent, &random, 1);
-		guberEventWrite(guberEvent, &args->Behavior, 1);
-		guberEventWrite(guberEvent, &spawnArgs, sizeof(struct MobSpawnEventArgs));
-	}
-	else
-	{
-		DPRINTF("failed to guberevent mob\n");
-	}
-  
-  return guberEvent != NULL;
+  return mobCreateWithExtraVars(args, sizeof(StalkerTurretMobVars_t));
 }
 
 //--------------------------------------------------------------------------
