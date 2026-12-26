@@ -69,6 +69,8 @@ public class RaidsMobsScriptableObject : ScriptableObject
         public string Name;
         [Multiline] public string Description;
         public int OClass;
+        [Tooltip("Register this OClass without requiring a model asset. The mob's C code must provide any visuals and collision using other classes.")]
+        public bool IsEmptyMoby;
         public RaidsMobBangle Bangles;
         [Tooltip("Show the team texture palette selector for this variant.")]
         public bool SupportsTeamPalette;

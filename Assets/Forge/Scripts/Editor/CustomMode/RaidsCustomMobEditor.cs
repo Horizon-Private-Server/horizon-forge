@@ -29,7 +29,7 @@ public class RaidsCustomMobEditor : Editor
         }
         serializedObject.ApplyModifiedProperties();
 
-        EditorGUILayout.HelpBox("Import each variant's model into the map under its OClass. Variants can also declare dependencies extracted from the game. Behavior, action and parameter indices follow their list order and must match your C enums.", MessageType.Info);
+        EditorGUILayout.HelpBox("Import each variant's model into the map under its OClass, or enable Is Empty Moby if its C code supplies visuals and collision from other classes. Variants can also declare dependencies extracted from the game. Behavior, action and parameter indices follow their list order and must match your C enums.", MessageType.Info);
         try
         {
             ((RaidsCustomMob)target).ValidateConfig();

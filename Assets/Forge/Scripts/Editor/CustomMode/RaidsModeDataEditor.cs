@@ -225,7 +225,9 @@ public class RaidsModeDataEditor : Editor
             }
 
             var dependencies = variant.Dependencies ?? new List<RaidsMobsScriptableObject.RaidsMobDependency>();
-            var localOClasses = new List<int> { variant.OClass };
+            var localOClasses = new List<int>();
+            if (!variant.IsEmptyMoby)
+                localOClasses.Add(variant.OClass);
             if (mob.Mob == RaidsMob.Custom && mob.CustomMob)
                 localOClasses.AddRange(mob.CustomMob.AdditionalOClasses);
             foreach (var oclass in localOClasses.Distinct().Where(x => !dependencies.Any(d => d.OClass == x)))

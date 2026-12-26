@@ -622,6 +622,7 @@ MonoBehaviour:
     - Name: Normal
       Description: 
       OClass: 8250
+      IsEmptyMoby: 1
       Bangles: 0
       SupportsTeamPalette: 1
       SpriteTexture: {fileID: 0}
