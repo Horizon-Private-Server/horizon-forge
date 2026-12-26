@@ -14,14 +14,21 @@ public class NetworkMessagePropertyDrawer : PropertyDrawer
 {
     public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
     {
-		var height = EditorGUI.GetPropertyHeight(property, label, includeChildren: true);
-
+        float lineHeight = EditorGUIUtility.singleLineHeight;
+        float verticalSpacing = EditorGUIUtility.standardVerticalSpacing;
+        SerializedProperty argsProp = property.FindPropertyRelative("Args");
         SerializedProperty handlersProp = property.FindPropertyRelative("RecvHandlers");
-		if (handlersProp.isExpanded)
-			height += 3 * EditorGUIUtility.singleLineHeight;
-		
-		// info
-		height += 3 * EditorGUIUtility.singleLineHeight;
+
+        // Match OnGUI's four fields, nested lists and help boxes explicitly.
+        // The parent property's default height does not describe this custom layout.
+        float height = 4 * (lineHeight + verticalSpacing);
+        height += EditorGUI.GetPropertyHeight(argsProp, true) + verticalSpacing;
+        height += EditorGUI.GetPropertyHeight(handlersProp, true) + verticalSpacing;
+
+        if (handlersProp.isExpanded)
+            height += 3 * lineHeight + verticalSpacing;
+
+        height += 3 * lineHeight + verticalSpacing;
         
         return height;
     }
