@@ -479,6 +479,10 @@ void mapInit(void)
   // disable jump pad effect
   POKE_U32(0x0042608C, 0);
 
+  // bypass the two-node requirement and team check for teleporters
+  POKE_U32(0x003DFD20, 0x10000006);
+  POKE_U32(0x003DFD6C, 0);
+
   // disable team based holoshield toggling
   // enables players to shoot through eachothers shields
   POKE_U32(0x005A3830, 0x2402FFFF);
