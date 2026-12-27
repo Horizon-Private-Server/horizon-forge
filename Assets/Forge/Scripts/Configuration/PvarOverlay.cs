@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text;
 using UnityEditor;
@@ -605,7 +606,9 @@ public class PvarOverlayDef
     public List<PvarOverlayDef> Fields { get; set; }
     public List<PvarOverlayDisplayRule> DisplayIf { get; set; }
     public List<PvarOverlayDisplayRule> ConfiguredIf { get; set; }
-    public string CollapsedField { get; set; }
+    public List<string> CollapsedFormats { get; set; }
+    public Dictionary<string, string> CollapsedValues { get; set; }
+    public List<PvarOverlayValueFormat> CollapsedValueFormats { get; set; }
     public int? Order { get; set; }
     public bool Hidden { get; set; }
 
@@ -989,7 +992,7 @@ public class PvarOverlayDef
     {
         if (Options != null) return Options;
 
-        var key = OptionsLookupKey?.ToLower();
+        var key = OptionsLookupKey?.ToLowerInvariant();
         if (key == "challenges")
         {
             var raidsData = GameObject.FindObjectOfType<RaidsModeData>();
@@ -1068,6 +1071,13 @@ public class PvarOverlayDef
     }
 }
 
+public class PvarOverlayValueFormat
+{
+    public string Format { get; set; }
+    public Dictionary<string, string> Values { get; set; }
+    public List<PvarOverlayDisplayRule> DisplayIf { get; set; }
+}
+
 public class PvarOverlayDisplayRule
 {
     // In ConfiguredIf, $self refers to the array element itself.
@@ -1080,8 +1090,19 @@ public class PvarOverlayDisplayRule
 
     public bool IsMatch(PvarOverlay pvarOverlay, IPVarObject pvarObject, PvarOverlayDef def, string basePath = "")
     {
-        var fields = def.ParentDef?.Fields ?? pvarOverlay.Overlay;
         var values = pvarObject.GetPVarValues();
+        
+        // A leading dot addresses the overlay root, even from inside an array slot.
+        if (Field?.StartsWith(".", StringComparison.Ordinal) == true)
+        {
+            if (values != null && values.TryGetValue(Field, out var stored)) return MatchesValue(stored);
+            var metadata = pvarOverlay.GetPVarMetadata(Field);
+            var data = pvarObject.GetPVarData();
+            return metadata != null && data != null && metadata.Offset + metadata.Size <= data.Length
+                && MatchesValue(metadata.Field.ToString(metadata.Field.FromBytes(pvarOverlay, data, metadata.Offset)));
+        }
+
+        var fields = def.ParentDef?.Fields ?? pvarOverlay.Overlay;
         return fields?.Any(x => x.Name == Field) == true && values != null
             && values.TryGetValue($"{basePath}.{Field}", out var value) && MatchesValue(value);
     }
@@ -1115,8 +1136,22 @@ public class PvarOverlayDefMetadata
     public PvarOverlayDef Field { get; set; }
 }
 
+internal sealed class PvarEnumOptions : Dictionary<string, long>
+{
+    public readonly Dictionary<long, string> CollapsedNames = new();
+}
+
 public static class PvarOverlayConstants
 {
+    // Same keys as a field's CollapsedValues: "$all", "0", or an individual bit value.
+    // A lookup can also supply a non-mask dropdown, where zero is a valid option.
+    internal static readonly Dictionary<string, Dictionary<string, string>> PVAR_MASK_COLLAPSED_VALUES = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["RaidsDifficultyMask"] = new() { ["$all"] = "All Difficulties", ["0"] = "No Difficulties" },
+        ["PadMask"] = new() { ["$all"] = "All Buttons", ["0"] = "No Buttons" },
+        ["RaidsMobs"] = new() { ["$all"] = "All Mobs", ["0"] = "No Mobs" },
+    };
+
     public static readonly Dictionary<string, Dictionary<string, long>> PVAR_OPTIONS_LOOKUP = new Dictionary<string, Dictionary<string, long>>()
     {
         { "padmask", FromEnum<DLPadMask>() },
@@ -1135,7 +1170,16 @@ public static class PvarOverlayConstants
 
     private static Dictionary<string, long> FromEnum<T>() where T : Enum
     {
-        return ((T[])Enum.GetValues(typeof(T))).ToDictionary(x => ObjectNames.NicifyVariableName(x.ToString().Replace("_", " ")), x => Convert.ToInt64(x));
+        var options = new PvarEnumOptions();
+        foreach (T entry in Enum.GetValues(typeof(T)))
+        {
+            var name = entry.ToString();
+            var value = Convert.ToInt64(entry);
+            options.Add(ObjectNames.NicifyVariableName(name.Replace("_", " ")), value);
+            var collapsed = typeof(T).GetField(name)?.GetCustomAttribute<CollapsedNameAttribute>();
+            if (collapsed != null) options.CollapsedNames[value] = collapsed.Name;
+        }
+        return options;
     }
 
 }

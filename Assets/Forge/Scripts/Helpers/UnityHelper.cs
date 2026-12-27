@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -737,9 +738,12 @@ public static class UnityHelper
         switch (def.DataType?.ToLower())
         {
             case "comment":
+                using (new EditorGUILayout.HorizontalScope())
                 {
+                    EditorGUILayout.PrefixLabel(Label(def.Name), EditorStyles.textArea);
+                    using var indent = new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel);
                     EditorGUI.BeginChangeCheck();
-                    var comment = EditorGUILayout.DelayedTextField(Label(def.Name), pvarValues[path] ?? "");
+                    var comment = EditorGUILayout.TextArea(pvarValues[path] ?? "", EditorStyles.textArea, GUILayout.ExpandWidth(true));
                     if (EditorGUI.EndChangeCheck())
                         pvarValues.SetPropertyKeyValue(properties.PVarValues, path, comment);
                     break;
@@ -1449,11 +1453,27 @@ public static class UnityHelper
         return value;
     }
 
-    private static string FormatSlotValue(PvarOverlay overlay, IPVarObject obj, PvarOverlayDef field, string parentPath, string path, int offset, string emptyValue = "None")
+    private static string FormatSlotValue(PvarOverlay overlay, IPVarObject obj, PvarOverlayDef field, string parentPath, string path, int offset, bool collapsed = false)
     {
         var value = ReadSlotValue(overlay, obj, field, path, offset);
-        if (string.IsNullOrWhiteSpace(value)) return emptyValue;
+        if (string.IsNullOrWhiteSpace(value)) return collapsed ? null : "None";
+        // First match wins. A format without DisplayIf serves as an unconditional fallback.
+        var format = collapsed ? field.CollapsedValueFormats?.FirstOrDefault(f => f != null &&
+            (f.DisplayIf == null || f.DisplayIf.All(rule => rule.IsMatch(overlay, obj, field, parentPath)))) : null;
+        var labels = collapsed ? field.CollapsedValues : null;
+        string LabelFor(string key) => format?.Values?.GetValueOrDefault(key) ?? labels?.GetValueOrDefault(key);
+        var label = LabelFor(value);
+        if (label != null) return label;
+        if (format?.Format != null) return format.Format.Replace("{value}", value);
         if (!long.TryParse(value, out var id)) return value;
+
+        var size = field.GetDataSize();
+        var mask = size >= 8 ? -1L : (1L << (size * 8)) - 1;
+        var isMask = string.Equals(field.DataType, "Mask", StringComparison.OrdinalIgnoreCase);
+        var defaults = collapsed && isMask && field.Options == null && field.OptionsLookupKey != null
+            ? PvarOverlayConstants.PVAR_MASK_COLLAPSED_VALUES.GetValueOrDefault(field.OptionsLookupKey) : null;
+        string MaskLabel(string key) => LabelFor(key) ?? defaults?.GetValueOrDefault(key);
+        if (isMask && (id & mask) == 0) return MaskLabel("0") ?? "None";
 
         Dictionary<string, long> options = null;
         if (string.Equals(field.DataType, "RaidsMobId", StringComparison.OrdinalIgnoreCase))
@@ -1472,15 +1492,27 @@ public static class UnityHelper
             options = field.GetOptions();
         if (options == null || options.Count == 0) return value;
 
-        var mask = field.GetDataSize() >= 8 ? -1L : (1L << (field.GetDataSize() * 8)) - 1;
-        if (string.Equals(field.DataType, "Mask", StringComparison.OrdinalIgnoreCase))
+        var collapsedNames = collapsed ? (options as PvarEnumOptions)?.CollapsedNames : null;
+        string OptionName(KeyValuePair<string, long> option) =>
+            collapsedNames?.GetValueOrDefault(option.Value) ?? option.Key.Trim();
+
+        if (isMask)
         {
-            if ((id & mask) == 0) return "None";
-            var names = options.Where(x => (x.Value & id & mask) != 0).Select(x => x.Key.Trim());
-            var selected = string.Join(", ", names);
-            return selected.Length > 0 ? selected : value;
+            var allLabel = MaskLabel("$all");
+            if (allLabel != null)
+            {
+                // Ignore unused bits so selecting every option and storing -1 agree.
+                long allBits = options.Values.Aggregate(0L, (bits, option) => bits | option) & mask;
+                if (allBits != 0 && (id & allBits) == allBits) return allLabel;
+            }
+            var names = options.Where(x => (x.Value & id & mask) != 0)
+                .Select(x => MaskLabel(x.Value.ToString()) ?? OptionName(x))
+                .DefaultIfEmpty(value) // Keep unknown bits visible, but respect intentionally empty labels.
+                .Where(name => !string.IsNullOrWhiteSpace(name));
+            return string.Join(", ", names);
         }
-        return options.FirstOrDefault(x => (x.Value & mask) == (id & mask)).Key?.Trim() ?? value;
+        var match = options.FirstOrDefault(x => (x.Value & mask) == (id & mask));
+        return match.Key != null ? OptionName(match) : value;
     }
 
     private static string GetSlotTooltip(PvarOverlay overlay, IPVarObject obj, PvarOverlayDef def, string slotPath, int slotOffset)
@@ -1548,40 +1580,161 @@ public static class UnityHelper
         return slots;
     }
 
-    private static string GetCollapsedValue(PvarOverlay overlay, IPVarObject obj, PvarOverlayDef def, string slotPath, int slotOffset)
+    private class CollapsedPart
+    {
+        public readonly GUIContent Content;
+        public readonly bool IsField;
+        public readonly MonoBehaviour Reference;
+        public Rect Rect;
+
+        public CollapsedPart(string text, bool isField = false, MonoBehaviour reference = null)
+        {
+            Content = new GUIContent(text);
+            IsField = isField;
+            Reference = reference;
+        }
+    }
+
+    private static List<CollapsedPart> GetCollapsedParts(PvarOverlay overlay, IPVarObject obj, PvarOverlayDef def, string slotPath, int slotOffset)
     {
         if (def.Fields == null) return null;
 
-        if (!string.IsNullOrEmpty(def.CollapsedField))
+        var parts = new List<CollapsedPart>();
+        if (def.CollapsedFormats != null)
         {
-            var field = def.Fields.FirstOrDefault(f => f.Name == def.CollapsedField && (f.IsComment() || !f.IsEditorOnly())
-                && IsPVarFieldVisible(overlay, obj, f, slotPath));
-            if (field != null)
+            foreach (var format in def.CollapsedFormats)
             {
-                var count = field.GetCount(obj);
-                string FormatElement(int i)
+                if (string.IsNullOrWhiteSpace(format)) continue;
+                int start = 0;
+                foreach (Match match in Regex.Matches(format, @"\{([^{}]+)\}"))
                 {
-                    var suffix = count > 1 || field.CountRef != null ? $"[{i}]" : "";
-                    var path = $"{slotPath}.{field.Name}{suffix}";
-                    var offset = slotOffset + field.Offset + i * field.GetDataSize();
-                    return field.Fields != null
-                        ? GetSlotTooltip(overlay, obj, field, path, offset)
-                        : FormatSlotValue(overlay, obj, field, slotPath, path, offset, emptyValue: null);
+                    AddText(format.Substring(start, match.Index - start));
+                    AddField(match.Groups[1].Value);
+                    start = match.Index + match.Length;
                 }
-
-                var value = count == 1 ? FormatElement(0)
-                    : string.Join(", ", Enumerable.Range(0, count).Select(FormatElement).Where(v => !string.IsNullOrWhiteSpace(v)));
-                if (!string.IsNullOrWhiteSpace(value)) return value;
+                AddText(format.Substring(start));
+                if (parts.Count > 0) return parts;
             }
         }
 
         foreach (var field in def.Fields)
         {
             if (!field.IsComment() || !IsPVarFieldVisible(overlay, obj, field, slotPath)) continue;
-            var comment = obj.GetPVarValues()[$"{slotPath}.{field.Name}"];
-            if (!string.IsNullOrWhiteSpace(comment)) return comment;
+            AddText(obj.GetPVarValues()[$"{slotPath}.{field.Name}"]);
+            if (parts.Count > 0) return parts;
         }
         return null;
+
+        void AddText(string text)
+        {
+            if (!string.IsNullOrWhiteSpace(text)) parts.Add(new CollapsedPart(text.Trim()));
+        }
+
+        void AddField(string name)
+        {
+            // Several definitions can share a name and have different DisplayIf rules.
+            var field = def.Fields.FirstOrDefault(f => f.Name == name && (f.IsComment() || !f.IsEditorOnly())
+                && IsPVarFieldVisible(overlay, obj, f, slotPath));
+            if (field == null) return;
+
+            int count = field.GetCount(obj);
+            int first = parts.Count;
+            for (int i = 0; i < count; ++i)
+            {
+                var suffix = count > 1 || field.CountRef != null ? $"[{i}]" : "";
+                var path = $"{slotPath}.{field.Name}{suffix}";
+                var offset = slotOffset + field.Offset + i * field.GetDataSize();
+                var value = field.Fields != null
+                    ? GetSlotTooltip(overlay, obj, field, path, offset)
+                    : FormatSlotValue(overlay, obj, field, slotPath, path, offset, collapsed: true);
+                if (string.IsNullOrWhiteSpace(value)) continue;
+
+                if (parts.Count > first) AddText(",");
+                var reference = field.IsReferenceType() ? obj.GetPVarReferences()[path] : null;
+                parts.Add(new CollapsedPart(value.Trim(), !field.IsComment(), reference));
+            }
+        }
+    }
+
+    private static GUIStyle _collapsedFieldStyle;
+    private static GUIStyle _collapsedLinkStyle;
+
+    private class CollapsedRowState
+    {
+        public float InspectorMargin = 40;
+    }
+
+    private static void DrawCollapsedRow(string label, List<CollapsedPart> parts, Func<string> tooltip)
+    {
+        _collapsedFieldStyle ??= new GUIStyle(EditorStyles.wordWrappedLabel)
+        {
+            padding = new RectOffset(5, 5, 1, 1),
+            alignment = TextAnchor.MiddleLeft
+        };
+        _collapsedLinkStyle ??= new GUIStyle(_collapsedFieldStyle) { normal = { textColor = EditorStyles.linkLabel.normal.textColor } };
+
+        const float gap = 3;
+        float lineHeight = EditorGUIUtility.singleLineHeight;
+        var prefix = new GUIContent(label);
+        float prefixWidth = Mathf.Max(22, Mathf.Ceil(EditorStyles.miniLabel.CalcSize(prefix).x) + gap);
+
+        // Layout has no control rect yet. Account for the inspector margins measured on repaint.
+        int id = GUIUtility.GetControlID(FocusType.Passive);
+        var state = (CollapsedRowState)GUIUtility.GetStateObject(typeof(CollapsedRowState), id);
+        float width = EditorGUIUtility.currentViewWidth - state.InspectorMargin;
+        width = EditorGUI.IndentedRect(new Rect(0, 0, width, 0)).width;
+        float x = prefixWidth, y = 0, height = lineHeight;
+        foreach (var part in parts)
+        {
+            var style = Style(part);
+            float w = Mathf.Min(Mathf.Ceil(style.CalcSize(part.Content).x), Mathf.Max(1, width - prefixWidth));
+            if (x > prefixWidth && x + w > width)
+            {
+                x = prefixWidth;
+                y = height + EditorGUIUtility.standardVerticalSpacing;
+            }
+            float h = Mathf.Max(lineHeight, Mathf.Ceil(style.CalcHeight(part.Content, w)));
+            part.Rect = new Rect(x, y, w, h);
+            x += w + gap;
+            height = Mathf.Max(height, y + h);
+        }
+
+        var rect = EditorGUILayout.GetControlRect(false, height);
+        if (Event.current.type == EventType.Repaint)
+            state.InspectorMargin = EditorGUIUtility.currentViewWidth - rect.width;
+        rect = EditorGUI.IndentedRect(rect);
+        GUI.Label(new Rect(rect.x, rect.y, prefixWidth, lineHeight), prefix, EditorStyles.miniLabel);
+
+        // Some option lists query the scene. Resolve them only for the hovered row.
+        if (Event.current.type == EventType.Repaint && rect.Contains(Event.current.mousePosition))
+            GUI.Label(rect, new GUIContent("", tooltip()), GUIStyle.none);
+
+        foreach (var part in parts)
+        {
+            var bounds = part.Rect;
+            bounds.position += rect.position;
+            if (part.IsField && Event.current.type == EventType.Repaint)
+            {
+                var tint = EditorGUIUtility.isProSkin ? new Color(1, 1, 1, 0.09f) : new Color(0, 0, 0, 0.08f);
+                if (part.Reference)
+                    tint = new Color(0.2f, 0.55f, 1f, bounds.Contains(Event.current.mousePosition) ? 0.3f : 0.17f);
+                GUI.DrawTexture(bounds, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, tint, 0, 4);
+            }
+            if (part.Reference)
+            {
+                EditorGUIUtility.AddCursorRect(bounds, MouseCursor.Link);
+                if (GUI.Button(bounds, part.Content, Style(part)))
+                {
+                    var target = part.Reference.gameObject;
+                    Selection.activeGameObject = target;
+                    EditorGUIUtility.PingObject(target);
+                }
+            }
+            else GUI.Label(bounds, part.Content, Style(part));
+        }
+
+        GUIStyle Style(CollapsedPart part) => part.Reference ? _collapsedLinkStyle
+            : part.IsField ? _collapsedFieldStyle : EditorStyles.wordWrappedLabel;
     }
 
     private static void DrawCompactArray(PvarOverlay overlay, PVarsPropertiesContainer properties, IPVarObject obj,
@@ -1613,15 +1766,10 @@ public static class UnityHelper
             var slotPath = $"{path}[{i}]";
             var slotOffset = offset + i * def.GetDataSize();
             var label = def.Labels?.ElementAtOrDefault(i) ?? $"[{i}]";
-            var summary = property.isExpanded ? null : GetCollapsedValue(overlay, obj, def, slotPath, slotOffset);
-            if (!string.IsNullOrWhiteSpace(summary))
+            var parts = property.isExpanded ? null : GetCollapsedParts(overlay, obj, def, slotPath, slotOffset);
+            if (parts != null)
             {
-                var content = new GUIContent($"{label} {summary}");
-                var rect = GUILayoutUtility.GetRect(content, EditorStyles.wordWrappedLabel);
-                // Some option lists query the scene. Resolve them only for the hovered row.
-                if (Event.current.type == EventType.Repaint && rect.Contains(Event.current.mousePosition))
-                    content.tooltip = GetSlotTooltip(overlay, obj, def, slotPath, slotOffset);
-                EditorGUI.LabelField(rect, content, EditorStyles.wordWrappedLabel);
+                DrawCollapsedRow(label, parts, () => GetSlotTooltip(overlay, obj, def, slotPath, slotOffset));
                 return;
             }
 
@@ -1654,7 +1802,7 @@ public static class UnityHelper
         if (properties.PVars.arraySize <= offset)
             return;
 
-        if (isArray && (def.ConfiguredIf?.Count > 0 || !string.IsNullOrEmpty(def.CollapsedField) || def.Fields?.Any(f => f.IsComment()) == true))
+        if (isArray && (def.ConfiguredIf?.Count > 0 || def.CollapsedFormats?.Count > 0 || def.Fields?.Any(f => f.IsComment()) == true))
         {
             // Fall back to the full array if a selector can't be edited on the spare row.
             List<PvarOverlayDef> selectors = null;

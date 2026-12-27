@@ -531,6 +531,10 @@
         "DataSize": 20,
         "Count": 8,
         "ConfiguredIf": [{ "Field": "Type", "Op": "!=", "Value": "0" }],
+        "CollapsedFormats": [
+          "{Comment}",
+          "{Type} {Match} {Include Where} {Trigger By} {Moby} {NPC Controller} {Comparison} {Target Moby} {Include Dead Players} {Use Sum} {Trigger By Players} {Target Player(s)} {Button Mask} {Trigger By Weapons} {Weapons} {Mobs} {Challenge} {Normalize Health (0-1)} {Condition} {Value}{Moby State}{Player State}{Cuboid} {Delay (ms)} {Stars} {Checkpoint Moby} {Checkpoint State} {Probability} {Skip Ticks} {Contract Rules}{Contract Rule} {Contract Status}{Contract Count Comparison} {Contract Count} {Stat} {Stat Since Map Load} {Stat Comparison} {Stat Value} {Reward Bank} {Reward Field} {Reward Comparison} {Reward Value}{Has Rewards} {Custom Function} {Custom Moby} {Custom Userdata}"
+        ],
         "Fields": [
           {
             "Name": "Type",
@@ -625,6 +629,12 @@
             "Name": "Reward Value",
             "DataType": "Integer",
             "Offset": 8,
+            "CollapsedValueFormats": [
+              {
+                "Format": "",
+                "DisplayIf": [{ "Field": "Reward Comparison", "Op": ">", "Value": "10" }]
+              }
+            ],
             "Min": 0,
             "Max": 2147483647,
             "DisplayIf": [
@@ -642,6 +652,7 @@
             "DataType": "Bool",
             "Offset": 8,
             "DataSize": 1,
+            "CollapsedValues": { "True": "Nonempty", "False": "Empty" },
             "Default": true,
             "Tooltip": "True if any stored value is greater than zero. Disable to check that the bank is empty.",
             "DisplayIf": [
@@ -673,6 +684,12 @@
             "Name": "Stat Value",
             "DataType": "Integer",
             "Offset": 12,
+            "CollapsedValueFormats": [
+              {
+                "Format": "",
+                "DisplayIf": [{ "Field": "Stat Comparison", "Op": ">", "Value": "10" }]
+              }
+            ],
             "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
           },
           {
@@ -680,6 +697,7 @@
             "DataType": "Bool",
             "DataSize": 1,
             "Offset": 17,
+            "CollapsedValues": { "True": "Since Map Load", "False": "" },
             "Default": false,
             "Tooltip": "Subtract the saved value captured on map load. Both modes wait for the saved baseline. Host-synced controllers evaluate the host's stat; local controllers evaluate each client's stat.",
             "DisplayIf": [{ "Field": "Type", "Op": "==", "Value": "20" }]
@@ -740,6 +758,12 @@
             "Name": "Contract Count",
             "DataType": "Float",
             "Offset": 12,
+            "CollapsedValueFormats": [
+              {
+                "Format": "",
+                "DisplayIf": [{ "Field": "Contract Count Comparison", "Op": ">", "Value": "10" }]
+              }
+            ],
             "DisplayIf": [
               {
                 "Field": "Type",
@@ -787,6 +811,7 @@
             "DataType": "Enum",
             "DataSize": 2,
             "Offset": 8,
+            "CollapsedValues": { "0": "==", "1": "!=" },
             "Options": {
               "Equal To": 0,
               "Not Equal To": 1
@@ -845,6 +870,14 @@
             "DataType": "Mask",
             "DataSize": 1,
             "Offset": 14,
+            "CollapsedValues": { "$all": "Everything", "0": "Nothing" },
+            "CollapsedValueFormats": [
+              {
+                "Values": { "128": "Local" },
+                "DisplayIf": [{ "Field": ".Sync", "Op": "==", "Value": "1" }]
+              },
+              { "Values": { "128": "Host" } }
+            ],
             "Options": {
               "Any Player": 1,
               "All Players": 2,
@@ -864,6 +897,7 @@
             "DataType": "Bool",
             "DataSize": 1,
             "Offset": 13,
+            "CollapsedValues": { "True": "Include Dead Players", "False": "" },
             "Default": false,
             "Tooltip": "Include dead players in cuboid checks, including when an NPC's current target is a player. Uses the player's or target moby's current position. Non-player targets are unaffected.",
             "DisplayIf": [
@@ -884,6 +918,12 @@
             "DataType": "Enum",
             "DataSize": 1,
             "Offset": 15,
+            "CollapsedValueFormats": [
+              {
+                "Format": "",
+                "DisplayIf": [{ "Field": "Trigger By", "Op": "in", "Values": ["0", "1", "2", "4", "8", "16", "32", "64", "128"] }]
+              }
+            ],
             "Options": {
               "Any True": 0,
               "All True": 1
@@ -918,6 +958,14 @@
             "DataType": "Mask",
             "DataSize": 2,
             "Offset": 8,
+            "CollapsedValues": { "$all": "All Players", "1023": "All Players" },
+            "CollapsedValueFormats": [
+              {
+                "Values": { "1024": "Local" },
+                "DisplayIf": [{ "Field": ".Sync", "Op": "==", "Value": "1" }]
+              },
+              { "Values": { "1024": "Host" } }
+            ],
             "Options": {
               "Player 0": 1,
               "Player 1": 2,
@@ -998,6 +1046,7 @@
             "DataType": "Integer",
             "DataSize": 4,
             "Offset": 8,
+            "CollapsedValueFormats": [{ "Format": "{value} ms" }],
             "Min": 0,
             "DisplayIf": [
               { "Field": "Type", "Op": "==", "Value": "4" }
@@ -1026,6 +1075,7 @@
             "DataType": "Enum",
             "DataSize": 1,
             "Offset": 8,
+            "CollapsedValues": { "0": "Not Current", "1": "Current" },
             "Options": {
               "Is Not Current Checkpoint": 0,
               "Is Current Checkpoint": 1
@@ -1050,6 +1100,8 @@
             "DataType": "Integer",
             "DataSize": 2,
             "Offset": 12,
+            "CollapsedValues": { "0": "", "1": "Skip 1 Tick" },
+            "CollapsedValueFormats": [{ "Format": "Skip {value} Ticks" }],
             "Min": 0,
             "Max": 32767,
             "Default": 0,
@@ -1093,6 +1145,7 @@
           {
             "Name": "Normalize Health (0-1)",
             "DataType": "Bool",
+            "CollapsedValues": { "True": "Normalized", "False": "" },
             "Tooltip": "If true, will compare player health as a value between 0 (dead) and 1 (full).",
             "Offset": 13,
             "Default": true,
@@ -1106,6 +1159,12 @@
             "DataType": "Enum",
             "DataSize": 1,
             "Offset": 17,
+            "CollapsedValueFormats": [
+              {
+                "Format": "",
+                "DisplayIf": [{ "Field": "Use Sum", "Op": "==", "Value": "True" }]
+              }
+            ],
             "Options": {
               "Match Any": 0,
               "Match All": 1
@@ -1119,6 +1178,7 @@
             "DataType": "Mask",
             "DataSize": 2,
             "Offset": 10,
+            "CollapsedValues": { "$all": "All Weapons", "0": "No Weapons" },
             "Options": {
               "Wrench": 1,
               "Dual Vipers": 2,
@@ -1143,6 +1203,12 @@
             "DataType": "Enum",
             "DataSize": 1,
             "Offset": 18,
+            "CollapsedValueFormats": [
+              {
+                "Format": "",
+                "DisplayIf": [{ "Field": "Use Sum", "Op": "==", "Value": "True" }]
+              }
+            ],
             "Options": {
               "Match Any": 0,
               "Match All": 1
@@ -1185,6 +1251,7 @@
             "Name": "Use Sum",
             "DataType": "Bool",
             "DataSize": 1,
+            "CollapsedValues": { "True": "Sum", "False": "" },
             "Tooltip": "If true, will sum kills across Players & Weapons, and then compare from last time the condition was checked.",
             "Offset": 19,
             "DisplayIf": [
@@ -1227,6 +1294,7 @@
           {
             "Name": "Normalize Health (0-1)",
             "DataType": "Bool",
+            "CollapsedValues": { "True": "Normalized", "False": "" },
             "Tooltip": "If true, will compare player health as a value between 0 (dead) and 1 (full).",
             "Offset": 16,
             "Default": true,
@@ -1281,6 +1349,7 @@
             "DataType": "Mask",
             "DataSize": 1,
             "Offset": 10,
+            "CollapsedValues": { "$all": "Alive and Dead", "0": "No Players" },
             "Default": 3,
             "Options": {
               "Alive" : 1,
@@ -1295,6 +1364,7 @@
             "DataType": "Mask",
             "DataSize": 2,
             "Offset": 8,
+            "CollapsedValues": { "$all": "Any Count", "0": "No Counts" },
             "Default": 0,
             "Options": {
               "0 Players": 1,
@@ -1330,6 +1400,8 @@
             "Name": "Custom Userdata",
             "DataType": "Integer",
             "Offset": 12,
+            "CollapsedValues": { "0": "" },
+            "CollapsedValueFormats": [{ "Format": "Userdata {value}" }],
             "DisplayIf": [
               {
                 "Field": "Type",
@@ -1359,6 +1431,10 @@
         "DataSize": 16,
         "Count": 8,
         "ConfiguredIf": [{ "Field": "Type", "Op": "!=", "Value": "0" }],
+        "CollapsedFormats": [
+          "{Comment}",
+          "{Type} {Stars} {Moby} {Moby State}{Counter Moby}{Amount}{Animation}{Enabled} {Update Type} {Value Source} {Value} {NPC Controller} {Target Moby} {Dialog NPC} {Dialog Sequence} {Cuboid} {Cuboid To} {Target Player(s)} {Triggered Only}{Living Only}{Dead Only} {Amount (0=MAX)}{Respawning Allowed}{Teleport To} {Snap To Ground} {Checkpoint Moby} {Probability}{Multiplier} {Dialog}{Music Track}{Voicebox} {Bypass Help Text Setting}{Play Immediately} {Loop} {Force Track} {Spawn Loot Cuboid}{Challenge} {Zone} {Zone Difficulty} {Contract Rule} {Op} {Contract Value Source} {Contract Value}{Contract Counter} {Stat} {Stat Update Type} {Stat Value Source} {Stat Value} {Reward Bank} {Reward Bank Action} {Reward Amount} {Reward Field} {Custom Function} {Custom Moby} {Custom Userdata}"
+        ],
         "Fields": [
           {
             "Name": "Type",
@@ -1516,6 +1592,7 @@
             "DataType": "Enum",
             "DataSize": 1,
             "Offset": 11,
+            "CollapsedValues": { "0": "" },
             "Default": 0,
             "Options": {
               "Custom Value": 0,
@@ -1584,6 +1661,7 @@
             "DataType": "Enum",
             "Offset": 7,
             "DataSize": 1,
+            "CollapsedValues": { "0": "", "1": "Counter" },
             "Options": {
               "Custom Value": 0,
               "Counter Moby": 1
@@ -1643,6 +1721,7 @@
             "OptionsLookupKey": "RaidsDifficultyMask",
             "Offset": 1,
             "DataSize": 1,
+            "CollapsedValues": { "$all": "" },
             "Default": 63
           },
           {
@@ -1720,6 +1799,7 @@
             "Name": "Enabled",
             "DataType": "Bool",
             "Offset": 8,
+            "CollapsedValues": { "True": "Enabled", "False": "Disabled" },
             "DisplayIf": [
               { "Field": "Type", "Op": "==", "Value": "3" }
             ]
@@ -1761,6 +1841,14 @@
             "DataType": "Mask",
             "DataSize": 4,
             "Offset": 4,
+            "CollapsedValues": { "$all": "All Players", "1023": "All Players" },
+            "CollapsedValueFormats": [
+              {
+                "Values": { "1024": "Local" },
+                "DisplayIf": [{ "Field": ".Sync", "Op": "==", "Value": "1" }]
+              },
+              { "Values": { "1024": "Host" } }
+            ],
             "Options": {
               "Player 0": 1,
               "Player 1": 2,
@@ -1783,6 +1871,7 @@
             "DataType": "Bool",
             "DataSize": 1,
             "Offset": 8,
+            "CollapsedValues": { "True": "Allowed", "False": "Disallowed" },
             "Default": true,
             "Tooltip": "Toggle Survivor and automatic respawning on clients with a target local player. Has no effect on Raid missions in Raids mode.",
             "DisplayIf": [
@@ -1801,6 +1890,7 @@
             "Name": "Triggered Only",
             "DataType": "Bool",
             "Offset": 8,
+            "CollapsedValues": { "True": "Triggered Only", "False": "" },
             "DisplayIf": [
               { "Field": "Type", "Op": "in", "Values": [ "10", "19" ] }
             ]
@@ -1809,6 +1899,7 @@
             "Name": "Living Only",
             "DataType": "Bool",
             "Offset": 9,
+            "CollapsedValues": { "True": "Living Only", "False": "" },
             "DisplayIf": [
               { "Field": "Type", "Op": "in", "Values": [ "8", "9" ] }
             ]
@@ -1818,6 +1909,13 @@
             "DataType": "Integer",
             "DataSize": 2,
             "Offset": 10,
+            "CollapsedValues": { "0": "MAX" },
+            "CollapsedValueFormats": [
+              {
+                "Format": "{value}%",
+                "DisplayIf": [{ "Field": "Is Percent", "Op": "==", "Value": "True" }]
+              }
+            ],
             "Min": -32767,
             "Max": 32767,
             "DisplayIf": [
@@ -1828,6 +1926,7 @@
             "Name": "Dead Only",
             "DataType": "Bool",
             "Offset": 9,
+            "CollapsedValues": { "True": "Dead Only", "False": "" },
             "DisplayIf": [
               { "Field": "Type", "Op": "in", "Values": [ "10" ] }
             ]
@@ -1846,6 +1945,7 @@
             "DataType": "Bool",
             "DataSize": 1,
             "Offset": 9,
+            "CollapsedValues": { "True": "Snap To Ground", "False": "" },
             "Default": false,
             "Tooltip": "Raycast straight down from the top of the destination cuboid to its bottom. Place the player just above the first surface hit inside the cuboid. If no surface is found inside it, use the original random position's height.",
             "DisplayIf": [
@@ -1897,6 +1997,7 @@
           {
             "Name": "Bypass Help Text Setting",
             "DataType": "Bool",
+            "CollapsedValues": { "True": "Bypass Help Text Setting", "False": "" },
             "Tooltip": "Play this dialog even when the player's Help Text or Help Voice setting is disabled.",
             "Offset": 6,
             "Default": false,
@@ -1927,6 +2028,7 @@
             "Name": "Play Immediately",
             "DataType": "Bool",
             "Offset": 6,
+            "CollapsedValues": { "True": "Play Immediately", "False": "" },
             "DisplayIf": [
               { "Field": "Type", "Op": "in", "Values": [ "15" ] }
             ]
@@ -1935,6 +2037,7 @@
             "Name": "Loop",
             "DataType": "Bool",
             "Offset": 8,
+            "CollapsedValues": { "True": "Loop", "False": "" },
             "DisplayIf": [
               { "Field": "Type", "Op": "in", "Values": [ "15" ] }
             ]
@@ -1943,6 +2046,7 @@
             "Name": "Force Track",
             "DataType": "Bool",
             "Offset": 7,
+            "CollapsedValues": { "True": "Force Track", "False": "" },
             "DisplayIf": [
               { "Field": "Type", "Op": "in", "Values": [ "15" ] }
             ]
@@ -1988,6 +2092,7 @@
             "DataType": "Enum",
             "Offset": 13,
             "DataSize": 1,
+            "CollapsedValues": { "0": "" },
             "Default": 0,
             "Options": {
               "Custom Value": 0,
@@ -2030,6 +2135,8 @@
             "Name": "Custom Userdata",
             "DataType": "Integer",
             "Offset": 8,
+            "CollapsedValues": { "0": "" },
+            "CollapsedValueFormats": [{ "Format": "Userdata {value}" }],
             "DisplayIf": [
               {
                 "Field": "Type",

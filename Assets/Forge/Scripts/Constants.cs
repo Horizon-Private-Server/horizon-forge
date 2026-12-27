@@ -628,13 +628,13 @@ public enum DLRaidsDifficultyMask
 
 public enum DLRaidsNumberComparisons
 {
-    Equal_To = 0,
-    Not_Equal_To,
+    [CollapsedName("==")] Equal_To = 0,
+    [CollapsedName("!=")] Not_Equal_To,
     Changed_To,
-    Less_Than,
-    Less_Than_Or_Equal_To,
-    Greater_Than,
-    Greater_Than_Or_Equal_To,
+    [CollapsedName("<")] Less_Than,
+    [CollapsedName("<=")] Less_Than_Or_Equal_To,
+    [CollapsedName(">")] Greater_Than,
+    [CollapsedName(">=")] Greater_Than_Or_Equal_To,
     Increased_By,
     Decreased_By,
     Increased_By_At_Least,

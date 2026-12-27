@@ -499,6 +499,10 @@
         "DataSize": 36,
         "Count": 8,
         "ConfiguredIf": [{ "Field": "Mob Param Id", "Op": ">=", "Value": "0" }],
+        "CollapsedFormats": [
+          "{Comment}",
+          "{Mob Param Id} {Mob Behavior} {Stars} Total {Max Can Spawn (0=Unlimited)} Alive {Max Alive At Once (0=MAX)}"
+        ],
         "Fields": [
           {
             "Name": "Mob Param Id",
@@ -555,12 +559,14 @@
             "Name": "Max Can Spawn (0=Unlimited)",
             "DataType": "Integer",
             "Offset": 20,
+            "CollapsedValues": { "0": "Unlimited" },
             "Min": 0
           },
           {
             "Name": "Max Alive At Once (0=MAX)",
             "DataType": "Integer",
             "Offset": 24,
+            "CollapsedValues": { "0": "MAX" },
             "Min": 0
           },
           {
