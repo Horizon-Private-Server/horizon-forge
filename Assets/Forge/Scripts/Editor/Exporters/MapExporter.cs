@@ -136,7 +136,7 @@ public static class MapExporter
             //gameObjectsToExport.AddRange(extraGeometry);
             if (minimapGo) gameObjectsToExport.Add(minimapGo);
             if (spritesGo) gameObjectsToExport.Add(spritesGo);
-            gameObjectsToExport.AddRange(convertToShrubs.Where(x => x.DZOExportWithShrubs).Select(x => x.gameObject));
+            AddCustomShrubs(convertToShrubs, gameObjectsToExport, gameObjectsToCleanup);
             foreach (var light in lights) gameObjectsToExport.Add(light.gameObject);
 
             if (sky)
@@ -264,6 +264,73 @@ public static class MapExporter
                 if (rename.Key)
                     rename.Key.name = rename.Value;
         }
+    }
+
+    static void AddCustomShrubs(IEnumerable<ConvertToShrub> shrubs, List<GameObject> exportRoots, List<GameObject> cleanup)
+    {
+        var selected = new HashSet<Transform>(shrubs.Where(x => x.DZOExportWithShrubs).Select(x => x.transform));
+        var parents = new Dictionary<Transform, Transform>();
+
+        // glTFast writes local transforms even for scene roots. Keep each ancestor's TRS
+        // separate so rotations under nonuniform scale survive the export.
+        Transform CopyParent(Transform source)
+        {
+            if (parents.TryGetValue(source, out var copy)) return copy;
+
+            var parent = source.parent ? CopyParent(source.parent) : null;
+            copy = new GameObject(source.name).transform;
+            if (parent)
+                copy.SetParent(parent, false);
+            else
+            {
+                cleanup.Add(copy.gameObject);
+                exportRoots.Add(copy.gameObject);
+                copy.gameObject.hideFlags = HideFlags.HideAndDontSave;
+            }
+
+            copy.localPosition = source.localPosition;
+            copy.localRotation = source.localRotation;
+            copy.localScale = source.localScale;
+            parents.Add(source, copy);
+            return copy;
+        }
+
+        foreach (var shrub in selected)
+        {
+            if (!shrub.parent)
+            {
+                exportRoots.Add(shrub.gameObject);
+                continue;
+            }
+
+            // A selected ancestor already exports its entire subtree.
+            var ancestor = shrub.parent;
+            while (ancestor && !selected.Contains(ancestor)) ancestor = ancestor.parent;
+            if (ancestor) continue;
+
+            var parent = CopyParent(shrub.parent);
+            var copy = new GameObject(shrub.name);
+            copy.transform.SetParent(parent, false);
+            UnityHelper.CloneHierarchy(shrub, copy.transform, CopyShrubGeometry);
+        }
+    }
+
+    static bool CopyShrubGeometry(Transform source, Transform copy)
+    {
+        if (!source.gameObject.activeInHierarchy || source.CompareTag("EditorOnly")) return false;
+        copy.gameObject.layer = source.gameObject.layer;
+
+        // Share only the mesh and materials glTFast reads, without instantiating scene scripts.
+        var renderer = source.GetComponent<Renderer>();
+        if (!renderer || !renderer.enabled) return true;
+        var mesh = renderer is SkinnedMeshRenderer skinned
+            ? skinned.sharedMesh
+            : source.GetComponent<MeshFilter>()?.sharedMesh;
+        if (!mesh) return true;
+
+        copy.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        copy.gameObject.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+        return true;
     }
 
     static Dictionary<int, string> GetEmbeddedMobyModels(DzoConfig dzoConfig)
