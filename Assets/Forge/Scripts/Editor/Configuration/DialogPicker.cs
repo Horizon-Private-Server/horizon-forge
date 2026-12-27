@@ -29,7 +29,7 @@ public class DialogPicker : PopupWindowContent
         _selected = Math.Max(0, Array.FindIndex(_matches, entry => entry.Id == currentId));
     }
 
-    public static void Draw(GUIContent label, long value, SerializedProperty valuesProperty, string key)
+    public static void Draw(GUIContent label, long value, SerializedProperty valuesProperty, string key, bool showPreview = true)
     {
         var entry = DialogCatalog.Find(value);
         var rect = EditorGUILayout.GetControlRect();
@@ -61,7 +61,7 @@ public class DialogPicker : PopupWindowContent
             }));
         }
 
-        if (entry != null)
+        if (showPreview && entry != null)
             EditorGUILayout.HelpBox($"{entry.Speaker} · 0x{entry.Id:X4}\n{entry.Transcript}", MessageType.None);
     }
 

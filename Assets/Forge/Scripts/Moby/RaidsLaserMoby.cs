@@ -53,8 +53,8 @@ public class RaidsLaserMoby : MonoBehaviour, IRenderHandlePrefab
 
         var levelDir = FolderNames.GetMapBinFolder(SceneManager.GetActiveScene().name, m_Moby.RCVersion);
 
-        float.TryParse(m_Moby.PVarValues[".Length"], out m_Length);
-        float.TryParse(m_Moby.PVarValues[".Width"], out m_Width);
+        m_Length = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Length"]);
+        m_Width = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Width"]);
         Enum.TryParse<DLTeamIds>(m_Moby.PVarValues[".Color"], out m_TeamColor);
         Enum.TryParse<DLFXTextureIds>(m_Moby.PVarValues[".Beam Texture"], out m_BeamTextureId);
         Enum.TryParse<DLFXTextureIds>(m_Moby.PVarValues[".Glow Texture"], out m_GlowTextureId);

@@ -210,9 +210,7 @@ public class ForgeCustomModeRoundsModule : MonoBehaviour, IForgeCustomModeModule
 		switch (GetRoundObjectiveValueType())
 		{
 			case ForgeCustomModeScoreModule.StatValueType.Float:
-				if (float.TryParse(RoundObjectiveTarget, out var fValue))
-					return Math.Max(0, (int)(fValue * 1024));
-				break;
+				return Math.Max(0, (int)(StringHelper.FromCultureAgnostic(RoundObjectiveTarget) * 1024));
 			case ForgeCustomModeScoreModule.StatValueType.TimeSeconds:
 			case ForgeCustomModeScoreModule.StatValueType.TimeMilliseconds:
 			case ForgeCustomModeScoreModule.StatValueType.Integer:

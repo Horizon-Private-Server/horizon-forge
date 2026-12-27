@@ -425,7 +425,8 @@
             "Tooltip": "If you want the spawner to run forever, set this to a very large number.",
             "DataType": "Integer",
             "Offset": 0,
-            "Min": 0
+            "Min": 0,
+            "Default": 10
           },
           {
             "Name": "Spawn Rate Multiplier",
@@ -458,7 +459,7 @@
             "DataType": "Float",
             "Offset": 16,
             "Min": 1,
-            "Default": 1,
+            "Default": 10,
             "Tooltip": "Multiplies the spawn rate when setting a cooldown below Minimum Population. Cooldowns already in progress are unchanged. 1 leaves the normal rate unchanged. Combines with the normal spawn rate and party rate scaling."
           }
         ]
@@ -467,25 +468,29 @@
         "Name": "Spawn Zones",
         "DataType": "CuboidRef",
         "Offset": 8,
-        "Count": 4
+        "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }]
       },
       {
         "Name": "Habitable Zones",
         "DataType": "CuboidRef",
         "Offset": 24,
-        "Count": 4
+        "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }]
       },
       {
         "Name": "Aggro Zones",
         "DataType": "CuboidRef",
         "Offset": 40,
-        "Count": 4
+        "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }]
       },
       {
         "Name": "Roam Zones",
         "DataType": "CuboidRef",
         "Offset": 56,
-        "Count": 4
+        "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }]
       },
       {
         "Name": "Mob Parameters",
@@ -493,6 +498,7 @@
         "Offset": 200,
         "DataSize": 36,
         "Count": 8,
+        "ConfiguredIf": [{ "Field": "Mob Param Id", "Op": ">=", "Value": "0" }],
         "Fields": [
           {
             "Name": "Mob Param Id",
@@ -500,6 +506,11 @@
             "DataSize": 4,
             "Default": -1,
             "Offset": 0
+          },
+          {
+            "Name": "Comment",
+            "DataType": "Comment",
+            "Tooltip": "Describe how the spawner uses this mob."
           },
           {
             "Name": "Mob Behavior",
@@ -1119,6 +1130,11 @@
         "DataSize": 28,
         "Count": 16,
         "Fields": [
+          {
+            "Name": "Comment",
+            "DataType": "Comment",
+            "Tooltip": "Describe the purpose of this dialogue item."
+          },
           {
             "Name": "Content",
             "DataType": "Label"

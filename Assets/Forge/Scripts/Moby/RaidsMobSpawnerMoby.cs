@@ -42,12 +42,12 @@ public class RaidsMobSpawnerMoby : MonoBehaviour, IRenderHandlePrefab
         if (!m_Moby) return;
         if (m_Moby.OClass != RaidsModeData.MOB_SPAWNER_OCLASS) return;
 
-        float.TryParse(m_Moby.PVarValues[".Emission.Random Rotation Min"], out m_YawMin);
-        float.TryParse(m_Moby.PVarValues[".Emission.Random Rotation Max"], out m_YawMax);
+        m_YawMin = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Emission.Random Rotation Min"]);
+        m_YawMax = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Emission.Random Rotation Max"]);
         bool.TryParse(m_Moby.PVarValues[".Emission.Rotation Invert"], out m_YawInvert);
         m_YawFaceCuboid = m_Moby.PVarReferences[".Emission.Rotation Face Cuboid"] as Cuboid;
-        float.TryParse(m_Moby.PVarValues[".Despawn Radius"], out m_DespawnRadius);
-        float.TryParse(m_Moby.PVarValues[".Self Despawn Radius"], out m_SelfDespawnRadius);
+        m_DespawnRadius = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Despawn Radius"]);
+        m_SelfDespawnRadius = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Self Despawn Radius"]);
     }
 
     public void DrawGizmos()

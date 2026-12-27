@@ -439,14 +439,16 @@
         "DataType": "MobyRef",
         "Order": 51,
         "Offset": 148,
-        "Count": 4
+        "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }]
       },
       {
         "Name": "Cuboids",
         "DataType": "CuboidRef",
         "Order": 52,
         "Offset": 164,
-        "Count": 4
+        "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }]
       }
     ]
   },
@@ -528,6 +530,7 @@
         "Offset": 140,
         "DataSize": 20,
         "Count": 8,
+        "ConfiguredIf": [{ "Field": "Type", "Op": "!=", "Value": "0" }],
         "Fields": [
           {
             "Name": "Type",
@@ -560,6 +563,11 @@
               "Stat/Value": 20,
               "Custom Function": 17
             }
+          },
+          {
+            "Name": "Comment",
+            "DataType": "Comment",
+            "Tooltip": "Describe what this condition checks."
           },
           {
             "Name": "Reward Bank",
@@ -1350,6 +1358,7 @@
         "Offset": 8,
         "DataSize": 16,
         "Count": 8,
+        "ConfiguredIf": [{ "Field": "Type", "Op": "!=", "Value": "0" }],
         "Fields": [
           {
             "Name": "Type",
@@ -1389,6 +1398,11 @@
               "Zone/Set Difficulty": 24,
               "Custom Function": 22
             }
+          },
+          {
+            "Name": "Comment",
+            "DataType": "Comment",
+            "Tooltip": "Describe what this target does."
           },
           {
             "Name": "Reward Bank",
@@ -2411,6 +2425,7 @@
         "DataType": "Enum",
         "DataSize": 2,
         "Count": 16,
+        "ConfiguredIf": [{ "Field": "$self", "Op": ">", "Value": "0" }],
         "Offset": 24,
         "Default": 0,
         "OptionsLookupKey": "DialogIds",
@@ -2931,6 +2946,7 @@
         "Name": "Cuboid",
         "DataType": "CuboidRef",
         "Count": 4,
+        "ConfiguredIf": [{ "Field": "$self", "Op": "!=", "Value": null }],
         "Offset": 28
       },
       {

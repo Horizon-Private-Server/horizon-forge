@@ -37,8 +37,8 @@ public class RaidsGateMoby : MonoBehaviour, IRenderHandlePrefab
         if (!m_Moby) return;
         if (m_Moby.OClass != 0x4004) return;
 
-        float.TryParse(m_Moby.PVarValues[".Length"], out m_Length);
-        float.TryParse(m_Moby.PVarValues[".Height"], out m_Height);
+        m_Length = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Length"]);
+        m_Height = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Height"]);
 
         m_Moby.transform.localScale = Vector3.one;
         this.transform.localScale = new Vector3(1, m_Height, m_Length);

@@ -42,8 +42,8 @@ public class RaidsLaunchStreamMoby : MonoBehaviour, IRenderHandlePrefab
         if (!m_Moby) return;
         if (m_Moby.OClass != CommonCodeGen.LAUNCHSTREAM_OCLASS) return;
 
-        float.TryParse(m_Moby.PVarValues[".Launch Angle"], out var angle);
-        float.TryParse(m_Moby.PVarValues[".Launch Power"], out var power);
+        var angle = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Launch Angle"]);
+        var power = StringHelper.FromCultureAgnostic(m_Moby.PVarValues[".Launch Power"]);
         DrawTrajectory(angle, power);
     }
 

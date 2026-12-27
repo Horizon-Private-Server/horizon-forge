@@ -22,6 +22,31 @@ public class MobyEditor : Editor
     private bool HasOneTarget => targets == null || targets.Length == 1;
     private bool TargetsShareOClass => targets?.All(x => (x as Moby).OClass == (target as Moby).OClass) ?? false;
 
+    private static void RestorePVars(MapConfig mapConfig, Moby moby, Moby clipboard = null)
+    {
+        // Paste uses the current authored fields. Last Built can only recover game fields from bytes.
+        var source = clipboard ?? moby;
+        var overlay = clipboard ? null : moby.GetPVarOverlay();
+        var values = new SerializableStringDictionary { Owner = moby };
+        var references = new SerializableMonoBehaviourDictionary { Owner = moby };
+        foreach (var pair in source.PVarValues)
+            if (clipboard || overlay?.GetPVarField(pair.Key)?.IsEditorOnly() == true)
+                values[pair.Key] = pair.Value;
+
+        if (clipboard)
+        {
+            moby.PVars = source.PVars.ToArray();
+            moby.PVarStrings = source.PVarStrings?.ToArray();
+            foreach (var pair in source.PVarReferences)
+                references[pair.Key] = pair.Value;
+        }
+
+        moby.PVarValues = values;
+        moby.PVarReferences = references;
+        UnityHelper.InitializePVars(mapConfig, moby, useStoredBytes: true);
+        EditorUtility.SetDirty(moby);
+    }
+
     private void OnEnable()
     {
         var moby = (Moby)serializedObject.targetObject;
@@ -104,12 +129,8 @@ public class MobyEditor : Editor
                     EditorGUI.BeginDisabledGroup(!_clipboardMoby || _clipboardMoby.OClass != moby.OClass);
                     if (GUILayout.Button($"Paste PVars{(_clipboardMoby ? $" ({_clipboardMoby.name})" : "")}"))
                     {
-                        // copy refs
                         Undo.RecordObject(moby, "Paste PVars");
-                        moby.PVars = _clipboardMoby.PVars.ToArray();
-                        moby.PVarReferences = new SerializableMonoBehaviourDictionary();
-                        moby.PVarValues = new SerializableStringDictionary();
-                        UnityHelper.InitializePVars(mapConfig, moby, useDefault: false);
+                        RestorePVars(mapConfig, moby, _clipboardMoby);
                     }
                     EditorGUI.EndDisabledGroup();
                     if (GUILayout.Button("Reset PVars"))
@@ -122,9 +143,7 @@ public class MobyEditor : Editor
                     if (GUILayout.Button(new GUIContent("Last Built", "Resets the PVars to the last built.")))
                     {
                         Undo.RecordObject(moby, "Reset Last Built PVars");
-                        moby.PVarReferences = new SerializableMonoBehaviourDictionary();
-                        moby.PVarValues = new SerializableStringDictionary();
-                        UnityHelper.InitializePVars(mapConfig, moby, useDefault: false);
+                        RestorePVars(mapConfig, moby);
                     }
                     GUILayout.EndHorizontal();
                 }

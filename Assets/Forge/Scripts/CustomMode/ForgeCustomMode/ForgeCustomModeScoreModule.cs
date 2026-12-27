@@ -288,8 +288,7 @@ public class ForgeCustomModeScoreModule : MonoBehaviour, IForgeCustomModeModule
 				}
 			case StatValueType.Float:
 				{
-					if (float.TryParse(Objective.CustomTarget, out var fValue))
-						customTarget = (int)(fValue * 1024);
+					customTarget = (int)(StringHelper.FromCultureAgnostic(Objective.CustomTarget) * 1024);
 					break;
 				}
 		}

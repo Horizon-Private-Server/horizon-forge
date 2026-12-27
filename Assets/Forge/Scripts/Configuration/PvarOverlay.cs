@@ -113,6 +113,7 @@ public class PvarOverlay
         int length = 0;
         foreach (var field in fields)
         {
+            if (field.IsEditorOnly()) continue;
             int count = field.GetCount(pvarObject);
             if (field.CountRef != null)
                 length += count * field.GetDataSize();
@@ -150,6 +151,7 @@ public class PvarOverlay
 
     private void GetPVarPaths(IPVarObject pvarObject, List<string> paths, string path, PvarOverlayDef def)
     {
+        if (def.IsEditorOnly()) return;
         var count = def.GetCount(pvarObject);
         for (int i = 0; i < count; ++i)
         {
@@ -209,33 +211,23 @@ public class PvarOverlay
 
     public object GetPVarValue(string path, SerializableStringDictionary pvarValues, SerializableMonoBehaviourDictionary pvarRefs)
     {
-        var parts = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var defs = Overlay;
-        PvarOverlayDef def = null;
-        for (int i = 0; i < parts.Length; ++i)
-        {
-            var name = parts[i];
-            if (name.EndsWith("]") && name.Contains("["))
-                name = name.Substring(0, name.IndexOf("["));
-
-            def = defs.FirstOrDefault(x => x.Name == name);
-            if (def == null) break;
-            defs = def.Fields;
-        }
-
+        var def = GetPVarField(path);
         if (def == null) return null;
-
+        if (def.IsEditorOnly()) return pvarValues[path];
         if (def.IsReferenceType()) return pvarRefs[path];
         return def.FromString(pvarValues[path]);
     }
 
-    public PvarOverlayDefMetadata GetPVarMetadata(string path)
+    // Editor-only fields have a scene path but no binary metadata.
+    public PvarOverlayDef GetPVarField(string path) => GetPVarField(path, out _);
+
+    private PvarOverlayDef GetPVarField(string path, out int offset)
     {
+        offset = 0;
         if (path == null) return null;
 
         var parts = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
         var defs = Overlay;
-        var offset = 0;
         PvarOverlayDef def = null;
         for (int i = 0; i < parts.Length; ++i)
         {
@@ -247,8 +239,8 @@ public class PvarOverlay
                 name = name.Substring(0, name.IndexOf("["));
             }
 
-            def = defs.FirstOrDefault(x => x.Name == name);
-            if (def == null) break;
+            def = defs?.FirstOrDefault(x => x.Name == name);
+            if (def == null) return null;
             defs = def.Fields;
 
             if (idx.HasValue)
@@ -257,7 +249,13 @@ public class PvarOverlay
                 offset += def.Offset;
         }
 
-        if (def == null) return null;
+        return def;
+    }
+
+    public PvarOverlayDefMetadata GetPVarMetadata(string path)
+    {
+        var def = GetPVarField(path, out var offset);
+        if (def == null || def.IsEditorOnly()) return null;
 
         return new PvarOverlayDefMetadata()
         {
@@ -280,7 +278,7 @@ public class PvarOverlay
         // calculate defaults
         int defaultLength = Length;
         foreach (var def in Overlay)
-            if (def.CountRef != null)
+            if (def.CountRef != null && !def.IsEditorOnly())
                 defaultLength = Math.Max(defaultLength, def.Offset + def.GetDataSize() * (def.Count ?? 1));
         DefaultBytes = new byte[defaultLength];
         PointersInts = new int[0];
@@ -411,6 +409,7 @@ public class PvarOverlay
 
     private static void SetDefaultBytes(PvarOverlay pvarOverlay, PvarOverlayDef def, byte[] defaultBytes, int defOffsetAdditive = 0)
     {
+        if (def.IsEditorOnly()) return;
         var dataSize = def.GetDataSize();
         var offset = def.Offset + defOffsetAdditive;
 
@@ -483,8 +482,8 @@ public class PvarOverlay
                     // default to 0 clamped to MIN/MAX
 
                     var count = def.Count ?? 1;
-                    var defaultValue = float.TryParse(def.Default, out var defVal) ? defVal : (float?)null;
-                    var value = Mathf.Clamp(defaultValue ?? 0f, def.Min ?? float.MinValue, def.Max ?? float.MaxValue);
+                    var defaultValue = StringHelper.FromInvariantCulture(def.Default);
+                    var value = Mathf.Clamp(defaultValue, def.Min ?? float.MinValue, def.Max ?? float.MaxValue);
                     var valueBytes = BitConverter.GetBytes(value);
                     for (int i = 0; i < count; ++i)
                         Array.Copy(valueBytes, 0, defaultBytes, offset + (i * dataSize), dataSize);
@@ -605,6 +604,8 @@ public class PvarOverlayDef
     public List<string> Labels { get; set; }
     public List<PvarOverlayDef> Fields { get; set; }
     public List<PvarOverlayDisplayRule> DisplayIf { get; set; }
+    public List<PvarOverlayDisplayRule> ConfiguredIf { get; set; }
+    public string CollapsedField { get; set; }
     public int? Order { get; set; }
     public bool Hidden { get; set; }
 
@@ -638,6 +639,7 @@ public class PvarOverlayDef
 
     public int GetDataSize()
     {
+        if (IsEditorOnly()) return 0;
         if (DataSize.HasValue) return DataSize.Value;
 
         switch (DataType?.ToLower())
@@ -671,7 +673,7 @@ public class PvarOverlayDef
             case "vector2": return 8;
             case "vector3": return 12;
 
-            case "struct": return Fields?.Max(x => x.Offset + x.GetDataSize()) ?? 0;
+            case "struct": return Fields?.Max(x => x.IsEditorOnly() ? 0 : x.Offset + x.GetDataSize()) ?? 0;
                 
             case "mobyrefpvar": return 8;
             case "mobyrefpvarvalue": return 0;
@@ -683,15 +685,14 @@ public class PvarOverlayDef
         }
     }
 
-    public bool IsDisplayOnly()
+    public bool IsComment() => string.Equals(DataType, "Comment", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsEditorOnly()
     {
-        switch (DataType?.ToLower())
-        {
-            case "header":
-            case "space":
-            case "label": return true;
-            default: return false;
-        }
+        return IsComment()
+            || string.Equals(DataType, "Header", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(DataType, "Space", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(DataType, "Label", StringComparison.OrdinalIgnoreCase);
     }
 
     public bool IsReferenceType()
@@ -1069,6 +1070,9 @@ public class PvarOverlayDef
 
 public class PvarOverlayDisplayRule
 {
+    // In ConfiguredIf, $self refers to the array element itself.
+    public const string Self = "$self";
+
     public string Field { get; set; }
     public string Op { get; set; }
     public string Value { get; set; }
@@ -1076,31 +1080,28 @@ public class PvarOverlayDisplayRule
 
     public bool IsMatch(PvarOverlay pvarOverlay, IPVarObject pvarObject, PvarOverlayDef def, string basePath = "")
     {
-        //(PvarOverlayDef fieldDef, int fieldDefParentOffset) = PvarOverlayDef.FindFieldFrom(pvarOverlay, def, Field, defOffsetAdditive);
+        var fields = def.ParentDef?.Fields ?? pvarOverlay.Overlay;
+        var values = pvarObject.GetPVarValues();
+        return fields?.Any(x => x.Name == Field) == true && values != null
+            && values.TryGetValue($"{basePath}.{Field}", out var value) && MatchesValue(value);
+    }
 
-        var pvarValues = pvarObject.GetPVarValues();
-        var refPath = $"{basePath}.{Field}";
-        var fieldDef = (def.ParentDef?.Fields ?? pvarOverlay.Overlay)?.FirstOrDefault(x => x.Name == Field);
+    public bool MatchesValue(string fieldValue)
+    {
+        long a, b;
 
-
-
-        if (fieldDef != null && pvarValues != null && pvarValues.ContainsKey(refPath))
+        switch (Op?.ToLower())
         {
-            var fieldValue = pvarValues[refPath];
-            long a, b;
-
-            switch (Op?.ToLower())
-            {
-                case "==": return fieldValue == Value;
-                case "&=": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && (a & b) == b;
-                case "&": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && (a & b) != 0;
-                case "!=": return fieldValue != Value;
-                case "<": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a < b;
-                case ">": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a > b;
-                case "<=": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a <= b;
-                case ">=": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a >= b;
-                case "in": return Values?.Contains(fieldValue) ?? false;
-            }
+            case "==": return fieldValue == Value;
+            case "&=": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && (a & b) == b;
+            case "&": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && (a & b) != 0;
+            case "!=": return fieldValue != Value;
+            case "<": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a < b;
+            case ">": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a > b;
+            case "<=": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a <= b;
+            case ">=": return long.TryParse(fieldValue, out a) && long.TryParse(Value, out b) && a >= b;
+            case "in": return Values?.Contains(fieldValue) ?? false;
+            case "!in": return Values != null && !Values.Contains(fieldValue);
         }
 
         return false;
