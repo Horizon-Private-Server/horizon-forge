@@ -288,8 +288,6 @@ public class CommonCodeGen : MonoBehaviour, ICodeGen, IBuildHook
             return;
         }
 
-        if (!InstallMultiplayerMobyDependency("Goal Pad", CQ_NODE_BEAM_OCLASS)) return;
-
         var go = new GameObject("Goal Pad");
         var moby = go.AddComponent<Moby>();
         moby.OClass = GOALPAD_OCLASS;
