@@ -677,7 +677,7 @@ public enum DLMusicTracks
     CatacromAllAboardTheLandstalker = 0x32,
     CatacromRiseUp = 0x34,
     SarathosAlienSoil = 0x38,
-    SarathosWhereTheLaviathansRoam = 0x3A,
+    SarathosWhereTheLeviathansRoam = 0x3A,
     SarathosKingOfTheLeviathans = 0x3C,
     KronosInfiltrateTheCathedral = 0x3E,
     KronosIntroducingShellshock = 0x40,

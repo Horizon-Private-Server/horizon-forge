@@ -9,6 +9,54 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
+[CustomPropertyDrawer(typeof(DLMusicTracks))]
+public class DLMusicTrackDrawer : PropertyDrawer
+{
+    private static readonly GUIContent[] Labels;
+    private static readonly int[] TrackIds;
+
+    static DLMusicTrackDrawer()
+    {
+        var tracks = Enum.GetValues(typeof(DLMusicTracks)).Cast<DLMusicTracks>()
+            .Select(track => (Id: (int)track, Path: GetMenuPath(track)))
+            .OrderBy(track => !track.Path.Contains("/"))
+            .ThenBy(track => track.Path.Contains("/") ? track.Path : "", StringComparer.Ordinal)
+            .ToArray();
+
+        Labels = tracks.Select(track => new GUIContent(track.Path)).ToArray();
+        TrackIds = tracks.Select(track => track.Id).ToArray();
+    }
+
+    private static string GetMenuPath(DLMusicTracks track)
+    {
+        var name = ObjectNames.NicifyVariableName(track.ToString());
+        switch (track)
+        {
+            case DLMusicTracks.OnlineLobby:
+            case DLMusicTracks.GameLobby:
+                return $"Lobby/{name}";
+            case DLMusicTracks.Victory:
+            case DLMusicTracks.Loss:
+                return name;
+            case DLMusicTracks.MarauderAdvancedQualifier:
+            case DLMusicTracks.AvengerTowerOfPower:
+                return $"Dreadzone/{name}";
+            case DLMusicTracks.KronosEnemiesAreSuchAGrind:
+                return "Kronos/Enemies Are Such A Grind";
+        }
+
+        var split = name.StartsWith("Ghost Station ", StringComparison.Ordinal)
+            ? "Ghost Station".Length
+            : name.IndexOf(' ');
+        return split < 0 ? name : name.Substring(0, split) + "/" + name.Substring(split + 1);
+    }
+
+    public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+    {
+        EditorGUI.IntPopup(position, property, Labels, TrackIds, label);
+    }
+}
+
 [CustomEditor(typeof(RaidsModeData))]
 public class RaidsModeDataEditor : Editor
 {
