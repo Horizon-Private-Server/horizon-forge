@@ -339,17 +339,18 @@ void gateUpdate(Moby* moby)
     gfxRegisterDrawFunction((void**)0x0022251C, (gfxDrawFuncDef*)&gateDraw, moby);
   }
 
-  // handle state
+  // keep the one-second fade at any maximum opacity
+  float fadeStep = pvars->MaxOpacity * MATH_DT;
   if (moby->State == GATE_STATE_ACTIVATED) {
-    pvars->Opacity = clamp(pvars->Opacity + MATH_DT, 0, 1);
+    pvars->Opacity = clamp(pvars->Opacity + fadeStep, 0, pvars->MaxOpacity);
   } else if (moby->State == GATE_STATE_DEACTIVATED) {
-    pvars->Opacity = clamp(pvars->Opacity - MATH_DT, 0, 1);
+    pvars->Opacity = clamp(pvars->Opacity - fadeStep, 0, pvars->MaxOpacity);
   }
   
   gateHandleInteract(moby);
 
-  // collision only if visible
-  if (pvars->Opacity > 0)
+  // closed gates block even when invisible, and keep blocking through fade-out
+  if (moby->State == GATE_STATE_ACTIVATED || pvars->Opacity > 0)
     moby->CollActive = 0;
   else
     moby->CollActive = -1;
@@ -387,6 +388,7 @@ int gateHandleEvent_Spawned(Moby* moby, GuberEvent* event)
 	guberEventRead(event, moby->Rotation, 12);
 	guberEventRead(event, &pvars->Height, 4);
 	guberEventRead(event, &pvars->Length, 4);
+  pvars->MaxOpacity = 1;
   mobyUpdateTransform(moby);
 
   gateOnGuberCreated(moby);
@@ -475,6 +477,7 @@ void gateOnGuberCreated(Moby* moby)
 
 	moby->PUpdate = &gateUpdate;
   moby->ModeBits = MOBY_MODE_BIT_LOCK_ROTATION | MOBY_MODE_BIT_HIDDEN | MOBY_MODE_BIT_NO_POST_UPDATE;
+  pvars->MaxOpacity = clamp(pvars->MaxOpacity, 0, 1);
   pvars->Opacity = 0;
   pvars->CurrentCost = pvars->InitialCost;
   mobySetState(moby, pvars->DefaultState, -1);

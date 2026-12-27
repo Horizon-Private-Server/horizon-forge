@@ -2068,7 +2068,7 @@
     "Name": "Gate",
     "RCVersion": 4,
     "MobyOClass": 16388,
-    "Length": 24,
+    "Length": 28,
     "States": {
       "Destroyed": -1,
       "Off": 0,
@@ -2113,6 +2113,15 @@
         "Offset": 12,
         "Min": 0,
         "Default": 5
+      },
+      {
+        "Name": "Max Opacity",
+        "DataType": "Float",
+        "Offset": 24,
+        "Min": 0,
+        "Max": 1,
+        "Default": 1,
+        "Tooltip": "Opacity when the gate is on. Use 1 for full strength or 0 for an invisible gate that still blocks players. The moby color's alpha is ignored."
       }
     ]
   },

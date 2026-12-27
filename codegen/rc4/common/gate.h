@@ -40,6 +40,7 @@ struct GatePVar
   float Height;
   float Opacity;
   int CurrentCost;
+  float MaxOpacity;
 };
 
 void gateBroadcastNewState(Moby* moby, enum GateState state);
