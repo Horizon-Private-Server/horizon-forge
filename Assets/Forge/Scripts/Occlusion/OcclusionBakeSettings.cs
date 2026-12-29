@@ -1,7 +1,5 @@
-using System.Collections;
-using System.Collections.Generic;
-using System.ComponentModel;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class OcclusionBakeSettings : MonoBehaviour
 {
@@ -25,5 +23,20 @@ public class OcclusionBakeSettings : MonoBehaviour
     //[Min(1)] public int ClipPixelCount = 1;
     public Vector3 OctantOffset = Vector3.zero;
 
+    [Min(0), Tooltip("Maximum uncompressed occlusion.bin size in bytes, including the grid and masks. Excludes the object mapping. Set to 0 to use the packer's default limit.")]
+    public int BudgetBytes;
+
     public LayerMask CullingMask => LayerMask.GetMask("OCCLUSION_BAKE", "TFRAG", "TIE", "SHRUB");
+
+    public static int GetBudgetBytes(Scene scene)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            var settings = root.GetComponentInChildren<OcclusionBakeSettings>();
+            if (settings && settings.gameObject.activeInHierarchy)
+                return settings.BudgetBytes;
+        }
+
+        return 0;
+    }
 }

@@ -299,7 +299,8 @@ public static class ForgeBuilder
                                                                                         | PackerHelper.PACKER_PACK_OPS.PACK_SPRITES
                                                                                         | PackerHelper.PACKER_PACK_OPS.PACK_LEVEL_WAD
                                                                                         | PackerHelper.PACKER_PACK_OPS.PACK_SOUND_WAD
-                                                                                        , (p) => EditorUtility.DisplayProgressBar($"Rebuilding Level (rc{racVersion} {region})", "Packing", p));
+                                                                                        , (p) => EditorUtility.DisplayProgressBar($"Rebuilding Level (rc{racVersion} {region})", "Packing", p)
+                                                                                        , occlusionBudgetBytes: OcclusionBakeSettings.GetBudgetBytes(scene));
 
                 // pass to build hook
                 IBuildHook.Run(state, BuildStateStage.AfterPack);

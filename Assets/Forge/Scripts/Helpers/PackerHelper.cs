@@ -299,15 +299,15 @@ public static class PackerHelper
         return RunPacker(out _, "pack-moby-model", "-i", inFolder, "-o", outFolder, "-v", racVersion.ToString());
     }
 
+    private static string GetOcclusionMappingPath(string worldInstancesFolder, int racVersion)
+    {
+        return Path.Combine(worldInstancesFolder, racVersion == RCVER.DL ? "28.bin" : "144.bin");
+    }
+
     public static PACKER_STATUS_CODES UnpackOcclusion(string inFile, string worldInstancesFolder, string outFolder, int racVersion)
     {
-        var mappingFileName = "144.bin";
-        switch (racVersion)
-        {
-            case 4: mappingFileName = "28.bin"; break;
-        }
-
-        return RunPacker(out _, "unpack-occlusion", "-i", inFile, "-m", Path.Combine(worldInstancesFolder, mappingFileName), "-o", outFolder);
+        return RunPacker(out _, "unpack-occlusion", "--input", inFile,
+            "--mapping", GetOcclusionMappingPath(worldInstancesFolder, racVersion), "--output", outFolder);
     }
 
     public static PACKER_STATUS_CODES UnpackCode(string inFolder, string outFolder, int racVersion)
@@ -321,7 +321,7 @@ public static class PackerHelper
         return RunPacker(out _, "unpack-code", "-i", Path.Combine(inFolder, fileName), "-o", outFolder);
     }
 
-    public static PACKER_STATUS_CODES Pack(string inFolder, int baseLevelId, int racVersion, PACKER_PACK_OPS ops, Action<float> onProgressCallback = null)
+    public static PACKER_STATUS_CODES Pack(string inFolder, int baseLevelId, int racVersion, PACKER_PACK_OPS ops, Action<float> onProgressCallback = null, int occlusionBudgetBytes = 0)
     {
         PACKER_STATUS_CODES result;
 
@@ -330,8 +330,8 @@ public static class PackerHelper
         var soundWadFilename = FolderNames.GetSoundWadFilename(baseLevelId, racVersion);
         var worldInstanceFolder = FolderNames.GetWorldInstanceFolder(racVersion);
 
-        // world instances
-        if (ops.HasFlag(PACKER_PACK_OPS.PACK_WORLD_INSTANCES))
+        var packWorldInstances = ops.HasFlag(PACKER_PACK_OPS.PACK_WORLD_INSTANCES);
+        if (packWorldInstances)
         {
             // pack shrubs
             result = RunPacker(out _, "pack-world-instance-shrubs", "-i", Path.Combine(inFolder, FolderNames.GetWorldInstanceShrubsFolder(racVersion)), "-o", Path.Combine(inFolder, worldInstanceFolder), "-v", racVersion.ToString());
@@ -342,28 +342,32 @@ public static class PackerHelper
             result = RunPacker(out _, "pack-world-instance-ties", "-i", Path.Combine(inFolder, FolderNames.GetWorldInstanceTiesFolder(racVersion)), "-o", Path.Combine(inFolder, worldInstanceFolder), "-v", racVersion.ToString());
             if (result != PACKER_STATUS_CODES.SUCCESS) return result;
             onProgressCallback?.Invoke(0.15f);
-
-            // pack occlusion before world instances
-            if (ops.HasFlag(PACKER_PACK_OPS.PACK_OCCLUSION))
-            {
-                result = RunPacker(out _, "pack-occlusion", "-i", Path.Combine(inFolder, FolderNames.GetWorldInstanceOcclusionFolder(racVersion)), "--out-mapping", Path.Combine(inFolder, worldInstanceFolder, racVersion == RCVER.DL ? "28.bin" : "144.bin"), "--out-level", Path.Combine(inFolder, FolderNames.BinaryOcclusionFile));
-                if (result != PACKER_STATUS_CODES.SUCCESS) return result;
-                onProgressCallback?.Invoke(0.2f);
-            }
-
-            // pack world instances
-            if (racVersion == RCVER.DL)
-            {
-                result = RunPacker(out _, "pack-world-instances", "-i", Path.Combine(inFolder, worldInstanceFolder), "-o", Path.Combine(inFolder, "58.wad"));
-                if (result != PACKER_STATUS_CODES.SUCCESS) return result;
-                onProgressCallback?.Invoke(0.3f);
-            }
         }
 
-        // occlusion
-        else if (ops.HasFlag(PACKER_PACK_OPS.PACK_OCCLUSION))
+        // Generate the mapping before packing the world instances that contain it.
+        if (ops.HasFlag(PACKER_PACK_OPS.PACK_OCCLUSION))
         {
-            result = RunPacker(out _, "pack-occlusion", "-i", Path.Combine(inFolder, FolderNames.GetWorldInstanceOcclusionFolder(racVersion)), "--out-mapping", Path.Combine(inFolder, worldInstanceFolder, racVersion == RCVER.DL ? "28.bin" : "144.bin"), "--out-level", Path.Combine(inFolder, FolderNames.BinaryOcclusionFile));
+            var args = new List<string>
+            {
+                "pack-occlusion",
+                "--input", Path.Combine(inFolder, FolderNames.GetWorldInstanceOcclusionFolder(racVersion)),
+                "--out-mapping", GetOcclusionMappingPath(Path.Combine(inFolder, worldInstanceFolder), racVersion),
+                "--out-level", Path.Combine(inFolder, FolderNames.BinaryOcclusionFile)
+            };
+            if (occlusionBudgetBytes > 0)
+            {
+                args.Add("--budget-bytes");
+                args.Add(occlusionBudgetBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            result = RunPacker(out _, args.ToArray());
+            if (result != PACKER_STATUS_CODES.SUCCESS) return result;
+            onProgressCallback?.Invoke(packWorldInstances ? 0.2f : 0.3f);
+        }
+
+        if (packWorldInstances && racVersion == RCVER.DL)
+        {
+            result = RunPacker(out _, "pack-world-instances", "-i", Path.Combine(inFolder, worldInstanceFolder), "-o", Path.Combine(inFolder, "58.wad"));
             if (result != PACKER_STATUS_CODES.SUCCESS) return result;
             onProgressCallback?.Invoke(0.3f);
         }
